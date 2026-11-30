@@ -4,20 +4,23 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
-  type CategoryRefused,
   createTransaction as createOrRefuse,
   deleteTransaction,
   getTransaction,
   listRecentTransactions,
+  type Refused,
   type TransactionView,
-  updateTransaction,
+  updateTransaction as updateOrRefuse,
 } from "@/lib/db/transactions";
 import type { TransactionValues } from "@/lib/validation/transaction";
+
+import { accountFor, insertAccount } from "./fixtures";
 
 // The transactions data layer on CI's throwaway Postgres (unit 2.2), including the cross-user access
 // test (success criterion 9). It goes through lib/db/transactions.ts, never Prisma Client directly; raw
 // SQL (pg) is used only to check the table's own constraints and stored values. Fresh random user IDs
-// keep it independent of other runs. See context/feature-specs/2.2-transaction-create-edit-delete.md.
+// keep it independent of other runs. Since unit 2.4 every transaction has an account in its currency
+// (./fixtures.ts). See context/feature-specs/2.2-transaction-create-edit-delete.md.
 
 // Next.js handles `server-only` in its build; outside it, the import needs a stub (vi.mock is hoisted
 // above the imports).
@@ -33,7 +36,10 @@ afterAll(async () => {
   await client.end();
 });
 
-function values(overrides: Partial<TransactionValues> = {}): TransactionValues {
+// The account is filled in by the wrappers below: the user's test account in the values' currency.
+type Values = Omit<TransactionValues, "accountId">;
+
+function values(overrides: Partial<Values> = {}): Values {
   return {
     type: "expense",
     amount: "45.50",
@@ -46,20 +52,30 @@ function values(overrides: Partial<TransactionValues> = {}): TransactionValues {
   };
 }
 
-// What these values read back as, with no category and no tags (unit 2.3's fields; categories and tags
-// have their own tests in categories-tags.test.ts).
-function view(input: TransactionValues): Omit<TransactionView, "id"> {
-  const { type, amount, currency, occurredOn, description, tags } = input;
-  return { type, amount, currency, occurredOn, description, category: null, tags };
+async function withAccount(userId: string, input: Values): Promise<TransactionValues> {
+  return { ...input, accountId: await accountFor(userId, input.currency) };
 }
 
-// Creation can refuse a category (unit 2.3); these tests use none, so a refusal is a failure.
-async function createTransaction(userId: string, input: TransactionValues): Promise<TransactionView> {
-  const result: TransactionView | CategoryRefused = await createOrRefuse(userId, input);
+// What these values read back as, with no category and no tags (unit 2.3's fields; categories and tags
+// have their own tests in categories-tags.test.ts), on the user's test account.
+async function view(userId: string, input: Values): Promise<Omit<TransactionView, "id">> {
+  const { type, amount, currency, occurredOn, description, tags } = input;
+  const account = { id: await accountFor(userId, currency), name: `Test ${currency}`, archived: false };
+  return { type, amount, currency, occurredOn, description, category: null, tags, account };
+}
+
+// Creation can refuse a category or an account (units 2.3 and 2.4); these tests use valid ones, so a
+// refusal is a failure.
+async function createTransaction(userId: string, input: Values): Promise<TransactionView> {
+  const result: TransactionView | Refused = await createOrRefuse(userId, await withAccount(userId, input));
   if ("error" in result) {
-    throw new Error("The category was refused.");
+    throw new Error("A link was refused.");
   }
   return result;
+}
+
+async function updateTransaction(userId: string, id: string, input: Values) {
+  return updateOrRefuse(userId, id, await withAccount(userId, input));
 }
 
 async function storedRow(id: string) {
@@ -74,7 +90,7 @@ describe("create, read, update and delete", () => {
   test("a created transaction reads back exactly, with canonical amounts", async () => {
     const userId = randomUUID();
     const created = await createTransaction(userId, values());
-    expect(created).toEqual({ id: expect.any(String), ...view(values()) });
+    expect(created).toEqual({ id: expect.any(String), ...(await view(userId, values())) });
     expect(await getTransaction(userId, created.id)).toEqual(created);
     expect(await storedRow(created.id)).toEqual({ amount: "45.5000", occurred_on: "2026-11-20", user_id: userId });
 
@@ -116,8 +132,11 @@ describe("create, read, update and delete", () => {
     const created = await createTransaction(userId, values());
     const changed = values({ type: "income", amount: "2000", currency: "JPY", occurredOn: "2026-10-01", description: "Fee" });
 
-    expect(await updateTransaction(userId, created.id, changed)).toEqual({ id: created.id, ...view(changed) });
-    expect(await getTransaction(userId, created.id)).toEqual({ id: created.id, ...view(changed) });
+    expect(await updateTransaction(userId, created.id, changed)).toEqual({
+      id: created.id,
+      ...(await view(userId, changed)),
+    });
+    expect(await getTransaction(userId, created.id)).toEqual({ id: created.id, ...(await view(userId, changed)) });
 
     expect(await deleteTransaction(userId, created.id)).toBe(true);
     expect(await getTransaction(userId, created.id)).toBeNull();
@@ -139,6 +158,7 @@ describe("one user never sees, changes or deletes another user's transactions", 
     expect((await listRecentTransactions(userB, 50)).items).toEqual([]);
     expect(await getTransaction(userB, mine.id)).toBeNull();
 
+    // B's own account, in the same currency: still not B's transaction.
     expect(await updateTransaction(userB, mine.id, values({ amount: "1.00", description: "Changed by B" }))).toBeNull();
     expect(await getTransaction(userA, mine.id)).toEqual(mine);
 
@@ -152,11 +172,15 @@ describe("one user never sees, changes or deletes another user's transactions", 
 });
 
 describe("the table's own checks", () => {
+  // Each row has a valid SGD account (unit 2.4), so only the check under test can refuse it: Postgres
+  // checks NOT NULL and CHECK constraints before the foreign keys.
   async function insert(amount: string, currency: string, description: string) {
+    const userId = randomUUID();
+    const accountId = await insertAccount(client, userId);
     return client.query(
-      `insert into transactions (user_id, type, amount, currency, occurred_on, description, updated_at)
-       values ($1, 'expense', $2, $3, '2026-11-20', $4, now())`,
-      [randomUUID(), amount, currency, description],
+      `insert into transactions (user_id, type, amount, currency, occurred_on, description, account_id, updated_at)
+       values ($1, 'expense', $2, $3, '2026-11-20', $4, $5, now())`,
+      [userId, amount, currency, description, accountId],
     );
   }
 
@@ -175,11 +199,13 @@ describe("the table's own checks", () => {
   });
 
   test("refuse a type outside the enum", async () => {
+    const userId = randomUUID();
+    const accountId = await insertAccount(client, userId);
     await expect(
       client.query(
-        `insert into transactions (user_id, type, amount, currency, occurred_on, description, updated_at)
-         values ($1, 'transfer', 1, 'SGD', '2026-11-20', 'x', now())`,
-        [randomUUID()],
+        `insert into transactions (user_id, type, amount, currency, occurred_on, description, account_id, updated_at)
+         values ($1, 'transfer', 1, 'SGD', '2026-11-20', 'x', $2, now())`,
+        [userId, accountId],
       ),
     ).rejects.toMatchObject({ code: "22P02" });
   });

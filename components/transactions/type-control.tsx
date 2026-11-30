@@ -10,8 +10,17 @@ import { TYPE_LABELS } from "./amount-text";
 // so arrow keys move between them and it works before JavaScript loads. The chosen option takes the action
 // colours (near-black, or near-white in dark mode, where slate is too close to the track); the word
 // carries the meaning. See ui-context.md, Transactions.
-export function TypeControl({ registration, error }: { registration: UseFormRegisterReturn; error?: string }) {
-  const errorId = error ? "transaction-type-error" : undefined;
+// `idPrefix` keeps its error's ID apart from another form's (see the Category field).
+export function TypeControl({
+  registration,
+  error,
+  idPrefix = "transaction",
+}: {
+  registration: UseFormRegisterReturn;
+  error?: string;
+  idPrefix?: string;
+}) {
+  const errorId = error ? `${idPrefix}-type-error` : undefined;
   return (
     <fieldset className="flex flex-col gap-2" aria-describedby={errorId}>
       <legend className="mb-2 text-sm font-medium text-ink">Type</legend>

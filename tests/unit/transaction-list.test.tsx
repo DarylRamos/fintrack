@@ -1,7 +1,29 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+
+// The status line reads `?done=` with `useSearchParams` and the transaction page's view calls
+// `useRouter`; stubs are enough for a server render. The actions are never called while rendering.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("@/app/(app)/transactions/actions", () => ({
+  createTransaction: vi.fn(),
+  updateTransaction: vi.fn(),
+  deleteTransaction: vi.fn(),
+}));
+vi.mock("@/app/(app)/accounts/actions", () => ({
+  createAccount: vi.fn(),
+  updateAccount: vi.fn(),
+  setAccountArchived: vi.fn(),
+  deleteAccount: vi.fn(),
+}));
 
 import { signedAmount } from "@/components/transactions/amount-text";
+import { STATUS_HIDE_MS, StatusToast } from "@/components/status/status-message";
+import { DONE_MESSAGES } from "@/components/transactions/done-status";
+import { TransactionDetailsView } from "@/components/transactions/transaction-details-view";
+import { TransactionForm } from "@/components/transactions/transaction-form";
 import { TransactionListView } from "@/components/transactions/transaction-list-view";
 import type { TransactionView } from "@/lib/db/transactions";
 import { formatCalendarDate } from "@/lib/dates";
@@ -20,6 +42,7 @@ const expense: TransactionView = {
   description: "Groceries",
   category: null,
   tags: [],
+  account: { id: "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c", name: "Cash", archived: false },
 };
 
 const income: TransactionView = {
@@ -31,6 +54,7 @@ const income: TransactionView = {
   description: "Freelance fee",
   category: null,
   tags: [],
+  account: { id: "5b1d0a3c-2e4f-4a6b-8c9d-0e1f2a3b4c5d", name: "Bank (JPY)", archived: false },
 };
 
 function render(items: TransactionView[], hasMore = false): string {
@@ -57,13 +81,14 @@ describe("formatCalendarDate", () => {
 });
 
 describe("TransactionListView", () => {
-  test("each row links to its edit page with the description, date, type and signed amount", () => {
+  test("each row links to the transaction's page with the description, date, type and signed amount", () => {
     const html = render([expense, income]);
-    expect(html).toContain(`href="/transactions/${expense.id}/edit"`);
-    expect(html).toContain(`href="/transactions/${income.id}/edit"`);
+    expect(html).toContain(`href="/transactions/${expense.id}"`);
+    expect(html).toContain(`href="/transactions/${income.id}"`);
+    expect(html).not.toContain("/edit");
     expect(html).toContain("Groceries");
-    expect(html).toContain("27 Nov 2026 · Expense");
-    expect(html).toContain("2 Nov 2026 · Income");
+    expect(html).toContain("27 Nov 2026 · Expense · Cash");
+    expect(html).toContain("2 Nov 2026 · Income · Bank (JPY)");
     expect(html).toContain(`-SGD${NBSP}45.00`);
     expect(html).toContain("+¥150,000");
     expect(html).toContain("tabular-nums");
@@ -71,20 +96,25 @@ describe("TransactionListView", () => {
 
   test("each row's accessible name says what it is", () => {
     const html = render([expense]);
-    expect(html).toContain(`aria-label="Groceries, expense, -SGD${NBSP}45.00, 27 Nov 2026"`);
+    expect(html).toContain(`aria-label="Groceries, expense, Cash, -SGD${NBSP}45.00, 27 Nov 2026"`);
   });
 
   test("a row shows its category in the muted line and its accessible name (unit 2.3)", () => {
     const html = render([{ ...expense, category: { id: "c1", name: "Dining out" }, tags: ["secret-tag"] }]);
-    expect(html).toContain("27 Nov 2026 · Expense · Dining out");
-    expect(html).toContain(`aria-label="Groceries, expense, Dining out, -SGD${NBSP}45.00, 27 Nov 2026"`);
-    // Tags show on the edit page, not on the list (Question F).
+    expect(html).toContain("27 Nov 2026 · Expense · Dining out · Cash");
+    expect(html).toContain(`aria-label="Groceries, expense, Dining out, Cash, -SGD${NBSP}45.00, 27 Nov 2026"`);
+    // Tags show on the transaction's page, not on the list (Question F).
     expect(html).not.toContain("secret-tag");
   });
 
-  test("a row without a category shows nothing extra", () => {
+  test("a row without a category goes straight from the type to the account (unit 2.4)", () => {
     const html = render([expense]);
-    expect(html).not.toContain("Expense ·");
+    expect(html).toContain("Expense · Cash<");
+  });
+
+  test("a row on an archived account still shows the account's name", () => {
+    const html = render([{ ...expense, account: { ...expense.account, name: "Old wallet", archived: true } }]);
+    expect(html).toContain("27 Nov 2026 · Expense · Old wallet");
   });
 
   test("keeps the order it is given (newest first, from the data layer)", () => {
@@ -114,5 +144,116 @@ describe("TransactionListView", () => {
     for (const html of [render([]), render([expense])]) {
       expect(html).toMatch(/<p role="status" aria-live="polite"[^>]*><\/p>/);
     }
+  });
+});
+
+describe("the list's status messages", () => {
+  test("adding and deleting have a message; editing reports on the transaction's page instead", () => {
+    expect(DONE_MESSAGES).toEqual({ added: "Transaction added.", deleted: "Transaction deleted." });
+  });
+});
+
+describe("TransactionDetailsView (owner's UI change of 2026-11-29)", () => {
+  function details(transaction: TransactionView): string {
+    return renderToStaticMarkup(
+      <TransactionDetailsView
+        transaction={transaction}
+        categories={[]}
+        tagSuggestions={[]}
+        accounts={[]}
+        preferredCurrency="SGD"
+      />,
+    );
+  }
+
+  test("shows the signed amount and the details, with Edit and Delete", () => {
+    const html = details({ ...expense, category: { id: "c1", name: "Dining out" }, tags: ["lunch", "work"] });
+    expect(html).toContain(`-SGD${NBSP}45.00`);
+    expect(html).toContain(">Expense<");
+    expect(html).toContain(">27 Nov 2026<");
+    expect(html).toContain(">Dining out<");
+    expect(html).toContain(">lunch<");
+    expect(html).toContain(">work<");
+    expect(html).toMatch(/>Edit<\/button>/);
+    expect(html).toMatch(/>Delete<\/button>/);
+    expect(html).toMatch(/<p role="status" aria-live="polite"[^>]*><\/p>/);
+  });
+
+  test("links the account to its page and marks an archived one", () => {
+    expect(details(expense)).toContain(`href="/accounts/${expense.account.id}"`);
+    const archived = details({ ...expense, account: { ...expense.account, archived: true } });
+    expect(archived).toContain("(archived)");
+  });
+
+  test("says None for a missing category and no tags", () => {
+    expect(details(expense).match(/>None</g)).toHaveLength(2);
+  });
+
+  test("keeps the edit form closed until Edit is pressed", () => {
+    expect(details(expense)).not.toContain("Save changes");
+  });
+});
+
+describe("TransactionForm's IDs", () => {
+  // The Add transaction page can stay in the document, hidden, while the Edit dialog is open (Cache
+  // Components), and a label finds the first element with its ID, so the two forms never share one.
+  const lists = { categories: [], tagSuggestions: [], accounts: [], preferredCurrency: "SGD" as const };
+  const initial = {
+    type: "expense" as const,
+    amount: "45.00",
+    currency: "SGD" as const,
+    occurredOn: "2026-11-27",
+    description: "Groceries",
+    accountId: "",
+    categoryId: "",
+    tags: [],
+  };
+
+  test("the Edit dialog's form uses its own prefix", () => {
+    const html = renderToStaticMarkup(
+      <TransactionForm mode="edit" id={expense.id} initial={initial} onSaved={() => {}} onCancel={() => {}} {...lists} />,
+    );
+    for (const field of ["account", "amount", "date", "category", "description", "tags"]) {
+      expect(html).toContain(`id="edit-transaction-${field}"`);
+    }
+    expect(html).not.toMatch(/id="transaction-/);
+  });
+
+  test("the Add transaction form keeps the original IDs", () => {
+    const html = renderToStaticMarkup(<TransactionForm mode="new" initial={initial} {...lists} />);
+    expect(html).toContain('id="transaction-amount"');
+    expect(html).not.toContain('id="edit-transaction-');
+  });
+});
+
+describe("StatusToast (owner's UI change of 2026-11-30)", () => {
+  function toast(message: string | null): string {
+    return renderToStaticMarkup(<StatusToast message={message} onDismiss={() => {}} />);
+  }
+
+  test("pops up in the lower right from sm, across the bottom on phones", () => {
+    const html = toast("Changes saved.");
+    expect(html).toContain("fixed");
+    expect(html).toContain("sm:right-6");
+    expect(html).toContain("sm:bottom-6");
+    expect(html).toContain("bottom-[max(1rem,env(safe-area-inset-bottom))]");
+  });
+
+  test("shows the message in the polite live region, with a named Dismiss button", () => {
+    const html = toast("Changes saved.");
+    expect(html).toMatch(/<p role="status" aria-live="polite"[^>]*>Changes saved\.<\/p>/);
+    expect(html).toContain('aria-label="Dismiss message"');
+    expect(html).toContain("motion-reduce:animate-none");
+  });
+
+  test("keeps an empty live region and no box or button between messages", () => {
+    const html = toast(null);
+    expect(html).toMatch(/<p role="status" aria-live="polite"[^>]*><\/p>/);
+    expect(html).not.toContain("Dismiss message");
+    expect(html).not.toContain("border-line");
+  });
+
+  test("hides after 6 seconds", () => {
+    expect(STATUS_HIDE_MS).toBe(6_000);
   });
 });

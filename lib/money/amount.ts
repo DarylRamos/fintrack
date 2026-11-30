@@ -64,6 +64,33 @@ export function parseAmountInput(text: string, currency: CurrencyCode): ParsedAm
   return { ok: true, amount: decimals === 0 ? integer : `${integer}.${fraction.padEnd(decimals, "0")}` };
 }
 
+// Zero in `currency`'s canonical form: "0.00", or "0" for a currency with no decimal places.
+function zeroAmount(currency: CurrencyCode): string {
+  const decimals = currencyDecimals(currency);
+  return decimals === 0 ? "0" : `0.${"0".repeat(decimals)}`;
+}
+
+// Reads a signed amount, such as an account's opening balance (unit 2.4): an optional leading "-"
+// straight before the number, then parseAmountInput's rules, with zero allowed. "-1,200" in SGD is
+// "-1200.00", "0" and "-0" are "0.00", "1500" in JPY is "1500"; never "-0.00". A "+", a second sign, a
+// space after the "-" or a trailing "-" is a format error, not a sign error (a sign is allowed here).
+export function parseSignedAmountInput(text: string, currency: CurrencyCode): ParsedAmount {
+  const trimmed = text.trim();
+  const negative = trimmed.startsWith("-");
+  const rest = negative ? trimmed.slice(1) : trimmed;
+  if (negative && (rest === "" || /^\s/.test(rest))) {
+    return { ok: false, reason: "format" };
+  }
+  const parsed = parseAmountInput(rest, currency);
+  if (!parsed.ok) {
+    if (parsed.reason === "zero") {
+      return { ok: true, amount: zeroAmount(currency) };
+    }
+    return { ok: false, reason: parsed.reason === "sign" ? "format" : parsed.reason };
+  }
+  return { ok: true, amount: negative ? `-${parsed.amount}` : parsed.amount };
+}
+
 // A canonical amount for `currency`, optionally negative (a later net figure, or an expense shown with
 // a minus sign). Not capped, as sums can pass the input limit.
 export function isCanonicalAmount(amount: string, currency: CurrencyCode, { signed = false } = {}): boolean {

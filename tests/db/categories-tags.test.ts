@@ -7,18 +7,21 @@ import { STARTER_CATEGORIES } from "@/lib/categories/starter";
 import { listCategories } from "@/lib/db/categories";
 import { listTagNames } from "@/lib/db/tags";
 import {
-  createTransaction as createOrRefuse,
+  createTransaction as createWithAccount,
   deleteTransaction,
   getTransaction,
   type TransactionView,
-  updateTransaction,
+  updateTransaction as updateWithAccount,
 } from "@/lib/db/transactions";
 import type { TransactionType, TransactionValues } from "@/lib/validation/transaction";
+
+import { accountFor, insertAccount } from "./fixtures";
 
 // Categories and tags on CI's throwaway Postgres (unit 2.3): the starter set, tags created and removed by
 // use, and the cross-user tests (success criterion 9), both through the data layer and against the
 // database's own foreign keys in raw SQL (pg). Fresh random user IDs keep it independent of other runs.
-// See context/feature-specs/2.3-categories-and-tags.md, Tests.
+// Since unit 2.4 every transaction has an account in its currency (./fixtures.ts). See
+// context/feature-specs/2.3-categories-and-tags.md, Tests.
 
 vi.mock("server-only", () => ({}));
 
@@ -32,7 +35,10 @@ afterAll(async () => {
   await client.end();
 });
 
-function values(overrides: Partial<TransactionValues> = {}): TransactionValues {
+// The account is filled in by the wrappers below: the user's test account in the values' currency.
+type Values = Omit<TransactionValues, "accountId">;
+
+function values(overrides: Partial<Values> = {}): Values {
   return {
     type: "expense",
     amount: "12.00",
@@ -45,7 +51,19 @@ function values(overrides: Partial<TransactionValues> = {}): TransactionValues {
   };
 }
 
-async function createTransaction(userId: string, input: TransactionValues): Promise<TransactionView> {
+async function withAccount(userId: string, input: Values): Promise<TransactionValues> {
+  return { ...input, accountId: await accountFor(userId, input.currency) };
+}
+
+async function createOrRefuse(userId: string, input: Values) {
+  return createWithAccount(userId, await withAccount(userId, input));
+}
+
+async function updateTransaction(userId: string, id: string, input: Values) {
+  return updateWithAccount(userId, id, await withAccount(userId, input));
+}
+
+async function createTransaction(userId: string, input: Values): Promise<TransactionView> {
   const result = await createOrRefuse(userId, input);
   if ("error" in result) {
     throw new Error("The category was refused.");
@@ -193,11 +211,12 @@ describe("one user never reaches another user's categories or tags", () => {
     const userB = randomUUID();
     const aGroceries = await categoryId(userA, "expense", "Groceries");
     const aSalary = await categoryId(userA, "income", "Salary");
-    const insertTransaction = (userId: string, type: TransactionType, category: string | null) =>
+    // Each row is on its own user's SGD account (unit 2.4), so only the category can refuse it.
+    const insertTransaction = async (userId: string, type: TransactionType, category: string | null) =>
       client.query<{ id: string }>(
-        `insert into transactions (user_id, type, amount, currency, occurred_on, description, updated_at, category_id)
-         values ($1, $2, 1, 'SGD', '2026-11-20', 'x', now(), $3) returning id`,
-        [userId, type, category],
+        `insert into transactions (user_id, type, amount, currency, occurred_on, description, updated_at, category_id, account_id)
+         values ($1, $2, 1, 'SGD', '2026-11-20', 'x', now(), $3, $4) returning id`,
+        [userId, type, category, await insertAccount(client, userId)],
       );
 
     const fkey = { code: "23503", constraint: "transactions_category_id_user_id_type_fkey" };

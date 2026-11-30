@@ -11,9 +11,15 @@ Update this file after every meaningful implementation change.
 
 - Units 1.1a to 1.5 are complete and in production (unit 1.5 on 2026-11-27), which completes Phase 1.
   Units 2.1 (money module) and 2.2 (transaction create, edit and delete) are complete and in production
-  (pull request #9, `46bb974`, 2026-11-27). Unit 2.3, categories and tags, is built on `development`
-  (2026-11-27, not committed): waiting for the owner's hand checks, then the commit, CI's `db` job, the
-  production migration and the merge. Then unit 2.4, Accounts (spec to write).
+  (pull request #9, `46bb974`, 2026-11-27). Unit 2.3, categories and tags, is complete and in production
+  (pull request #10, `50b4d9e`, 2026-11-27). Unit 2.4, Accounts (`context/feature-specs/2.4-accounts.md`),
+  is built on `development` (2026-11-29), not yet committed. The owner's hand checks 8.1 to 8.9 passed
+  (2026-11-29), and the owner's UI changes of the same day are built: an own page for each account and
+  transaction (Edit in a dialog, Delete with a confirmation), and status messages that hide by themselves.
+  Next: the owner's look at them, then the go to commit and push (CI's `db` job then runs the new database
+  tests), and, before the merge,
+  the production backup, deleting production's transactions and `migrate deploy` (Manual Task 3). Then
+  unit 2.5, transfers.
 
 ## Completed
 
@@ -203,6 +209,50 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
+- **Unit 2.4: accounts and balances** (`context/feature-specs/2.4-accounts.md`; spec approved and the go
+  given on 2026-11-29, after the owner deleted the development transactions). Done:
+  - Step 1 checks: a read-only count found 0 development transactions. A rolled-back probe on development
+    showed `@prisma/adapter-pg` names the violated constraint on every P2003 and P2002
+    (`meta.driverAdapterError.cause.constraint.index`), so no fallback read is needed; `::text` numerics
+    come back as strings.
+  - Migration `20261128223532_accounts` (generated with `migrate diff`, hand-added RLS, three checks and
+    `accounts_user_id_name_key`; `transactions.account_id` `NOT NULL` with the composite foreign key on
+    (`account_id`, `user_id`, `currency`)), applied to development and checked: seven tables, owner
+    `prisma`, RLS on and not forced, grants for `prisma` only, no policies. Prisma 7's `migrate dev` didn't
+    regenerate the client; `prisma generate` was run by hand.
+  - `parseSignedAmountInput`, `lib/accounts/kinds.ts`, `lib/validation/account.ts`, `lib/db/accounts.ts`
+    (balances in one `$queryRaw`), the two-way refusal in `lib/db/transactions.ts`, the account actions,
+    the Accounts page and dialogs, the transaction form's Account field and New account, the list row's
+    account.
+  - Tests: `npm test` 889 passed; lint, typecheck and build pass; Playwright on port 3100: 160 passed,
+    20 skipped (the full suite). The database tests (`tests/db/accounts.test.ts` and the updated
+    transaction and category tests) typecheck but run only in CI's `db` job, on the next push.
+  - Found while testing: (1) the New account dialog's account wasn't shown as chosen (the option didn't
+    exist yet when it was selected; fixed with `flushSync`); (2) a row's menu clicked right after Archive
+    or Restore opened in the row's old place (the status now shows with the refreshed list, and the menu is
+    off meanwhile); (3) Vitest fails from Git Bash on Windows (drive-letter case), so it runs from
+    PowerShell (code-standards.md → Testing).
+  - UI review (UI UX Pro Max and screenshots at 375, 768, 1024 and 1440px, light and dark): dialog titles
+    now keep clear of the close button; nothing else changed. Development holds no test data afterwards.
+  - Small additions to the spec: an empty opening balance means zero; a `DELETE_FAILED` code for a failed
+    delete.
+  - Owner's hand checks 8.1 to 8.9 passed (2026-11-29).
+  - Owner's UI changes (2026-11-29, approved before the build; details in the 2.4 spec → Notes → Owner's UI
+    Changes): rows on Accounts and Transactions link to a new page per item (`/accounts/<id>`,
+    `/transactions/<id>`) with Edit in a dialog, Archive or Restore for accounts, and Delete with a
+    confirmation; the account rows' menu and the transaction edit page are gone (`/edit` redirects).
+    Status messages hide after 6 seconds and clear on leaving the page; the stuck "Transaction added." came
+    from `?done=` being removed behind Next.js's router and from Cache Components keeping left pages
+    mounted. Found while testing: the Edit dialog's fields shared IDs with the hidden Add page's form
+    (fixed: `edit-transaction-*`), and the new e2e clean-up helper missed its prefix (fixed; the 15 test
+    accounts it left on the development test account were removed by the next run). Results: `npm test`
+    902 passed; lint, typecheck and build pass; Playwright full suite 162 passed, 20 skipped, 1 timing
+    failure in Profile's save test (unchanged code; passed alone).
+  - Owner's UI change (2026-11-30): status messages are now a small pop-up in the lower right (across the
+    bottom on phones) with a Dismiss button, gone after 6 seconds (`StatusToast`, no new dependency).
+    `npm test` 906 passed; lint, typecheck and build pass; the accounts and transactions Playwright files
+    pass (26 passed, 3 skipped).
+
 - **Unit 2.3: categories and tags** (`context/feature-specs/2.3-categories-and-tags.md`; spec approved and
   the go given on 2026-11-27, with the recommended answers to Questions A to F). Done:
   - Migration `20261127115351_categories_tags` (`categories`, `tags`, `transaction_tags` with RLS on, two
@@ -226,8 +276,10 @@ Update this file after every meaningful implementation change.
     own tag suggestion list in place of the native `<datalist>`, Save changes disabled while nothing changed,
     and 14px field text on phones (every form) with `IosInputZoomGuard` stopping iOS's focus zoom. `npm test`
     769 passed; lint, typecheck and build pass; Playwright on port 3100: 152 passed, 18 skipped.
-  - Next: the commit and push (CI's `db` job), the production backup and migration (Manual Task 2), the
-    merge and the production checks.
+  - Committed as `5140f56` and pushed to `development` on 2026-11-27; CI passed, including the `db` job's
+    cross-user tests. The owner took the production backup and applied the `categories_tags` migration
+    (Manual Task 2), merged into `main` with pull request #10 (`50b4d9e`), and production checks 8.1, 8.2,
+    8.4 and 8.7 passed (2026-11-27). Complete; this also fixed the 2.2 stale-form bug in production.
 
 - **Unit 2.2: transaction create, edit and delete**
   (`context/feature-specs/2.2-transaction-create-edit-delete.md`; spec approved 2026-11-27 with the
@@ -399,12 +451,15 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
       production)
 - [x] Transaction create, edit and delete (unit 2.2, `context/feature-specs/2.2-transaction-create-edit-delete.md`:
       complete 2026-11-27, in production)
-- [ ] Categories and tags (unit 2.3, `context/feature-specs/2.3-categories-and-tags.md`: built on
-      `development` 2026-11-27, waiting for hand checks and the production migration)
-- [ ] Accounts: which account a transaction used, such as cash or a debit card (unit 2.4, added by the
-      owner on 2026-11-27; no spec yet)
-- [ ] Transaction history with date, category, tag and account filters (unit 2.5)
-- [ ] Notes and receipt attachments in private storage (unit 2.6)
+- [x] Categories and tags (unit 2.3, `context/feature-specs/2.3-categories-and-tags.md`: complete
+      2026-11-27, in production)
+- [ ] Accounts and balances: each transaction's account, each account's balance (unit 2.4, added by
+      the owner on 2026-11-27; `context/feature-specs/2.4-accounts.md`, built 2026-11-29, waiting for hand
+      checks, CI and the production migration)
+- [ ] Transfers between the user's own accounts (unit 2.5, added by the owner on 2026-11-28, 2.4 spec
+      Question G; no spec yet)
+- [ ] Transaction history with date, category, tag and account filters, showing transfers (unit 2.6)
+- [ ] Notes and receipt attachments in private storage (unit 2.7)
 
 **Phase 3: Multi-currency**
 
@@ -488,7 +543,12 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - Phase 2: Should a transaction record which account it used (cash, a debit card, a savings account)?
   **Decided 2026-11-27 (owner): yes, as unit 2.4, Accounts.** Still open, for its spec: a label on each
   transaction only, or also per-account balances and transfers between the user's own accounts; whether
-  the account is required; and how it relates to Phase 10's credit-card debts.
+  the account is required; and how it relates to Phase 10's credit-card debts. **Answered 2026-11-28 (2.4 spec,
+  Questions A to F):** each account has a currency and a balance; transfers between the user's own accounts
+  too (proposed as unit 2.5, Question G); the account is required, with "New account" in the transaction
+  form; an Accounts page. Follow-ups answered the same day: a kind per account; a transaction is in its
+  account's currency; no backfill (the owner deletes the existing transactions before the migration); an
+  archived account can be deleted with its transactions; transfers are unit 2.5. Closed.
 - Phase 3: Which decimal library does conversion use? Proposed: `decimal.js` (unit 2.1, Question B).
 - Phase 3: Which rate applies to dates with no published rate? Proposed: the most recent
   earlier rate.
@@ -697,6 +757,12 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   transaction history with filters moved from 2.4 to 2.5, and notes and receipts from 2.5 to 2.6, so the
   history's filters can include accounts. Completed specs (2.1, 2.2) keep the old numbers as written; the
   living docs (`architecture.md`, `ui-context.md`, this file, the 2.3 spec) use the new ones.
+
+- **Transfers added as unit 2.5; later Phase 2 units renumbered again:** owner's decision on 2026-11-28
+  (2.4 spec, Question G). Accounts get balances (2.4), so transfers between them come next as their own
+  table, never income or expense. The history with filters moves from 2.5 to 2.6 (it shows transfers), and
+  notes and receipts from 2.6 to 2.7. Completed specs keep the numbers they were written with; code
+  comments are updated in unit 2.4's build.
 
 ## Session Notes
 

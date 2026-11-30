@@ -2,7 +2,8 @@
 
 import { LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { useWatch } from "react-hook-form";
 
 import { createTransaction, updateTransaction } from "@/app/(app)/transactions/actions";
@@ -14,6 +15,8 @@ import { MoneyFields } from "@/components/money/money-fields";
 import { settingsOutlineButtonClass, settingsPrimaryButtonClass } from "@/components/settings/styles";
 import { Input } from "@/components/ui/input";
 import type { CategoryView } from "@/lib/categories/starter";
+import type { AccountView } from "@/lib/db/accounts";
+import type { CurrencyCode } from "@/lib/money/currencies";
 import { cn } from "@/lib/utils";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -24,24 +27,37 @@ import {
   type TransactionInput,
 } from "@/lib/validation/transaction";
 
+import { AccountField } from "./account-field";
 import { CategoryField } from "./category-field";
 import { TagField } from "./tag-field";
 import { TypeControl } from "./type-control";
 
-// The transaction form (unit 2.2), on the new and edit pages: Type, Amount and Currency (unit 2.1's
-// fields), Date, Category, Description and Tags (unit 2.3), checked on submit and then as the user types.
-// On success the action redirects to the list. See
-// context/feature-specs/2.2-transaction-create-edit-delete.md and 2.3-categories-and-tags.md, Pages and UI.
+// The transaction form (unit 2.2), on the Add transaction page and, since the owner's UI change of
+// 2026-11-29, in the Edit dialog on a transaction's page: Type, Account (unit 2.4), Amount (in the
+// account's currency), Date, Category, Description and Tags (unit 2.3), checked on submit and then as the
+// user types. There is no Currency select (unit 2.4, Question B3): choosing an account sets the
+// transaction's currency. On success adding redirects to the list; an edit hands over to `onSaved` (the
+// page closes the dialog and refreshes) and its Cancel is `onCancel`. See
+// context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
+// 2.4-accounts.md, Pages and UI.
 
 interface FormLists {
   // The user's categories (both types; the field shows the chosen type's) and earlier tag names.
   categories: readonly CategoryView[];
   tagSuggestions: readonly string[];
+  // The accounts to offer (unit 2.4): active ones, plus an edited transaction's archived one.
+  accounts: readonly AccountView[];
+  // A new account made from the form starts in it.
+  preferredCurrency: CurrencyCode;
+}
+
+function byName(a: AccountView, b: AccountView): number {
+  return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
 }
 
 export type TransactionFormProps =
   | ({ mode: "new"; initial: TransactionInput } & FormLists)
-  | ({ mode: "edit"; id: string; initial: TransactionInput } & FormLists);
+  | ({ mode: "edit"; id: string; initial: TransactionInput; onSaved: () => void; onCancel: () => void } & FormLists);
 
 const buttonWidth = "w-full sm:w-auto";
 
@@ -56,10 +72,22 @@ function serverToday(): string | null {
 
 export function TransactionForm(props: TransactionFormProps) {
   const isNew = props.mode === "new";
-  const id = props.mode === "edit" ? props.id : null;
+  // The Edit dialog's fields get their own IDs: the Add transaction page's form may be in the document
+  // too, hidden (Cache Components keep left pages mounted), and a label finds the first matching ID.
+  const idPrefix = isNew ? "transaction" : "edit-transaction";
   const { form, formError, pending, onSubmit } = useAuthForm(
     transactionSchema,
-    (input) => (id === null ? createTransaction(input) : updateTransaction(id, input)),
+    async (input) => {
+      if (props.mode === "new") {
+        return createTransaction(input);
+      }
+      const result = await updateTransaction(props.id, input);
+      if ("error" in result) {
+        return result;
+      }
+      props.onSaved();
+      return undefined;
+    },
     props.initial,
   );
   const { errors, isSubmitted, isDirty } = form.formState;
@@ -73,6 +101,23 @@ export function TransactionForm(props: TransactionFormProps) {
     (tag): tag is string => typeof tag === "string",
   );
 
+  // The form's own list, so an account added from the New account dialog joins it without a server
+  // refresh (which would reset the form, Server Actions).
+  const [accounts, setAccounts] = useState<readonly AccountView[]>(props.accounts);
+  const accountId = useWatch({ control: form.control, name: "accountId" }) ?? "";
+  const account = accounts.find((item) => item.id === accountId) ?? null;
+
+  // A transaction is in its account's currency (Question B3). The amount's error depends on it ("12.50" in
+  // JPY), so it is checked again once the form has been submitted.
+  function applyAccount(next: AccountView | null) {
+    if (next) {
+      setValue("currency", next.currency as CurrencyCode, { shouldDirty: true });
+    }
+    if (isSubmitted) {
+      void form.trigger("amount");
+    }
+  }
+
   // "Today" is the browser's own day (Question B): null while rendering on the server, so the server's
   // UTC clock never decides it, and the browser's date once hydrated. A new transaction's date starts
   // at it; the latest allowed date follows it. The field keeps its size meanwhile.
@@ -84,6 +129,26 @@ export function TransactionForm(props: TransactionFormProps) {
     }
   }, [isNew, today, getValues, setValue]);
 
+  const submitButton = (
+    <button
+      type="submit"
+      disabled={pending || unchanged}
+      aria-disabled={pending || unchanged}
+      className={cn(settingsPrimaryButtonClass, buttonWidth)}
+    >
+      {pending ? (
+        <>
+          <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          Saving…
+        </>
+      ) : isNew ? (
+        "Add transaction"
+      ) : (
+        "Save changes"
+      )}
+    </button>
+  );
+
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       <FormAlert message={formError} />
@@ -94,9 +159,28 @@ export function TransactionForm(props: TransactionFormProps) {
           onChange: () => setValue("categoryId", "", { shouldValidate: isSubmitted }),
         })}
         error={errors.type?.message}
+        idPrefix={idPrefix}
       />
-      <MoneyFields form={form} idPrefix="transaction" />
-      <FormField id="transaction-date" label="Date" error={errors.occurredOn?.message}>
+      <AccountField
+        accounts={accounts}
+        value={accountId}
+        registration={form.register("accountId", {
+          onChange: (event: { target: { value: string } }) =>
+            applyAccount(accounts.find((item) => item.id === event.target.value) ?? null),
+        })}
+        preferredCurrency={props.preferredCurrency}
+        onCreated={(created) => {
+          // The new option must be in the select before it is chosen, or the browser keeps showing
+          // another one (found by the browser test): render the list first, then select it.
+          flushSync(() => setAccounts((list) => [...list, created].sort(byName)));
+          setValue("accountId", created.id, { shouldDirty: true, shouldValidate: isSubmitted });
+          applyAccount(created);
+        }}
+        error={errors.accountId?.message}
+        idPrefix={idPrefix}
+      />
+      <MoneyFields form={form} idPrefix={idPrefix} currencySuffix={account?.currency ?? null} />
+      <FormField id={`${idPrefix}-date`} label="Date" error={errors.occurredOn?.message}>
         {(control) => (
           <Input
             {...control}
@@ -113,8 +197,9 @@ export function TransactionForm(props: TransactionFormProps) {
         type={type}
         registration={form.register("categoryId")}
         error={errors.categoryId?.message}
+        idPrefix={idPrefix}
       />
-      <FormField id="transaction-description" label="Description" error={errors.description?.message}>
+      <FormField id={`${idPrefix}-description`} label="Description" error={errors.description?.message}>
         {(control) => (
           <Input
             {...control}
@@ -132,29 +217,29 @@ export function TransactionForm(props: TransactionFormProps) {
         onChange={(next) => setValue("tags", next, { shouldDirty: true, shouldValidate: isSubmitted })}
         suggestions={props.tagSuggestions}
         error={errors.tags?.message ?? errors.tags?.root?.message}
+        idPrefix={idPrefix}
       />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button
-          type="submit"
-          disabled={pending || unchanged}
-          aria-disabled={pending || unchanged}
-          className={cn(settingsPrimaryButtonClass, buttonWidth)}
-        >
-          {pending ? (
-            <>
-              <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              Saving…
-            </>
-          ) : isNew ? (
-            "Add transaction"
-          ) : (
-            "Save changes"
-          )}
-        </button>
-        <Link href="/transactions" className={cn(settingsOutlineButtonClass, buttonWidth)}>
-          Cancel
-        </Link>
-      </div>
+      {props.mode === "new" ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          {submitButton}
+          <Link href="/transactions" className={cn(settingsOutlineButtonClass, buttonWidth)}>
+            Cancel
+          </Link>
+        </div>
+      ) : (
+        // As the app's other dialogs: Cancel, then Save changes on the right; Save on top on phones.
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={props.onCancel}
+            className={cn(settingsOutlineButtonClass, buttonWidth)}
+          >
+            Cancel
+          </button>
+          {submitButton}
+        </div>
+      )}
     </form>
   );
 }

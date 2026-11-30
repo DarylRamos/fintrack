@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 
 import { deleteTransaction } from "@/app/(app)/transactions/actions";
@@ -16,8 +16,9 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-// Deleting a transaction from its edit page (unit 2.2): a destructive outline button that asks first.
-// Delete is permanent; on success the action redirects to the list. Errors show in the dialog.
+// Deleting a transaction (unit 2.2), from its own page since the owner's UI change of 2026-11-29: a
+// destructive outline Delete button that asks first. Delete is permanent; on success the action
+// redirects to the list, which says "Transaction deleted.". Errors show in the dialog.
 export function DeleteTransaction({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +44,8 @@ export function DeleteTransaction({ id }: { id: string }) {
         }}
         className={cn(settingsDangerButtonClass, "w-full sm:w-auto")}
       >
-        Delete transaction
+        <Trash2 className="size-4" aria-hidden="true" />
+        Delete
       </button>
       <Dialog
         open={open}
@@ -54,7 +56,7 @@ export function DeleteTransaction({ id }: { id: string }) {
         }}
       >
         <DialogContent className="rounded-xl sm:max-w-sm">
-          <DialogHeader>
+          <DialogHeader className="pr-8">
             <DialogTitle>Delete this transaction?</DialogTitle>
             <DialogDescription>It&apos;s removed for good. This can&apos;t be undone.</DialogDescription>
           </DialogHeader>

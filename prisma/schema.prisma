@@ -33,7 +33,7 @@ enum TransactionType {
 }
 
 // One income or expense (unit 2.2). It keeps its original amount and currency (invariant 2); the date
-// is a calendar date with no time of day. Notes and receipts arrive in unit 2.6, with
+// is a calendar date with no time of day. Notes and receipts arrive in unit 2.7, with
 // their own migration. See context/feature-specs/2.2-transaction-create-edit-delete.md.
 model Transaction {
   id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -49,8 +49,14 @@ model Transaction {
   // point at its own user's category of its own type. Restrict: nothing deletes a category yet (Phase 14),
   // and a category's key never cascades into a transaction (a cascade on type would change its direction).
   categoryId  String?         @map("category_id") @db.Uuid
+  // Required (unit 2.4, Question C). The foreign key includes user_id and currency, so a transaction can
+  // only point at its own user's account in its own currency (Question B3). Restrict both ways: the
+  // database never deletes an account's transactions on its own (lib/db/accounts.ts deletes them first,
+  // for an archived account, Question E2), and an account's currency can't change while one uses it.
+  accountId   String          @map("account_id") @db.Uuid
 
   category Category?        @relation(fields: [categoryId, userId, type], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
+  account  Account          @relation(fields: [accountId, userId, currency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
   tags     TransactionTag[]
 
   // The target of transaction_tags' composite foreign key (redundant with the primary key, but Postgres
@@ -58,6 +64,7 @@ model Transaction {
   @@unique([id, userId])
   @@index([userId, occurredOn(sort: Desc), createdAt(sort: Desc)])
   @@index([userId, categoryId])
+  @@index([userId, accountId])
   @@map("transactions")
 }
 
@@ -111,4 +118,43 @@ model TransactionTag {
   @@id([transactionId, tagId])
   @@index([userId, tagId])
   @@map("transaction_tags")
+}
+
+// The kinds of account (unit 2.4, Question B2). Labels and icons live in lib/accounts/kinds.ts.
+enum AccountKind {
+  cash
+  bank
+  credit_card
+  e_wallet
+  other
+
+  @@map("account_kind")
+}
+
+// One of a user's own accounts (unit 2.4): cash, a bank account, a card or an e-wallet, in one currency.
+// Its balance is computed, never stored: the opening balance plus its income minus its expenses
+// (lib/db/accounts.ts). Names are unique per user ignoring case, archived accounts included, through the
+// hand-added expression index accounts_user_id_name_key; the migration also adds the checks
+// accounts_name_not_blank, accounts_currency_format and accounts_opening_balance_range.
+// See context/feature-specs/2.4-accounts.md.
+model Account {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String      @map("user_id") @db.Uuid
+  name           String      @db.VarChar(40)
+  kind           AccountKind
+  currency       String      @db.Char(3)
+  // What the account held before FinTrack, signed: a credit card owing 1,200 is -1200.
+  openingBalance Decimal     @map("opening_balance") @db.Decimal(19, 4)
+  // Null while active. Set when archived (Question E): hidden from the form's list, kept on its
+  // transactions, still counted in its own balance.
+  archivedAt     DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  transactions Transaction[]
+
+  // The target of the transactions' composite foreign key.
+  @@unique([id, userId, currency])
+  @@index([userId])
+  @@map("accounts")
 }

@@ -2,23 +2,23 @@ import { randomUUID } from "node:crypto";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { addAccount, deleteAccounts, SAVE_TIMEOUT } from "./accounts-helpers";
 import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
-
-// A save with tags, and every update, is a few database round trips, each about 300ms from a laptop to the
-// development pooler, then the list streams in before the status removes `?done=` (unit 2.3).
-const SAVE_TIMEOUT = 15_000;
 
 // Transactions: add, edit and delete (unit 2.2). See
 // context/feature-specs/2.2-transaction-create-edit-delete.md, step 7. The signed-out tests run
 // everywhere, including CI. The signed-in ones use the development test account; saving runs at
 // desktop width only (the desktop and phone runs share the account), and every transaction a test adds
 // is deleted afterwards, even if a step fails. Descriptions are unique per run, so other data on the
-// account doesn't matter.
+// account doesn't matter. Since unit 2.4 every transaction needs an account: the saving tests add their
+// own ("E2E <id> ...", this file's prefix) and delete them, with their transactions, at the end. Since
+// the owner's UI change of 2026-11-29 a row opens the transaction's own page, where Edit opens the form
+// in a dialog and Delete asks first; status messages hide after a few seconds and never come back.
 
 const NBSP = " ";
 
 test.describe("signed out", () => {
-  for (const path of ["/transactions", "/transactions/new", `/transactions/${randomUUID()}/edit`]) {
+  for (const path of ["/transactions", "/transactions/new", `/transactions/${randomUUID()}`]) {
     test(`${path.replace(/[0-9a-f-]{36}/, "<id>")} goes to sign-in with next`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(`/sign-in?next=${encodeURIComponent(path)}`);
@@ -39,6 +39,23 @@ async function noHorizontalScroll(page: Page) {
   expect(scrolls).toBe(false);
 }
 
+// The transaction page's Delete, then the dialog's.
+async function deleteOpenTransaction(page: Page) {
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page).toHaveURL("/transactions", { timeout: SAVE_TIMEOUT });
+}
+
+// Opens a row's page and its Edit dialog.
+async function openEdit(page: Page, description: string) {
+  await rowLink(page, description).click();
+  await expect(heading(page)).toHaveText(description);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Edit transaction" })).toBeVisible();
+  return dialog;
+}
+
 // Deletes every listed transaction whose description starts with `prefix`, through the pages.
 async function deleteAll(page: Page, prefix: string) {
   for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -49,10 +66,8 @@ async function deleteAll(page: Page, prefix: string) {
       return;
     }
     await link.click();
-    await expect(heading(page)).toHaveText("Edit transaction");
-    await page.getByRole("button", { name: "Delete transaction" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(page).toHaveURL("/transactions", { timeout: SAVE_TIMEOUT });
+    await expect(page).toHaveURL(/\/transactions\/[0-9a-f-]{36}$/);
+    await deleteOpenTransaction(page);
   }
 }
 
@@ -70,7 +85,10 @@ test.describe("signed in", () => {
     await expect(page).toHaveURL("/transactions/new");
     await expect(heading(page)).toHaveText("Add transaction");
     await expect(page.getByRole("radio", { name: "Expense" })).toBeChecked();
-    await expect(page.getByLabel("Currency")).toHaveValue(/^[A-Z]{3}$/);
+    // Unit 2.4: the account comes first, with New account beside it, and there's no Currency select.
+    await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New account" })).toBeVisible();
+    await expect(page.getByLabel("Currency")).toHaveCount(0);
     // Today, in the browser's own time zone.
     const today = await page.evaluate(() => {
       const now = new Date();
@@ -81,9 +99,12 @@ test.describe("signed in", () => {
     await noHorizontalScroll(page);
   });
 
-  test("an empty form shows every error at once; a JPY amount with decimals is refused", async ({ page }) => {
+  test("an empty form shows every error at once", async ({ page }) => {
     await page.goto("/transactions/new");
     await expect(page.getByLabel("Date")).not.toHaveValue("");
+    // With exactly one active account the form starts with it chosen (unit 2.4); other tests on the
+    // shared account may have added some.
+    const noAccount = (await page.getByLabel("Account", { exact: true }).inputValue()) === "";
     await page.getByLabel("Date").fill("");
     await page.getByRole("button", { name: "Add transaction" }).click();
 
@@ -91,76 +112,112 @@ test.describe("signed in", () => {
     await expect(page.getByText("Enter a date.")).toBeVisible();
     await expect(page.getByText("Enter a description.")).toBeVisible();
     await expect(page.getByLabel("Amount")).toHaveAttribute("aria-invalid", "true");
-
-    await page.getByLabel("Amount").fill("12.50");
-    await page.getByLabel("Currency").selectOption("JPY");
-    await expect(page.getByText("JPY amounts have no decimal places.")).toBeVisible();
+    if (noAccount) {
+      await expect(page.getByText("Choose an account.", { exact: true })).toBeVisible();
+    }
     await expect(page).toHaveURL("/transactions/new");
   });
 
   test("adds, edits and deletes a transaction", async ({ page, isMobile }) => {
     test.skip(isMobile, "Saves at desktop width only; the runs share one account");
     test.setTimeout(90_000);
-    // Rows an earlier, interrupted run left behind.
-    await deleteAll(page, "E2E [0-9a-f]{8} ");
+    // Accounts and rows an earlier, interrupted run left behind.
+    await deleteAccounts(page, "E2E [0-9a-f]{8} ");
     const prefix = `E2E ${randomUUID().slice(0, 8)}`;
     const first = `${prefix} groceries`;
     const renamed = `${prefix} freelance fee`;
+    const sgd = `${prefix} SGD`;
+    const jpy = `${prefix} JPY`;
 
     try {
+      await addAccount(page, { name: sgd, currency: "SGD" });
+      await addAccount(page, { name: jpy, currency: "JPY" });
+
       // Add an expense.
       await page.goto("/transactions/new");
+      await page.getByLabel("Account", { exact: true }).selectOption({ label: `${sgd} · SGD` });
       await page.getByLabel("Amount").fill("1,234.5");
-      await page.getByLabel("Currency").selectOption("SGD");
       await page.getByLabel("Description").fill(first);
       await page.getByRole("button", { name: "Add transaction" }).click();
 
       await expect(page).toHaveURL("/transactions", { timeout: SAVE_TIMEOUT });
       await expect(page.getByRole("status")).toHaveText("Transaction added.");
       const row = rowLink(page, first);
-      await expect(row).toHaveAccessibleName(new RegExp(`^${first}, expense, -SGD${NBSP}1,234\\.50, `));
+      await expect(row).toHaveAccessibleName(new RegExp(`^${first}, expense, ${sgd}, -SGD${NBSP}1,234\\.50, `));
       await expect(row).toContainText(`-SGD${NBSP}1,234.50`);
 
-      // Change it to an income in JPY, dated in the past.
-      await row.click();
-      await expect(heading(page)).toHaveText("Edit transaction");
-      await expect(page.getByLabel("Amount")).toHaveValue("1234.50");
-      // The radio itself is visually hidden behind its styled label, which is what people click.
-      await page.getByRole("group", { name: "Type" }).getByText("Income", { exact: true }).click();
-      await expect(page.getByRole("radio", { name: "Income" })).toBeChecked();
-      await page.getByLabel("Currency").selectOption("JPY");
-      await page.getByLabel("Amount").fill("150,000");
-      await page.getByLabel("Date").fill("2026-11-02");
-      await page.getByLabel("Description").fill(renamed);
-      await page.getByRole("button", { name: "Save changes" }).click();
+      // Leaving the page and coming back (a client-side visit, which keeps the page mounted) and a
+      // reload both start without the old message.
+      const nav = page.locator("[data-sidebar='sidebar']").first();
+      await nav.getByRole("link", { name: "Accounts", exact: true }).click();
+      await expect(heading(page)).toHaveText("Accounts");
+      await nav.getByRole("link", { name: "Transactions", exact: true }).click();
+      await expect(heading(page)).toHaveText("Transactions");
+      await expect(row).toBeVisible();
+      await expect(page.getByRole("status")).toHaveText("");
+      await expect(page).toHaveURL("/transactions");
 
-      await expect(page).toHaveURL("/transactions", { timeout: SAVE_TIMEOUT });
+      // The transaction's own page shows it, with its account linked.
+      await row.click();
+      await expect(page).toHaveURL(/\/transactions\/[0-9a-f-]{36}$/);
+      const transactionUrl = page.url();
+      await expect(heading(page)).toHaveText(first);
+      await expect(page.getByText(`-SGD${NBSP}1,234.50`).filter({ visible: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: sgd, exact: true })).toHaveAttribute("href", /^\/accounts\//);
+      await noHorizontalScroll(page);
+
+      // Change it to an income in JPY, dated in the past, in the Edit dialog.
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      const form = page.getByRole("dialog");
+      await expect(form.getByRole("heading", { name: "Edit transaction" })).toBeVisible();
+      await expect(form.getByLabel("Amount")).toHaveValue("1234.50");
+      // The radio itself is visually hidden behind its styled label, which is what people click.
+      await form.getByRole("group", { name: "Type" }).getByText("Income", { exact: true }).click();
+      await expect(form.getByRole("radio", { name: "Income" })).toBeChecked();
+      // Unit 2.4: the JPY account makes the amount JPY, so decimals are refused.
+      await form.getByLabel("Account", { exact: true }).selectOption({ label: `${jpy} · JPY` });
+      await form.getByLabel("Amount").fill("12.50");
+      await form.getByRole("button", { name: "Save changes" }).click();
+      await expect(form.getByText("JPY amounts have no decimal places.")).toBeVisible();
+      await form.getByLabel("Amount").fill("150,000");
+      await form.getByLabel("Date").fill("2026-11-02");
+      await form.getByLabel("Description").fill(renamed);
+      await form.getByRole("button", { name: "Save changes" }).click();
+
+      // The dialog closes and the page shows the saved values; the message then goes by itself.
+      await expect(form).toBeHidden({ timeout: SAVE_TIMEOUT });
       await expect(page.getByRole("status")).toHaveText("Changes saved.");
+      await expect(heading(page)).toHaveText(renamed);
+      await expect(page.getByText("+¥150,000").filter({ visible: true })).toBeVisible();
+      await expect(page.getByText("2 Nov 2026", { exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(page).toHaveURL(transactionUrl);
+      await expect(page.getByRole("status")).toHaveText("", { timeout: 10_000 });
+
+      await page.goto("/transactions");
       await expect(rowLink(page, first)).toHaveCount(0);
       const changed = rowLink(page, renamed);
-      await expect(changed).toHaveAccessibleName(`${renamed}, income, +¥150,000, 2 Nov 2026`);
-
-      // A reload keeps the values and doesn't show the status again.
-      await page.reload();
-      await expect(changed).toBeVisible();
-      await expect(page.getByRole("status")).toHaveText("");
+      await expect(changed).toHaveAccessibleName(`${renamed}, income, ${jpy}, +¥150,000, 2 Nov 2026`);
 
       // Delete: Cancel keeps it, Delete removes it.
       await changed.click();
-      await page.getByRole("button", { name: "Delete transaction" }).click();
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("heading", { name: "Delete this transaction?" })).toBeVisible();
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(dialog).toBeHidden();
-      await expect(heading(page)).toHaveText("Edit transaction");
+      await expect(heading(page)).toHaveText(renamed);
 
-      await page.getByRole("button", { name: "Delete transaction" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
-      await expect(page).toHaveURL("/transactions", { timeout: SAVE_TIMEOUT });
+      await deleteOpenTransaction(page);
       await expect(page.getByRole("status")).toHaveText("Transaction deleted.");
       await expect(rowLink(page, renamed)).toHaveCount(0);
+
+      // A reload doesn't show the message again.
+      await page.reload();
+      await expect(heading(page)).toHaveText("Transactions");
+      await expect(page.getByRole("status")).toHaveText("");
     } finally {
       await deleteAll(page, prefix);
+      await deleteAccounts(page, prefix);
     }
   });
 
@@ -168,24 +225,30 @@ test.describe("signed in", () => {
   test("saves a category and tags, suggests earlier tags, and follows the type", async ({ page, isMobile }) => {
     test.skip(isMobile, "Saves at desktop width only; the runs share one account");
     test.setTimeout(120_000);
-    await deleteAll(page, "E2E [0-9a-f]{8} ");
+    await deleteAccounts(page, "E2E [0-9a-f]{8} ");
     const short = randomUUID().slice(0, 8);
     const prefix = `E2E ${short}`;
+    const wallet = `${prefix} wallet`;
+    const chooseWallet = () => page.getByLabel("Account", { exact: true }).selectOption({ label: `${wallet} · SGD` });
     const first = `${prefix} market`;
     const second = `${prefix} bakery`;
     const weekly = `e2e-${short}-weekly`;
     const family = `e2e-${short}-family`;
     const tags = page.getByLabel("Tags", { exact: true });
     const category = page.getByLabel("Category");
+    // The Edit dialog's own: the Add transaction page's form can still be in the document, hidden.
+    const editCategory = page.getByRole("dialog").getByLabel("Category");
 
     try {
+      await addAccount(page, { name: wallet, currency: "SGD", kind: "E-wallet" });
+
       // A new expense with a category and two tags: one ended by a comma, one by Enter.
       await page.goto("/transactions/new");
+      await chooseWallet();
       await expect(category).toHaveValue("");
       await expect(category.locator("option")).toContainText(["No category", "Bills and utilities"]);
       await expect(category.locator("option").last()).toHaveText("Other");
       await page.getByLabel("Amount").fill("23.40");
-      await page.getByLabel("Currency").selectOption("SGD");
       await category.selectOption({ label: "Groceries" });
       await page.getByLabel("Description").fill(first);
       await tags.fill(`${weekly},`);
@@ -200,9 +263,9 @@ test.describe("signed in", () => {
 
       await expect(page).toHaveURL("/transactions", { timeout: SAVE_TIMEOUT });
       const row = rowLink(page, first);
-      await expect(row).toHaveAccessibleName(new RegExp(`^${first}, expense, Groceries, -SGD${NBSP}23\\.40, `));
-      await expect(row).toContainText("· Expense · Groceries");
-      // Tags show on the edit page, not the list (Question F).
+      await expect(row).toHaveAccessibleName(new RegExp(`^${first}, expense, Groceries, ${wallet}, -SGD${NBSP}23\\.40, `));
+      await expect(row).toContainText(`· Expense · Groceries · ${wallet}`);
+      // Tags show on the transaction's page, not the list (Question F).
       await expect(row).not.toContainText(weekly);
 
       // A second transaction, opened through the link (a client-side navigation): the form starts empty,
@@ -213,6 +276,7 @@ test.describe("signed in", () => {
       await expect(page.getByLabel("Description")).toHaveValue("");
       await expect(category).toHaveValue("");
       await expect(page.getByRole("button", { name: /^Remove tag / })).toHaveCount(0);
+      await chooseWallet();
       await page.getByLabel("Amount").fill("5");
       await page.getByLabel("Description").fill(second);
       // Typing part of an earlier tag suggests it; Escape closes the list and keeps the text.
@@ -225,33 +289,38 @@ test.describe("signed in", () => {
       await tags.press("Enter");
       await page.getByRole("button", { name: "Add transaction" }).click();
       await expect(page).toHaveURL("/transactions", { timeout: SAVE_TIMEOUT });
-      await rowLink(page, second).click();
-      await expect(heading(page)).toHaveText("Edit transaction");
-      await expect(page.getByRole("button", { name: `Remove tag ${weekly}` })).toBeVisible();
-      await expect(category).toHaveValue("");
+      const secondEdit = await openEdit(page, second);
+      // The page lists the reused tag, and the form holds it.
+      await expect(page.locator("dd").getByText(weekly, { exact: true })).toBeVisible();
+      await expect(secondEdit.getByRole("button", { name: `Remove tag ${weekly}` })).toBeVisible();
+      await expect(editCategory).toHaveValue("");
       // Nothing changed yet, so there's nothing to save.
-      await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
+      await expect(secondEdit.getByRole("button", { name: "Save changes" })).toBeDisabled();
+      await secondEdit.getByRole("button", { name: "Cancel" }).click();
+      await expect(secondEdit).toBeHidden();
 
       // Edit the first: its category and tags are there; switching to Income resets the category.
       await page.goto("/transactions");
-      await rowLink(page, first).click();
-      await expect(heading(page)).toHaveText("Edit transaction");
-      await expect(category.locator("option:checked")).toHaveText("Groceries");
-      await expect(page.getByRole("button", { name: `Remove tag ${family}` })).toBeVisible();
-      await page.getByRole("group", { name: "Type" }).getByText("Income", { exact: true }).click();
-      await expect(category).toHaveValue("");
-      await expect(category.locator("option")).not.toContainText(["Groceries"]);
-      await category.selectOption({ label: "Salary" });
-      await page.getByRole("button", { name: `Remove tag ${family}` }).click();
-      await expect(page.getByRole("button", { name: `Remove tag ${family}` })).toHaveCount(0);
-      await page.getByRole("button", { name: "Save changes" }).click();
+      const firstEdit = await openEdit(page, first);
+      await expect(editCategory.locator("option:checked")).toHaveText("Groceries");
+      await expect(firstEdit.getByRole("button", { name: `Remove tag ${family}` })).toBeVisible();
+      await firstEdit.getByRole("group", { name: "Type" }).getByText("Income", { exact: true }).click();
+      await expect(editCategory).toHaveValue("");
+      await expect(editCategory.locator("option")).not.toContainText(["Groceries"]);
+      await editCategory.selectOption({ label: "Salary" });
+      await firstEdit.getByRole("button", { name: `Remove tag ${family}` }).click();
+      await expect(firstEdit.getByRole("button", { name: `Remove tag ${family}` })).toHaveCount(0);
+      await firstEdit.getByRole("button", { name: "Save changes" }).click();
+      await expect(firstEdit).toBeHidden({ timeout: SAVE_TIMEOUT });
+      await expect(page.getByRole("status")).toHaveText("Changes saved.");
 
-      await expect(page).toHaveURL("/transactions", { timeout: SAVE_TIMEOUT });
+      await page.goto("/transactions");
       await expect(rowLink(page, first)).toHaveAccessibleName(new RegExp(`^${first}, income, Salary, `));
-      await rowLink(page, first).click();
-      await expect(category.locator("option:checked")).toHaveText("Salary");
-      await expect(page.getByRole("button", { name: `Remove tag ${weekly}` })).toBeVisible();
-      await expect(page.getByRole("button", { name: /^Remove tag / })).toHaveCount(1);
+      const again = await openEdit(page, first);
+      await expect(editCategory.locator("option:checked")).toHaveText("Salary");
+      await expect(again.getByRole("button", { name: `Remove tag ${weekly}` })).toBeVisible();
+      await expect(again.getByRole("button", { name: /^Remove tag / })).toHaveCount(1);
+      await again.getByRole("button", { name: "Cancel" }).click();
 
       // The removed tag was used nowhere else, so it is no longer suggested.
       await page.goto("/transactions/new");
@@ -265,6 +334,7 @@ test.describe("signed in", () => {
       await expect(tags).toHaveValue("");
     } finally {
       await deleteAll(page, prefix);
+      await deleteAccounts(page, prefix);
     }
   });
 
@@ -289,7 +359,9 @@ test.describe("signed in", () => {
 
   test("an unknown or malformed ID shows the 404 inside the app", async ({ page, isMobile }) => {
     for (const id of [randomUUID(), "not-a-uuid"]) {
+      // The old edit address goes to the transaction's page (next.config.ts).
       await page.goto(`/transactions/${id}/edit`);
+      await expect(page).toHaveURL(`/transactions/${id}`);
       await expect(heading(page)).toHaveText("Page not found");
       await expect(page.getByText("Error 404")).toBeVisible();
       // The shell stays: the sidebar (desktop) or the phone menu button.
