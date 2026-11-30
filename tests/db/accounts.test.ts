@@ -343,7 +343,8 @@ describe("one user never sees, changes or deletes another user's accounts", () =
 
     const [stillMine] = await listAccounts(userA);
     expect(stillMine).toEqual({ ...mine, balance: "90.00", archived: true, transactionCount: 1 });
-    expect(await getTransaction(userA, spent.id)).toEqual(spent);
+    // A's transaction is untouched; it now reports its account as archived, by A.
+    expect(await getTransaction(userA, spent.id)).toEqual({ ...spent, account: { ...spent.account, archived: true } });
 
     // B can't save a transaction on A's account.
     expect(await createTransactionOrRefuse(userB, transaction(mine.id))).toEqual({ error: "account" });

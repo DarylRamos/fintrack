@@ -252,6 +252,10 @@ Update this file after every meaningful implementation change.
     bottom on phones) with a Dismiss button, gone after 6 seconds (`StatusToast`, no new dependency).
     `npm test` 906 passed; lint, typecheck and build pass; the accounts and transactions Playwright files
     pass (26 passed, 3 skipped).
+  - Committed as `776b39d` and pushed to `development` (2026-11-30). CI's `db` job failed one test: the
+    cross-user test expected user A's transaction to show its account as active after A had archived it
+    (a test mistake; the data layer was right, and every cross-user check before it passed). Fixed in the
+    follow-up commit.
 
 - **Unit 2.3: categories and tags** (`context/feature-specs/2.3-categories-and-tags.md`; spec approved and
   the go given on 2026-11-27, with the recommended answers to Questions A to F). Done:
