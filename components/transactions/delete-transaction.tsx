@@ -4,6 +4,7 @@ import { LoaderCircle, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 
 import { deleteTransaction } from "@/app/(app)/transactions/actions";
+import { useCloseOnBack } from "@/components/app-shell/navigation-history";
 import { FormAlert } from "@/components/auth/form-alert";
 import { settingsDangerButtonClass, settingsOutlineButtonClass } from "@/components/settings/styles";
 import {
@@ -23,6 +24,12 @@ export function DeleteTransaction({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // The phone's back gesture closes the dialog too, except while the delete is under way.
+  useCloseOnBack(open, () => {
+    if (!pending) {
+      setOpen(false);
+    }
+  });
 
   function onDelete() {
     setError(null);

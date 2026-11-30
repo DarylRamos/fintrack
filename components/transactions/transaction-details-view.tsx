@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { useCloseOnBack } from "@/components/app-shell/navigation-history";
 import { settingsOutlineButtonClass } from "@/components/settings/styles";
 import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-parts";
 import { StatusToast, useStatusMessage } from "@/components/status/status-message";
@@ -18,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { signedAmount, TYPE_LABELS } from "./amount-text";
 import { DeleteTransaction } from "./delete-transaction";
-import { TransactionForm } from "./transaction-form";
+import { keepDialogOpenForOpenList, TransactionForm } from "./transaction-form";
 
 // A transaction's own page (owner's UI change of 2026-11-29; it replaces unit 2.2's edit page): a toolbar
 // with Edit and Delete (status messages pop up in the lower right), then one card with the signed amount and the details. The
@@ -50,6 +51,8 @@ export function TransactionDetailsView({
   const { message, messageKey, show } = useStatusMessage();
   const [editing, setEditing] = useState(false);
   const [, startTransition] = useTransition();
+  // The phone's back gesture closes the Edit dialog (owner's UI change of 2026-12-01).
+  useCloseOnBack(editing, () => setEditing(false));
   const { type, amount, occurredOn, description, tags } = transaction;
 
   function onSaved() {
@@ -113,7 +116,10 @@ export function TransactionDetailsView({
         </DetailList>
       </DetailCard>
       <Dialog open={editing} onOpenChange={setEditing}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-4 sm:max-w-xl md:p-6">
+        <DialogContent
+          onEscapeKeyDown={keepDialogOpenForOpenList}
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-4 sm:max-w-xl md:p-6"
+        >
           <DialogHeader className="pr-8">
             <DialogTitle>Edit transaction</DialogTitle>
             <DialogDescription className="sr-only">Change this transaction&apos;s details.</DialogDescription>
@@ -139,6 +145,8 @@ export function TransactionDetailsView({
             }}
             onSaved={onSaved}
             onCancel={() => setEditing(false)}
+            // An account added with New account joins the page's data, so the next opening offers it.
+            onAccountCreated={() => startTransition(() => router.refresh())}
           />
         </DialogContent>
       </Dialog>

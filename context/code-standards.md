@@ -42,6 +42,13 @@
   state, so a form reopened by a link would show its earlier state. A form that starts from server data
   gets a fresh `key` from the server on each render (unit 2.3's transaction forms); back and forward
   still restore a draft. See `node_modules/next/dist/docs/01-app/02-guides/preserving-ui-state.md`.
+- Pages reached from inside another page (detail pages, not the navigation's) pass `parent` to
+  `PageHeader` (and to `DetailSkeleton`), which gives them the phone Back button (owner's UI change of
+  2026-12-01; `ui-context.md` → Back Button). Pages in the navigation don't.
+- Every dialog calls `useCloseOnBack(open, close)` from `components/app-shell/navigation-history.tsx`,
+  where `close` does what ✕ does (and does nothing while a delete is under way), so the phone's back gesture
+  closes it. Nothing else calls `history.pushState`, and a dialog never navigates as it closes. See
+  `architecture.md` → Navigation History.
 - Do not use `use cache` for per-user data by default (invariant 9). Shared reference data
   such as exchange rates may be cached.
 - Use Server Actions for app mutations. Treat each as a public endpoint, checking auth,
@@ -244,8 +251,11 @@
   match a kept page uses `.filter({ visible: true })`, and form fields are found inside their dialog.
   Element IDs must stay unique across pages that can be kept together (owner's UI change of 2026-11-29).
 - Signed-in Playwright tests that need accounts use `tests/e2e/accounts-helpers.ts`; each spec file names
-  its accounts with its own prefix ("E2E", "E2A"), because files run in parallel on the one test account
-  and a clean-up must never touch another file's data (unit 2.4).
+  its accounts with its own prefix ("E2E", "E2A", "E2N" in `navigation.spec.ts`), because files run in
+  parallel on the one test account and a clean-up must never touch another file's data (unit 2.4).
+- In Playwright, `page.goBack()` stands in for the phone's back gesture. A test that saves runs in the
+  desktop project and can resize to a phone (`page.setViewportSize`) to check phone-only parts such as the
+  Back button (`navigation.spec.ts`).
 - Database tests run only on CI's throwaway Postgres. There is no local test env file, and
   `tests/db/setup.ts` refuses any Supabase host. They may create data freely, since the database is
   discarded after each run.
@@ -259,7 +269,9 @@
 - `app/` — Routes, layouts and feature Server Actions.
 - `components/ui/` — Generated shadcn/ui components.
 - `components/app-shell/` — The sidebar, phone top bar, page header and account area (the user menu,
-  rendered once by the app layout beside the page header) shared by signed-in pages.
+  rendered once by the app layout: beside the page header from `md`, in the top bar on phones) shared by
+  signed-in pages; the phone Back button (`back-button.tsx`) and the history behind it and the dialogs'
+  back gesture (`navigation-history.tsx`), since the owner's UI change of 2026-12-01.
 - `components/auth/` — The auth layout's brand panel and illustration, the auth forms and their shared
   pieces (`use-auth-form.ts`, `form-field.tsx`, `styles.ts`), the Google button (`google-sign-in.tsx`,
   `google-logo.tsx`), the status shared by the email form and the Google button
@@ -271,8 +283,8 @@
   setup panel and turn-off dialog (`two-factor-section.tsx`, `two-factor-code-form.tsx`), unit 1.4.
 - `proxy.ts` — Session refresh for every page request, plus the route rules (unit 1.2a).
 - `components/transactions/` — The Transactions list (`transaction-list.tsx`, `transaction-list-view.tsx`),
-  the status line (`done-status.tsx`), the form and its card (`transaction-form.tsx`,
-  `transaction-form-card.tsx`), the type control and the delete dialog (unit 2.2), the Category and Tags
+  Add transaction's dialog and the list's messages (`add-transaction.tsx`, owner's UI change of
+  2026-11-30), the form (`transaction-form.tsx`), the type control and the delete dialog (unit 2.2), the Category and Tags
   fields (`category-field.tsx`, `tag-field.tsx`, unit 2.3), the Account field (`account-field.tsx`, unit
   2.4), the transaction's page and its Edit dialog (`transaction-details.tsx`,
   `transaction-details-view.tsx`, owner's UI change of 2026-11-29).

@@ -32,7 +32,13 @@ async function AccountAreaContent() {
 export function AccountArea() {
   return (
     <div className="flex min-h-11 min-w-11 shrink-0 items-center justify-end">
-      <Suspense fallback={<Skeleton className="size-11 rounded-full" />}>
+      <Suspense
+        fallback={
+          <span className="flex size-11 items-center justify-center">
+            <Skeleton className="size-9 rounded-full md:size-11" />
+          </span>
+        }
+      >
         <AccountAreaContent />
       </Suspense>
     </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useWatch } from "react-hook-form";
@@ -32,16 +31,17 @@ import { CategoryField } from "./category-field";
 import { TagField } from "./tag-field";
 import { TypeControl } from "./type-control";
 
-// The transaction form (unit 2.2), on the Add transaction page and, since the owner's UI change of
-// 2026-11-29, in the Edit dialog on a transaction's page: Type, Account (unit 2.4), Amount (in the
+// The transaction form (unit 2.2), in a dialog since the owner's UI changes: Edit on a transaction's page
+// (2026-11-29) and Add transaction on the list (2026-11-30): Type, Account (unit 2.4), Amount (in the
 // account's currency), Date, Category, Description and Tags (unit 2.3), checked on submit and then as the
 // user types. There is no Currency select (unit 2.4, Question B3): choosing an account sets the
-// transaction's currency. On success adding redirects to the list; an edit hands over to `onSaved` (the
-// page closes the dialog and refreshes) and its Cancel is `onCancel`. See
+// transaction's currency. On success it hands over to `onSaved` (the page closes the dialog and
+// refreshes); Cancel is `onCancel`. An account added with New account goes to `onAccountCreated`, so the
+// page can refresh its own list (the form keeps its values: they are only read when it mounts). See
 // context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
 // 2.4-accounts.md, Pages and UI.
 
-interface FormLists {
+export interface TransactionFormLists {
   // The user's categories (both types; the field shows the chosen type's) and earlier tag names.
   categories: readonly CategoryView[];
   tagSuggestions: readonly string[];
@@ -51,13 +51,29 @@ interface FormLists {
   preferredCurrency: CurrencyCode;
 }
 
+// For the dialogs that hold this form (`onEscapeKeyDown`): Escape in a field whose list is open, such as
+// the Tags suggestions, closes only that list. Radix listens for Escape on the document before the field
+// does, so without this it closed the whole dialog and lost the draft (found by the browser test).
+export function keepDialogOpenForOpenList(event: KeyboardEvent): void {
+  const target = event.target;
+  if (target instanceof HTMLElement && target.getAttribute("aria-expanded") === "true") {
+    event.preventDefault();
+  }
+}
+
 function byName(a: AccountView, b: AccountView): number {
   return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
 }
 
+interface DialogHandlers {
+  onSaved: () => void;
+  onCancel: () => void;
+  onAccountCreated?: () => void;
+}
+
 export type TransactionFormProps =
-  | ({ mode: "new"; initial: TransactionInput } & FormLists)
-  | ({ mode: "edit"; id: string; initial: TransactionInput; onSaved: () => void; onCancel: () => void } & FormLists);
+  | ({ mode: "new"; initial: TransactionInput } & DialogHandlers & TransactionFormLists)
+  | ({ mode: "edit"; id: string; initial: TransactionInput } & DialogHandlers & TransactionFormLists);
 
 const buttonWidth = "w-full sm:w-auto";
 
@@ -72,16 +88,13 @@ function serverToday(): string | null {
 
 export function TransactionForm(props: TransactionFormProps) {
   const isNew = props.mode === "new";
-  // The Edit dialog's fields get their own IDs: the Add transaction page's form may be in the document
-  // too, hidden (Cache Components keep left pages mounted), and a label finds the first matching ID.
+  // The Edit dialog's fields get their own IDs: the Add dialog's form may be in the document too (on a
+  // page Cache Components keep mounted, hidden), and a label finds the first matching ID.
   const idPrefix = isNew ? "transaction" : "edit-transaction";
   const { form, formError, pending, onSubmit } = useAuthForm(
     transactionSchema,
     async (input) => {
-      if (props.mode === "new") {
-        return createTransaction(input);
-      }
-      const result = await updateTransaction(props.id, input);
+      const result = props.mode === "new" ? await createTransaction(input) : await updateTransaction(props.id, input);
       if ("error" in result) {
         return result;
       }
@@ -173,6 +186,7 @@ export function TransactionForm(props: TransactionFormProps) {
           // The new option must be in the select before it is chosen, or the browser keeps showing
           // another one (found by the browser test): render the list first, then select it.
           flushSync(() => setAccounts((list) => [...list, created].sort(byName)));
+          props.onAccountCreated?.();
           setValue("accountId", created.id, { shouldDirty: true, shouldValidate: isSubmitted });
           applyAccount(created);
         }}
@@ -219,27 +233,18 @@ export function TransactionForm(props: TransactionFormProps) {
         error={errors.tags?.message ?? errors.tags?.root?.message}
         idPrefix={idPrefix}
       />
-      {props.mode === "new" ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          {submitButton}
-          <Link href="/transactions" className={cn(settingsOutlineButtonClass, buttonWidth)}>
-            Cancel
-          </Link>
-        </div>
-      ) : (
-        // As the app's other dialogs: Cancel, then Save changes on the right; Save on top on phones.
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            disabled={pending}
-            onClick={props.onCancel}
-            className={cn(settingsOutlineButtonClass, buttonWidth)}
-          >
-            Cancel
-          </button>
-          {submitButton}
-        </div>
-      )}
+      {/* As the app's other dialogs: Cancel, then the primary button on the right; primary on top on phones. */}
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={props.onCancel}
+          className={cn(settingsOutlineButtonClass, buttonWidth)}
+        >
+          Cancel
+        </button>
+        {submitButton}
+      </div>
     </form>
   );
 }

@@ -28,11 +28,18 @@ export function UserMenu({ email, displayName = null }: { email: string; display
 
   return (
     <DropdownMenu>
+      {/* The touch target stays 44px everywhere; on phones the visible circle is 36px (owner's UI change
+          of 2026-12-01, in the top bar), from md the full 44px. */}
       <DropdownMenuTrigger
         aria-label="Account menu"
-        className="flex size-11 cursor-pointer items-center justify-center rounded-full bg-inverse text-sm font-semibold text-on-inverse transition-opacity duration-200 hover:opacity-90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page focus-visible:outline-none motion-reduce:transition-none"
+        className="group flex size-11 cursor-pointer items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page focus-visible:outline-none"
       >
-        <span aria-hidden="true">{initial}</span>
+        <span
+          className="flex size-9 items-center justify-center rounded-full bg-inverse text-sm font-semibold text-on-inverse transition-opacity duration-200 group-hover:opacity-90 motion-reduce:transition-none md:size-11"
+          aria-hidden="true"
+        >
+          {initial}
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60 rounded-2xl p-2">
         <DropdownMenuLabel className="flex flex-col gap-0.5 px-2 py-1.5">

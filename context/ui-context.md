@@ -241,27 +241,61 @@ navigation.
 - **Help card:** a `--bg-inverse` card at the bottom of the sidebar with a white in-app button. Add it
   in Phase 16, when the help center exists, and never link to a missing page.
 - **Sign out:** in the user menu, away from the main navigation.
-- **Phones:** a compact top bar with the sidebar as a slide-over menu, and at least 44px touch targets
-  with 8px gaps.
+- **Phones:** a compact top bar (`h-16`, sticky) with the menu button and the FinTrack wordmark on the
+  left and, since the owner's UI change of 2026-12-01, the account menu's avatar at its right end, on the
+  same line (it stays there while the page scrolls), its circle 36px (`size-9`) inside the 44px button;
+  the sidebar is a slide-over menu. At least 44px touch
+  targets with 8px gaps.
 
 ### Page Header
 
 - **Left:** a breadcrumb (such as "Home / Dashboard") in small text, with the current page in
   `font-medium`, and the page title below it. Sub-pages add their parent as a link ("Home / Transactions /
-  Add transaction", `PageHeader`'s `parent`, unit 2.2).
+  <description>", `PageHeader`'s `parent`, unit 2.2). The breadcrumb shows from `md` only: on phones every
+  page shows just its title, and a sub-page the Back button before it (Back Button, below; owner's UI
+  change of 2026-12-01).
 - **Right:** "Hi, <name>", avatar, settings and notifications. Since unit 1.1a: a round `--bg-inverse`
   avatar with the email's first letter (`size-11`, accessible name "Account menu"), opening a menu with
   the email and "Sign out". Since unit 1.5 the avatar shows the display name's first letter (else the
   email's), and the menu shows the name (`font-medium`) above the email (muted, `text-xs`), or "Signed
   in as" and the email without a name; long names truncate. Signed-out browsers can't reach app pages
   (unit 1.2a), so there is no signed-out state. It streams in behind `Suspense` with a
-  same-size skeleton. The app layout renders it once at the top right of the content area, aligned with
-  the header's first row, so it stays in place across navigations; the page header reserves room for it
-  (`pr-14`: the 44px avatar plus a 12px gap). Every app page starts with the page header. The "Hi, <name>" greeting arrives with the
+  same-size skeleton. The app layout renders it once, so it stays in place across navigations: from `md`
+  at the top right of the content area, aligned with the header's first row, where the page header reserves
+  room for it (`md:pr-14`: the 44px avatar plus a 12px gap); on phones in the top bar (App Shell), so the
+  title has the full width. Every app page starts with the page header. The "Hi, <name>" greeting arrives with the
   settings and notification icons in Phase 6, when that room is redesigned (owner's choice, unit 1.5,
   Question E); widen the reserved room then.
 - **Icon buttons:** each has an accessible name. The bell shows an unread count, announced to screen
   readers.
+
+### Back Button
+
+Owner's UI change of 2026-12-01. Applies to every page reached from inside another page rather than from
+the navigation (today a transaction's and an account's page; later units' detail pages too).
+
+- **Phones only** (below `md`): a round 44px ghost button (`ArrowLeft`, `size-5`, accessible name "Back",
+  `--bg-muted` hover, the focus ring) before the page title, its icon lined up with the page's left edge
+  (`-ml-3`). Phones show no breadcrumb on any page; wider screens keep the breadcrumb and have no Back
+  button. Pages from the navigation have no Back button.
+- **Where it goes:** the page the person came from, when that is a FinTrack app page in the same tab
+  (transaction → its account → Back → the transaction → Back → the list). Opened from a bookmark, a new tab
+  or a link from elsewhere, it goes to the page's parent (`PageHeader`'s `parent.href`), never out of
+  FinTrack.
+- **How to get it:** pass `parent` to `PageHeader` (and to `DetailSkeleton`, whose loading state shows a
+  working Back button too). Nothing else is needed.
+
+### Dialogs and the Back Gesture
+
+Owner's UI change of 2026-12-01. Every dialog keeps its ✕ (top right) on every screen size.
+
+- The phone's back gesture (and Android's Back button, or the browser's Back) closes the open dialog and
+  stays on the page; with one dialog over another (New account over Add transaction) it closes only the top
+  one. A dialog closed any other way (✕, Cancel, Escape, a save) leaves nothing behind, so the next Back
+  leaves the page as usual.
+- While a delete is under way the dialog stays open, as with ✕ and Escape.
+- Every dialog follows this, through `useCloseOnBack` (code-standards.md → Next.js). The phone's slide-over
+  menu doesn't yet (it closes as a menu link navigates, which the history entry would undo).
 
 ### Two-Factor Step (`/two-factor`)
 
@@ -327,7 +361,8 @@ and paging.
   sign, both in `--text-primary` (the sign and the word carry the meaning). The same row on phones.
 - **Empty state:** "No transactions yet." and **Add transaction**, in the card; the toolbar's button is
   left out.
-- **Status (list):** "Transaction added." or "Transaction deleted.", from the `?done=` parameter, which the
+- **Status (list):** "Transaction added." with the refreshed list, after the Add dialog saves;
+  "Transaction deleted." from the `?done=` parameter after a delete on a transaction's page, which the
   page removes through Next.js's router.
 - **Status messages, app-wide** (owner's UI changes of 2026-11-29 and 2026-11-30;
   `components/status/status-message.tsx`): a small pop-up, fixed in the lower right from `sm` up
@@ -339,10 +374,16 @@ and paging.
   page, so a later visit, a page kept by Cache Components or a reload never shows an old one. The polite
   live region is always rendered, so screen readers announce a message as it appears. Errors stay inline
   (`FormAlert`).
-- **Add transaction page:** the header "Add transaction" with the Transactions breadcrumb, then one card,
-  its form capped at `max-w-xl`: **Type**, **Account**, **Amount**, **Date**, **Category**,
-  **Description**, **Tags** (no Currency select since unit 2.4), then the primary **Add transaction**
-  ("Saving…") and an outline **Cancel** link (stacked full width on phones, primary on top).
+- **Add dialog** (owner's UI change of 2026-11-30, as Add account on Accounts; `/transactions/new`
+  redirects to the list): **Add transaction** (the toolbar's, or the empty state's) opens a shadcn
+  `Dialog` ("Add transaction", `rounded-xl`, `sm:max-w-xl`, scrolls inside on short screens) with the
+  form: **Type**, **Account**, **Amount**, **Date**, **Category**, **Description**, **Tags** (no Currency
+  select since unit 2.4); **Cancel** (outline) and the primary **Add transaction** on the right
+  ("Saving…"; stacked on phones, primary on top). After a save the dialog closes and "Transaction added."
+  pops up with the refreshed list. New account opens its dialog on top, and the new account is offered
+  the next time too.
+- **Escape in the transaction dialogs:** with the tag suggestions open, Escape closes only the list; the
+  dialog and the draft stay. Escape again closes the dialog.
 - **Transaction page** (`/transactions/<id>`, owner's UI change of 2026-11-29; the old `/edit` address
   redirects here): the description as the header, with the Transactions breadcrumb; a toolbar with, on the
   right from `sm` up (stacked full width on phones), an outline
@@ -352,12 +393,12 @@ and paging.
   to the account's page, "(archived)" after an archived one), Category and Tags (small `--bg-muted` chips),
   "None" in muted text when empty. The tab title is "Transaction", never the description.
 - **Edit dialog:** shadcn `Dialog` ("Edit transaction", `rounded-xl`, `sm:max-w-xl`, scrolls inside on
-  short screens) holding the same form as the Add page, with the saved values; **Cancel** (outline) and
+  short screens) holding the same form as the Add dialog, with the saved values; **Cancel** (outline) and
   **Save changes** on the right ("Saving…"; stacked on phones, Save on top). **Save changes** is disabled
   until a field differs from the saved values, and again if they're changed back (owner's hand check,
   2026-11-27). New account opens its dialog on top. After a save the dialog closes, and "Changes saved."
   shows with the refreshed page. The dialog's fields have their own IDs (`edit-transaction-*`), because the
-  Add page's form can stay in the document, hidden.
+  list's Add form can be in the document too, on a kept page.
 - **Type control:** "Expense" and "Income" as a segmented control: native radios in a `fieldset` (legend
   "Type"), one `rounded-md` `--bg-muted` track (`h-11`, full width on phones, `w-64` from `sm`), each option
   `rounded-sm`; the chosen one in `--action-primary` with `--action-contrast` text (slate was too close to
@@ -390,14 +431,14 @@ and paging.
   wider than the field): `rounded-lg`, 1px `--border-default`, `--bg-surface`, `p-1`, `shadow-sm` in light
   mode only. Each option `rounded-md`, `text-sm`, at least 44px tall on phones and `h-8` from `sm`, with a
   `--bg-muted` hover and highlight. Arrows move, Enter or a click adds, Escape closes.
-- **Fresh forms:** a link to the Add page always opens an empty form, never one kept from an earlier
-  visit; back and forward keep a draft. The Edit dialog starts from the saved values each time it opens.
+- **Fresh forms:** the Add dialog starts empty each time it opens (at today's date, and at the only active
+  account when there is exactly one); the Edit dialog starts from the saved values.
 - **Delete** (the transaction's page): **Delete** opens a `Dialog`: "Delete this transaction?", "It's
   removed for good. This can't be undone.", **Cancel** (outline) and **Delete** (destructive, "Deleting…");
   then the list, with "Transaction deleted.".
 - The list and the forms stream in behind `Suspense` with same-size skeletons; the page shells are static.
   A transaction's or account's page streams in whole (its title is its data), with the breadcrumb up to
-  the list and placeholders meanwhile.
+  the list (the Back button on phones) and placeholders meanwhile.
 
 ### Accounts
 

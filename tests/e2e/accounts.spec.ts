@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { accountLink, addAccount, deleteAccounts, openAccount, openAccounts, SAVE_TIMEOUT } from "./accounts-helpers";
 import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
+import { openAddTransaction } from "./transactions-helpers";
 
 // Accounts and balances (unit 2.4). See context/feature-specs/2.4-accounts.md, step 7. The signed-out
 // tests run everywhere, including CI. The signed-in ones use the development test account; saving runs
@@ -135,23 +136,22 @@ test.describe("signed in", () => {
       await page.getByRole("link", { name: "Accounts", exact: true }).first().click();
       await expect(heading(page)).toHaveText("Accounts");
 
-      // New account from inside the transaction form keeps the draft and is selected.
-      await page.goto("/transactions/new");
-      await page.getByLabel("Description").fill(lunch);
-      await page.getByRole("button", { name: "New account" }).click();
-      const newAccount = page.getByRole("dialog");
+      // New account from inside the Add dialog keeps the draft and is selected (its dialog opens on top).
+      const add = await openAddTransaction(page);
+      await add.getByLabel("Description").fill(lunch);
+      await add.getByRole("button", { name: "New account" }).click();
+      const newAccount = page.getByRole("dialog", { name: "Add account" });
       await newAccount.getByLabel("Name").fill(wallet);
       await newAccount.getByLabel("Kind").selectOption({ label: "E-wallet" });
       await newAccount.getByLabel("Currency").selectOption("SGD");
       await newAccount.getByRole("button", { name: "Add account" }).click();
       await expect(newAccount).toBeHidden({ timeout: SAVE_TIMEOUT });
-      await expect(page).toHaveURL("/transactions/new");
-      await expect(page.getByLabel("Account", { exact: true }).locator("option:checked")).toHaveText(`${wallet} · SGD`);
-      await expect(page.getByLabel("Description")).toHaveValue(lunch);
+      await expect(add.getByLabel("Account", { exact: true }).locator("option:checked")).toHaveText(`${wallet} · SGD`);
+      await expect(add.getByLabel("Description")).toHaveValue(lunch);
       await expect(page.locator("#transaction-amount + span")).toHaveText("SGD");
-      await page.getByLabel("Amount").fill("12.50");
-      await page.getByRole("button", { name: "Add transaction" }).click();
-      await expect(page).toHaveURL("/transactions", { timeout: SAVE_TIMEOUT });
+      await add.getByLabel("Amount").fill("12.50");
+      await add.getByRole("button", { name: "Add transaction" }).click();
+      await expect(add).toBeHidden({ timeout: SAVE_TIMEOUT });
       await expect(rowLink(page, lunch)).toContainText(`· Expense · ${wallet}`);
 
       await openAccounts(page);
@@ -192,8 +192,9 @@ test.describe("signed in", () => {
       await openAccounts(page);
       await expect(page.getByRole("heading", { name: "Archived" })).toBeVisible();
       await expect(accountLink(page, savings)).toHaveAccessibleName(new RegExp(`^${savings}, archived, `));
-      await page.goto("/transactions/new");
-      await expect(page.getByLabel("Account", { exact: true }).locator("option", { hasText: savings })).toHaveCount(0);
+      const addAgain = await openAddTransaction(page);
+      await expect(addAgain.getByLabel("Account", { exact: true }).locator("option", { hasText: savings })).toHaveCount(0);
+      await addAgain.getByRole("button", { name: "Cancel" }).click();
       await page.goto("/transactions");
       await rowLink(page, lunch).click();
       await expect(page.getByText("(archived)").filter({ visible: true })).toBeVisible();

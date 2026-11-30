@@ -61,7 +61,9 @@ test.describe("phone", () => {
   }
 });
 
-test("the account menu sits beside the header without covering the title", async ({ page }) => {
+// From md; on phones it sits in the top bar since the owner's UI change of 2026-12-01 (navigation.spec.ts).
+test("the account menu sits beside the header without covering the title", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Wider screens; navigation.spec.ts checks the phone top bar");
   await page.goto("/dashboard");
   await expect(heading(page)).toHaveText("Dashboard");
   const menuButton = page.getByRole("button", { name: "Account menu" });

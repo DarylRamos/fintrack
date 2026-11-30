@@ -10,10 +10,10 @@ import { ACCOUNT_MESSAGE, CATEGORY_MESSAGE, transactionIdSchema, transactionSche
 
 // Adding, changing and deleting a transaction (unit 2.2). Each is a public endpoint: a session that
 // finished 2FA first (invariant 6), then Zod, then the data layer with the session's user ID (never one
-// from input). Adding and deleting redirect to the list with a short-lived `done` value for its status
-// line (Question F); `redirect` runs outside every `try`, as Next.js requires. Since the owner's UI change
-// of 2026-11-29, editing happens in a dialog on the transaction's page, so `updateTransaction` returns
-// the ID and the page refreshes itself. Never logs amounts,
+// from input). Deleting redirects to the list with a short-lived `done` value for its status message
+// (Question F); `redirect` runs outside every `try`, as Next.js requires. Adding and editing happen in
+// dialogs since the owner's UI changes (editing on the transaction's page, 2026-11-29; adding on the list,
+// 2026-11-30), so `createTransaction` and `updateTransaction` return the ID and the page refreshes itself. Never logs amounts,
 // currencies, descriptions, dates, category or tag names, or IDs. Unit 2.3 adds the category and tags: a
 // category that isn't one of the user's of this type is a field error, not NOT_FOUND (which stays for the
 // transaction itself). Unit 2.4 adds the required account: one that isn't the user's, in the transaction's
@@ -30,10 +30,10 @@ const MESSAGES: Record<TransactionErrorCode, string> = {
   DELETE_FAILED: "Couldn't delete this transaction. Try again.",
 };
 
-// On success these actions redirect, so they only ever return an error.
+// On success `deleteTransaction` redirects, so it only ever returns an error.
 export type TransactionActionResult = ActionError<TransactionErrorCode>;
 
-export type UpdateTransactionResult = ActionResult<{ id: string }, TransactionErrorCode>;
+export type SaveTransactionResult = ActionResult<{ id: string }, TransactionErrorCode>;
 
 function transactionFailure(code: TransactionErrorCode, fieldErrors?: FieldErrors): TransactionActionResult {
   return failure(code, MESSAGES[code], fieldErrors);
@@ -45,7 +45,7 @@ function linkRefused(refused: transactions.Refused): TransactionActionResult {
     : transactionFailure("INVALID_INPUT", { categoryId: [CATEGORY_MESSAGE] });
 }
 
-export async function createTransaction(input: unknown): Promise<TransactionActionResult> {
+export async function createTransaction(input: unknown): Promise<SaveTransactionResult> {
   const user = await getSignedInUser();
   if (!user) {
     return transactionFailure("NOT_SIGNED_IN");
@@ -65,10 +65,10 @@ export async function createTransaction(input: unknown): Promise<TransactionActi
   if ("error" in created) {
     return linkRefused(created);
   }
-  redirect("/transactions?done=added");
+  return { data: { id: created.id } };
 }
 
-export async function updateTransaction(id: unknown, input: unknown): Promise<UpdateTransactionResult> {
+export async function updateTransaction(id: unknown, input: unknown): Promise<SaveTransactionResult> {
   const user = await getSignedInUser();
   if (!user) {
     return transactionFailure("NOT_SIGNED_IN");

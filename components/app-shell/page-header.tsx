@@ -9,16 +9,23 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
-// The account menu isn't part of the header: the app layout renders it once at the top right of
-// #main, so it stays mounted across navigations. pr-14 keeps the title clear of its 44px avatar
-// button plus a 12px gap (unit 1.2a removed the wider signed-out "Sign in" link).
+import { BackButton } from "./back-button";
+
+// The account menu isn't part of the header: the app layout renders it once, so it stays mounted across
+// navigations. From `md` it sits at the top right of #main, and md:pr-14 keeps the title clear of its 44px
+// avatar button plus a 12px gap; on phones it sits in the top bar (owner's UI change of 2026-12-01), so
+// the title has the full width.
 //
-// `parent` adds a middle crumb for sub-pages, such as "Home / Transactions / Add transaction" (unit 2.2).
+// The breadcrumb shows from `md` only; phones show just the title (owner's UI change of 2026-12-01).
+// `parent` makes the page a sub-page, such as "Home / Transactions / <description>" (unit 2.2). On phones a
+// sub-page shows a Back button before its title; `parent.href` is where Back goes when there is no earlier app page in this tab. Every page
+// reached from inside another page (not from the navigation) passes `parent`. See
+// context/ui-context.md → Back Button.
 export function PageHeader({ title, parent }: { title: string; parent?: { title: string; href: string } }) {
   return (
-    <header className="flex items-start pr-14">
+    <header className="flex items-start md:pr-14">
       <div className="flex min-w-0 flex-col gap-1">
-        <Breadcrumb>
+        <Breadcrumb className="hidden md:block">
           <BreadcrumbList className="text-xs text-ink-muted">
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
@@ -41,7 +48,10 @@ export function PageHeader({ title, parent }: { title: string; parent?: { title:
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
-        <h1 className="text-xl font-semibold text-ink md:text-2xl">{title}</h1>
+        <div className="flex min-w-0 items-center gap-1">
+          {parent ? <BackButton fallbackHref={parent.href} /> : null}
+          <h1 className="min-w-0 text-xl font-semibold wrap-break-word text-ink md:text-2xl">{title}</h1>
+        </div>
       </div>
     </header>
   );

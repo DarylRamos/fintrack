@@ -2,16 +2,34 @@ import { Suspense } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth/session";
+import { listAccounts } from "@/lib/db/accounts";
+import { listCategories } from "@/lib/db/categories";
+import { getProfile } from "@/lib/db/profiles";
+import { listTagNames } from "@/lib/db/tags";
 import { listRecentTransactions } from "@/lib/db/transactions";
 
 import { RECENT_TRANSACTIONS_LIMIT, TransactionListView } from "./transaction-list-view";
 
 // The Transactions page's content (unit 2.2), read at request time behind Suspense so the page shell
-// stays static; the skeleton keeps the toolbar's and five rows' height.
+// stays static; the skeleton keeps the toolbar's and five rows' height. The Add dialog's lists are read
+// in parallel with the transactions (owner's UI change of 2026-11-30); a new transaction never lists an
+// archived account (unit 2.4).
 async function RecentTransactions() {
   const user = await requireUser();
-  const { items, hasMore } = await listRecentTransactions(user.userId, RECENT_TRANSACTIONS_LIMIT);
-  return <TransactionListView items={items} hasMore={hasMore} />;
+  const [{ items, hasMore }, categories, tagSuggestions, accounts, { preferredCurrency }] = await Promise.all([
+    listRecentTransactions(user.userId, RECENT_TRANSACTIONS_LIMIT),
+    listCategories(user.userId),
+    listTagNames(user.userId),
+    listAccounts(user.userId),
+    getProfile(user.userId),
+  ]);
+  const lists = {
+    categories,
+    tagSuggestions,
+    accounts: accounts.filter((account) => !account.archived),
+    preferredCurrency,
+  };
+  return <TransactionListView items={items} hasMore={hasMore} lists={lists} />;
 }
 
 function TransactionListSkeleton() {

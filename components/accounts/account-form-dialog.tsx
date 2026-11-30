@@ -4,6 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import type { FormEvent } from "react";
 
 import { createAccount, updateAccount } from "@/app/(app)/accounts/actions";
+import { useCloseOnBack } from "@/components/app-shell/navigation-history";
 import { FormAlert } from "@/components/auth/form-alert";
 import { FormField } from "@/components/auth/form-field";
 import { authInputClass, selectClass } from "@/components/auth/styles";
@@ -180,6 +181,8 @@ function AccountForm({
 }
 
 export function AccountFormDialog({ open, onOpenChange, account, preferredCurrency, onSaved }: AccountFormDialogProps) {
+  // The phone's back gesture closes the dialog, the top one only when it opens over Add transaction.
+  useCloseOnBack(open, () => onOpenChange(false));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-4 sm:max-w-md md:p-6">
