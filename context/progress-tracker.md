@@ -256,6 +256,20 @@ Update this file after every meaningful implementation change.
     cross-user test expected user A's transaction to show its account as active after A had archived it
     (a test mistake; the data layer was right, and every cross-user check before it passed). Fixed in the
     follow-up commit.
+  - The fix, `ef32f5d`, pushed to `development`: CI passed, all jobs (owner, 2026-11-30).
+  - Manual Task 3 done by the owner (2026-11-30): backup, production's transactions deleted, `migrate
+    deploy`, the check query and Security Advisor passed. Until `main` is merged, production's older app
+    can't save a transaction.
+  - Owner's UI change (2026-11-30): Add transaction opens a dialog on the list, as Add account does
+    (`/transactions/new` redirects). Fixed while testing: "Transaction added." lost when the first
+    transaction replaced the empty state; Escape in the Tags field closing the whole dialog. `npm test`
+    907 passed; lint, typecheck, build pass; Playwright full suite 162 passed, 20 skipped. Not committed.
+  - Owner's UI change (2026-12-01): on phones, sub-pages show a Back button in place of the breadcrumb
+    (previous app page of the tab, else the parent list); the avatar sits in the top bar (a 36px circle in
+    its 44px button); no breadcrumb on any page on phones; the back gesture closes the top dialog, which
+    keeps its ✕. `npm test` 916 passed; lint, typecheck, build pass;
+    Playwright full suite 165 passed, 23 skipped. Not committed. Next: the owner's look, commit and push,
+    CI, then the merge into `main` and production checks 8.1, 8.2, 8.3 and 8.6.
 
 - **Unit 2.3: categories and tags** (`context/feature-specs/2.3-categories-and-tags.md`; spec approved and
   the go given on 2026-11-27, with the recommended answers to Questions A to F). Done:
@@ -767,6 +781,10 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   table, never income or expense. The history with filters moves from 2.5 to 2.6 (it shows transfers), and
   notes and receipts from 2.6 to 2.7. Completed specs keep the numbers they were written with; code
   comments are updated in unit 2.4's build.
+- **Phone Back button and dialog back gesture through the History API:** owner's UI change of
+  2026-12-01. No new dependency: the Navigation API where the browser has it, else an index in
+  `history.state`; each open dialog adds a same-address history entry. Every later sub-page and dialog
+  follows it (`architecture.md` → Navigation History).
 
 ## Session Notes
 

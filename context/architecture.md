@@ -44,16 +44,15 @@ Resend.
 - `app/(app)/<feature>` — Authenticated pages, plus each feature's Server Actions. `app/(app)/settings`
   holds the Security section (2FA on and off, unit 1.4) and its actions in `actions.ts`.
   `app/(app)/profile` holds the display name and preferred currency, saved by `updateProfile` in
-  `actions.ts` (unit 1.5). `app/(app)/transactions` (unit 2.2) holds the list (`page.tsx`), `new/` and
-  `[id]/` (the transaction's own page, with Edit in a dialog, since the owner's UI change of 2026-11-29;
-  `next.config.ts` redirects the old `[id]/edit` address to it), and the `createTransaction`,
-  `updateTransaction` and `deleteTransaction` actions in `actions.ts`. Adding and deleting redirect to
-  `/transactions?done=added|deleted`; `updateTransaction` returns `{ data: { id } }`, and the page closes
-  its dialog and calls `router.refresh()`. Since unit 2.3 the
+  `actions.ts` (unit 1.5). `app/(app)/transactions` (unit 2.2) holds the list (`page.tsx`, with Add
+  transaction in a dialog since the owner's UI change of 2026-11-30) and `[id]/` (the transaction's own
+  page, with Edit in a dialog, since 2026-11-29); `next.config.ts` redirects the old `new` and `[id]/edit`
+  addresses to the list and to the transaction. The `createTransaction`, `updateTransaction` and
+  `deleteTransaction` actions are in `actions.ts`: creating and updating return `{ data: { id } }`, and the
+  page closes its dialog and calls `router.refresh()`; deleting redirects to `/transactions?done=deleted`. Since unit 2.3 the
   form carries a category and tags; a refused category is a field error. Cache Components keep visited
-  routes mounted with their state (React `<Activity>`), so the new form gets a fresh key on every server
-  render (`transaction-form-card.tsx`): a link visit starts from the server's values, while back and
-  forward keep a draft. The kept pages stay in the document, hidden: two forms in it never share an
+  routes mounted with their state (React `<Activity>`); the forms live inside their dialogs' content, so
+  each opening starts from the page's current values. The kept pages stay in the document, hidden: two forms in it never share an
   element ID (the Edit dialog's fields are `edit-transaction-*`), and status messages clear when a page is
   hidden (`components/status/status-message.tsx`).
 - `app/not-found.tsx`, `app/error.tsx`, `app/global-error.tsx` — The 404 and error pages (unit 1.2b),
@@ -114,7 +113,9 @@ Resend.
   the status line (unit 2.2); the Category and Tags fields (`category-field.tsx`, `tag-field.tsx`, unit
   2.3); the Account field with New account (`account-field.tsx`, unit 2.4); the transaction's page
   (`transaction-details.tsx`, a Server Component behind Suspense, and `transaction-details-view.tsx`, the
-  client view with the Edit dialog), since the owner's UI change of 2026-11-29.
+  client view with the Edit dialog), since the owner's UI change of 2026-11-29; Add transaction's dialog
+  and the list's messages (`add-transaction.tsx`, wrapping the whole list so its state survives the
+  first transaction moving the button), since 2026-11-30.
 - `components/accounts` — The Accounts page (unit 2.4): the list (`account-list.tsx`, a Server Component
   behind Suspense; `accounts-view.tsx`, the client view with its status, the add dialog and
   `router.refresh()`), the row, one link (`account-row.tsx`), the wording and the actions an account
@@ -124,12 +125,17 @@ Resend.
   the owner's UI change of 2026-11-29.
 - `components/details` — The parts shared by an account's and a transaction's page: the definition list,
   the card and the loading skeleton (`detail-parts.tsx`).
+- `components/app-shell` — The sidebar, the phone top bar, the page header with the phone Back button
+  (`page-header.tsx`, `back-button.tsx`), the account area, and the browser history behind the Back button
+  and the dialogs' back gesture (`navigation-history.tsx`), since the owner's UI change of 2026-12-01. See
+  Navigation History below.
 - `components/status` — The status pop-up and its rules (`status-message.tsx`, `StatusToast`): a message
   pops up in the lower right, hides after 6 seconds and clears when its page is hidden; `?done=` is read once and removed through the History API
   with no state of its own, which Next.js's router picks up.
 - `app/(app)/accounts` — The Accounts page, the account's page (`[id]/`) and the Server Actions
   (`actions.ts`: create, update, archive or restore, delete). The actions never call the server
-  `refresh()` (the transaction form's fresh key would reset a draft); the pages refresh themselves. A
+  `refresh()` (it would re-render a page under an open dialog); the pages call `router.refresh()`
+  themselves. A
   successful delete redirects to `/accounts?done=deleted|deleted-all`.
 - `components/money` — The Amount and Currency fields (`money-fields.tsx`, unit 2.1) for any form whose
   schema uses `moneyShape` from `lib/validation/money.ts`.
@@ -143,6 +149,30 @@ Resend.
 - `tests/e2e` — Playwright tests, run against a production build in Chromium at desktop and phone width.
 - `.github/workflows/` — GitHub Actions CI: lint, type check, unit tests and build; migrations and
   database tests; Playwright. It uses no secrets, and the repository is public, so its logs are public.
+
+### Navigation History
+
+Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; behavior in
+`ui-context.md` → Back Button and Dialogs and the Back Gesture). Browser-only; no data, no server code.
+
+- **Can Back go back?** `canGoBackInApp()` is true when the history entry before the current one is a
+  FinTrack app page (a path under one of the navigation's sections) on the same origin. It asks the
+  Navigation API (`navigation.entries()`) where the browser has it. Otherwise it reads an index that
+  `NavigationHistoryTracker` (rendered once in `app/(app)/layout.tsx`, behind its own `Suspense`) writes
+  into each entry's `history.state` the first time the app shows it: 0 for the first app page of the tab.
+  A Next.js refresh can drop that key, so the tracker also keeps the current page's index in memory.
+  `BackButton` calls `router.back()` when it is true and `router.push(parent)` when not.
+- **Dialogs and Back.** `useCloseOnBack(open, onClose)` adds a history entry when a dialog opens, at the
+  same address and with Next.js's own state copied (`__NA` and the page tree), so its router treats a pop
+  as a return to the same page. One `popstate` listener closes only the most recently opened dialog. A
+  dialog closed another way removes its entry with `history.back()`, and that pop is ignored; if the address
+  changed while it was open (a delete that redirects), the entry is left, because going back would undo
+  the redirect.
+- **Rules.** Nothing else in the app calls `history.pushState`. `useDoneParam` removes `?done=` with
+  `history.replaceState(null, …)` (Next.js's router syncs it; that entry loses the tracker's index, which
+  only matters on a list page, where there is no Back button). A dialog must not navigate as it closes
+  (a link inside it): the `history.back()` that removes its entry could undo the navigation. That is why
+  the phone's slide-over menu doesn't use the hook yet.
 
 ## Storage Model
 
@@ -276,6 +306,29 @@ or `db push`.
    never set, and the command silently runs against development from `.env.local`.
 3. Run `migrate deploy` only if `migrate status` lists exactly the expected unapplied migrations. If
    `status` reports "up to date" when a new migration exists, the command reached development: stop.
+4. Run the check query below in the production SQL Editor (read-only), then Security Advisor.
+
+**Check query** (from unit 1.5; read-only):
+
+```sql
+select c.relname as table, pg_get_userbyid(c.relowner) as owner,
+       c.relrowsecurity as rls, c.relforcerowsecurity as forced,
+       (select string_agg(distinct grantee, ', ') from information_schema.role_table_grants g
+         where g.table_schema = 'public' and g.table_name = c.relname) as grantees,
+       (select count(*) from pg_policies p
+         where p.schemaname = 'public' and p.tablename = c.relname) as policies,
+       (select string_agg(conname, ', ' order by conname) from pg_constraint k
+         where k.conrelid = c.oid) as constraints
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind in ('r', 'p')
+order by 1;
+```
+
+Expected for every row: owner `prisma`, `rls` true, `forced` false, grantees `prisma` only, 0 policies,
+and each table's constraints as its unit's spec lists them. A table owned by `postgres`, or with other
+grantees, means the migration ran with the wrong string: stop and tell the agent (the fix is the one used
+for `_prisma_migrations` in unit 0.4). Security Advisor should show only the expected Info "RLS enabled,
+but no policies exist" on each table and the known leaked-password Warning.
 
 ### Backups
 

@@ -106,9 +106,9 @@ describe("createTransaction", () => {
     expect(data.createTransaction).not.toHaveBeenCalled();
   });
 
-  test("saves for the session's user only, with canonical values, then goes to the list", async () => {
-    const url = await redirectOf(createTransaction({ ...valid, id: "x", userId: "someone-else" }));
-    expect(url).toBe("/transactions?done=added");
+  test("saves for the session's user only, with canonical values, and returns the ID with no redirect", async () => {
+    // The Add dialog closes and the list refreshes itself (owner's UI change of 2026-11-30).
+    expect(await createTransaction({ ...valid, id: "x", userId: "someone-else" })).toEqual({ data: { id } });
     expect(data.createTransaction).toHaveBeenCalledWith(user.userId, {
       type: "expense",
       amount: "45.00",
@@ -142,7 +142,9 @@ describe("createTransaction", () => {
 
   test("passes the category and normalized tags to the data layer (unit 2.3)", async () => {
     const categoryId = "5c2f4b8e-1d3a-4e6f-9a7b-2c8d0e1f3a4b";
-    await redirectOf(createTransaction({ ...valid, categoryId, tags: [" Secret-tag ", "secret-TAG", ""] }));
+    expect(await createTransaction({ ...valid, categoryId, tags: [" Secret-tag ", "secret-TAG", ""] })).toEqual({
+      data: { id },
+    });
     expect(data.createTransaction).toHaveBeenCalledWith(
       user.userId,
       expect.objectContaining({ categoryId, tags: ["Secret-tag"] }),

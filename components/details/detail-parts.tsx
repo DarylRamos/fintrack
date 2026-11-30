@@ -8,11 +8,13 @@ import {
   BreadcrumbList,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { BackButton } from "@/components/app-shell/back-button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // The parts shared by an account's and a transaction's own page (owner's UI change of 2026-11-29): the
 // details as a definition list, two columns from `sm`, and the loading skeleton, which keeps the
-// header's, the toolbar's and the card's height while the page reads its data. No hooks or data access.
+// header's, the toolbar's and the card's height while the page reads its data (with the phone Back
+// button already working, since 2026-12-01). No hooks or data access here.
 
 export function DetailList({ children }: { children: ReactNode }) {
   return <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">{children}</dl>;
@@ -37,9 +39,9 @@ export function DetailCard({ children }: { children: ReactNode }) {
 export function DetailSkeleton({ parent, buttons }: { parent: { title: string; href: string }; buttons: number }) {
   return (
     <>
-      <header className="flex items-start pr-14">
+      <header className="flex items-start md:pr-14">
         <div className="flex min-w-0 flex-col gap-1">
-          <Breadcrumb>
+          <Breadcrumb className="hidden md:block">
             <BreadcrumbList className="text-xs text-ink-muted">
               <BreadcrumbItem>
                 <BreadcrumbLink asChild>
@@ -54,7 +56,10 @@ export function DetailSkeleton({ parent, buttons }: { parent: { title: string; h
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
-          <Skeleton className="h-7 w-48 max-w-full md:h-8" />
+          <div className="flex min-w-0 items-center gap-1">
+            <BackButton fallbackHref={parent.href} />
+            <Skeleton className="h-7 w-48 max-w-full md:h-8" />
+          </div>
         </div>
       </header>
       <div className="flex flex-col gap-4" aria-hidden="true">

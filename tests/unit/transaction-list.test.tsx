@@ -21,7 +21,7 @@ vi.mock("@/app/(app)/accounts/actions", () => ({
 
 import { signedAmount } from "@/components/transactions/amount-text";
 import { STATUS_HIDE_MS, StatusToast } from "@/components/status/status-message";
-import { DONE_MESSAGES } from "@/components/transactions/done-status";
+import { DONE_MESSAGES } from "@/components/transactions/add-transaction";
 import { TransactionDetailsView } from "@/components/transactions/transaction-details-view";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { TransactionListView } from "@/components/transactions/transaction-list-view";
@@ -58,7 +58,8 @@ const income: TransactionView = {
 };
 
 function render(items: TransactionView[], hasMore = false): string {
-  return renderToStaticMarkup(<TransactionListView items={items} hasMore={hasMore} />);
+  const lists = { categories: [], tagSuggestions: [], accounts: [], preferredCurrency: "SGD" as const };
+  return renderToStaticMarkup(<TransactionListView items={items} hasMore={hasMore} lists={lists} />);
 }
 
 describe("signedAmount", () => {
@@ -122,16 +123,18 @@ describe("TransactionListView", () => {
     expect(html.indexOf("Groceries")).toBeLessThan(html.indexOf("Freelance fee"));
   });
 
-  test("offers Add transaction once", () => {
+  test("offers Add transaction once, as a button that opens the dialog, not a page link", () => {
     const html = render([expense]);
-    expect(html.match(/href="\/transactions\/new"/g)).toHaveLength(1);
-    expect(html).toContain("Add transaction");
+    expect(html.match(/>Add transaction<\/button>/g)).toHaveLength(1);
+    expect(html).not.toContain("/transactions/new");
+    // The dialog is closed until the button is pressed.
+    expect(html).not.toContain('role="dialog"');
   });
 
   test("the empty state is one sentence and one action", () => {
     const html = render([]);
     expect(html).toContain("No transactions yet.");
-    expect(html.match(/href="\/transactions\/new"/g)).toHaveLength(1);
+    expect(html.match(/>Add transaction<\/button>/g)).toHaveLength(1);
     expect(html).not.toContain("<ul");
   });
 
@@ -140,7 +143,7 @@ describe("TransactionListView", () => {
     expect(render([expense], false)).not.toContain("most recent transactions");
   });
 
-  test("always renders the polite status line, empty until a change is reported", () => {
+  test("always renders the status pop-up's polite live region, empty until a change is reported", () => {
     for (const html of [render([]), render([expense])]) {
       expect(html).toMatch(/<p role="status" aria-live="polite"[^>]*><\/p>/);
     }
@@ -149,7 +152,8 @@ describe("TransactionListView", () => {
 
 describe("the list's status messages", () => {
   test("adding and deleting have a message; editing reports on the transaction's page instead", () => {
-    expect(DONE_MESSAGES).toEqual({ added: "Transaction added.", deleted: "Transaction deleted." });
+    // Adding reports in the list's own dialog (owner's UI change of 2026-11-30), so only deleting uses `?done=`.
+    expect(DONE_MESSAGES).toEqual({ deleted: "Transaction deleted." });
   });
 });
 
@@ -219,8 +223,10 @@ describe("TransactionForm's IDs", () => {
     expect(html).not.toMatch(/id="transaction-/);
   });
 
-  test("the Add transaction form keeps the original IDs", () => {
-    const html = renderToStaticMarkup(<TransactionForm mode="new" initial={initial} {...lists} />);
+  test("the Add dialog's form keeps the original IDs", () => {
+    const html = renderToStaticMarkup(
+      <TransactionForm mode="new" initial={initial} onSaved={() => {}} onCancel={() => {}} {...lists} />,
+    );
     expect(html).toContain('id="transaction-amount"');
     expect(html).not.toContain('id="edit-transaction-');
   });
@@ -255,5 +261,28 @@ describe("StatusToast (owner's UI change of 2026-11-30)", () => {
 
   test("hides after 6 seconds", () => {
     expect(STATUS_HIDE_MS).toBe(6_000);
+  });
+});
+
+describe("TransactionForm's buttons", () => {
+  const lists = { categories: [], tagSuggestions: [], accounts: [], preferredCurrency: "SGD" as const };
+  const initial = {
+    type: "expense" as const,
+    amount: "",
+    currency: "SGD" as const,
+    occurredOn: "",
+    description: "",
+    accountId: "",
+    categoryId: "",
+    tags: [],
+  };
+
+  test("both dialogs end with Cancel, then the primary button, and no page link", () => {
+    const add = renderToStaticMarkup(
+      <TransactionForm mode="new" initial={initial} onSaved={() => {}} onCancel={() => {}} {...lists} />,
+    );
+    expect(add.indexOf(">Cancel</button>")).toBeGreaterThan(-1);
+    expect(add.indexOf(">Cancel</button>")).toBeLessThan(add.indexOf(">Add transaction</button>"));
+    expect(add).not.toContain("<a ");
   });
 });

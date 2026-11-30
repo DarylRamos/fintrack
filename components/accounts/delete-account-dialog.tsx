@@ -4,6 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import { useState, useTransition } from "react";
 
 import { deleteAccount } from "@/app/(app)/accounts/actions";
+import { useCloseOnBack } from "@/components/app-shell/navigation-history";
 import { FormAlert } from "@/components/auth/form-alert";
 import { FormField } from "@/components/auth/form-field";
 import { authInputClass } from "@/components/auth/styles";
@@ -144,6 +145,12 @@ export function DeleteAccountDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [pending, setPending] = useState(false);
+  // The phone's back gesture closes it too, except while the delete is under way.
+  useCloseOnBack(open && account !== null, () => {
+    if (!pending) {
+      onOpenChange(false);
+    }
+  });
   return (
     <Dialog
       open={open && account !== null}

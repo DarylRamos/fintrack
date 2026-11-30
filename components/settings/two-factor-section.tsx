@@ -11,6 +11,7 @@ import {
   startTwoFactorSetup,
   type TwoFactorSetup,
 } from "@/app/(app)/settings/actions";
+import { useCloseOnBack } from "@/components/app-shell/navigation-history";
 import { FormAlert } from "@/components/auth/form-alert";
 import {
   Dialog,
@@ -43,6 +44,8 @@ export function TwoFactorSection({ enabled, addedAt }: { enabled: boolean; added
   const [error, setError] = useState<string | null>(null);
   const [starting, startStarting] = useTransition();
   const [dialogOpen, setDialogOpen] = useState(false);
+  // The phone's back gesture closes the Turn off dialog (owner's UI change of 2026-12-01).
+  useCloseOnBack(dialogOpen, () => setDialogOpen(false));
   const isOn = !setup && (localEnabled ?? enabled);
 
   function start() {
