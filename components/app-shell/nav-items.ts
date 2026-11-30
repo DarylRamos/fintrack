@@ -8,6 +8,7 @@ import {
   Target,
   TrendingUp,
   User,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -31,6 +32,12 @@ export const mainNav: NavItem[] = [
     href: "/transactions",
     icon: ArrowLeftRight,
     description: "Your income and expenses will appear here.",
+  },
+  {
+    title: "Accounts",
+    href: "/accounts",
+    icon: Wallet,
+    description: "Your accounts and their balances will appear here.",
   },
   {
     title: "Budgets",

@@ -18,8 +18,6 @@ import { normalizeTags, TAG_MAX_LENGTH, tagNameProblem, TAGS_MAX } from "@/lib/v
 // datalist's popup itself, and it can't be styled to match the field (owner's hand check, 2026-11-27). See
 // context/feature-specs/2.3-categories-and-tags.md and ui-context.md, Transactions.
 
-const INPUT_ID = "transaction-tags";
-const SUGGESTIONS_ID = "transaction-tags-suggestions";
 export const TAG_SUGGESTIONS_SHOWN = 8;
 
 const chipClass =
@@ -51,17 +49,23 @@ export function matchingSuggestions(
     .slice(0, TAG_SUGGESTIONS_SHOWN);
 }
 
+// `idPrefix` keeps the field's IDs apart from another form's: Cache Components keep a left page mounted
+// (hidden), so the Add transaction page's form can be in the document while the Edit dialog is open.
 export function TagField({
   value,
   onChange,
   suggestions,
   error,
+  idPrefix = "transaction",
 }: {
   value: readonly string[];
   onChange: (tags: string[]) => void;
   suggestions: readonly string[];
   error?: string;
+  idPrefix?: string;
 }) {
+  const inputId = `${idPrefix}-tags`;
+  const suggestionsId = `${idPrefix}-tags-suggestions`;
   const [text, setText] = useState("");
   // A problem with what was just typed (an eleventh tag, a comma inside a pasted name), shown until the
   // next change; the schema's own error, after a submit, wins over it.
@@ -162,7 +166,7 @@ export function TagField({
 
   return (
     <FormField
-      id={INPUT_ID}
+      id={inputId}
       label="Tags"
       description={`Press Enter or type a comma to add a tag. Up to ${TAGS_MAX}.`}
       error={error ?? localError ?? undefined}
@@ -193,8 +197,8 @@ export function TagField({
               role="combobox"
               aria-autocomplete="list"
               aria-expanded={expanded}
-              aria-controls={SUGGESTIONS_ID}
-              aria-activedescendant={expanded && activeIndex >= 0 ? `${SUGGESTIONS_ID}-${activeIndex}` : undefined}
+              aria-controls={suggestionsId}
+              aria-activedescendant={expanded && activeIndex >= 0 ? `${suggestionsId}-${activeIndex}` : undefined}
               value={text}
               onChange={onInputChange}
               onKeyDown={onKeyDown}
@@ -206,7 +210,7 @@ export function TagField({
             />
             {/* Sized to its longest name (never wider than the field), so a short tag gets a small list. */}
             <ul
-              id={SUGGESTIONS_ID}
+              id={suggestionsId}
               role="listbox"
               aria-label="Earlier tags"
               hidden={!expanded}
@@ -216,7 +220,7 @@ export function TagField({
                 ? matches.map((name, index) => (
                     <li
                       key={name}
-                      id={`${SUGGESTIONS_ID}-${index}`}
+                      id={`${suggestionsId}-${index}`}
                       role="option"
                       aria-selected={index === activeIndex}
                       className={cn(optionClass, index === activeIndex ? "bg-fill" : "hover:bg-fill")}

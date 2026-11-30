@@ -28,12 +28,14 @@ import type { TransactionView } from "@/lib/db/transactions";
 
 const user = { userId: "1b4e28ba-2fa1-41d2-883f-0016d3cca427", email: "owner@example.com", aal: "aal2" as const };
 const id = "7d444840-9dc0-41c8-8f38-8a7b1e2f4a10";
+const accountId = "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c";
 const valid = {
   type: "expense",
   amount: "45",
   currency: "SGD",
   occurredOn: "2026-11-20",
   description: "Secret groceries 9f2c",
+  accountId,
 };
 const saved: TransactionView = {
   id,
@@ -44,6 +46,7 @@ const saved: TransactionView = {
   description: "x",
   category: null,
   tags: [],
+  account: { id: accountId, name: "Cash", archived: false },
 };
 
 function logged(): string {
@@ -112,9 +115,29 @@ describe("createTransaction", () => {
       currency: "SGD",
       occurredOn: "2026-11-20",
       description: "Secret groceries 9f2c",
+      accountId,
       categoryId: null,
       tags: [],
     });
+  });
+
+  test("an account is required (unit 2.4)", async () => {
+    expect(await createTransaction({ ...valid, accountId: "" })).toMatchObject({
+      error: { code: "INVALID_INPUT", fieldErrors: { accountId: ["Choose an account."] } },
+    });
+    expect(data.createTransaction).not.toHaveBeenCalled();
+  });
+
+  test("an account that isn't one of the user's in this currency is a field error, and nothing is logged", async () => {
+    vi.mocked(data.createTransaction).mockResolvedValue({ error: "account" });
+    expect(await createTransaction(valid)).toEqual({
+      error: {
+        code: "INVALID_INPUT",
+        message: "Check the highlighted fields.",
+        fieldErrors: { accountId: ["Choose an account from the list."] },
+      },
+    });
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   test("passes the category and normalized tags to the data layer (unit 2.3)", async () => {
@@ -179,9 +202,16 @@ describe("updateTransaction", () => {
     expect(await updateTransaction(id, valid)).toEqual(notFound);
   });
 
-  test("updates for the session's user, then goes to the list", async () => {
-    expect(await redirectOf(updateTransaction(id, valid))).toBe("/transactions?done=updated");
+  test("updates for the session's user and returns the ID, with no redirect (the page refreshes itself)", async () => {
+    expect(await updateTransaction(id, valid)).toEqual({ data: { id } });
     expect(data.updateTransaction).toHaveBeenCalledWith(user.userId, id, expect.objectContaining({ amount: "45.00" }));
+  });
+
+  test("a refused account on update is a field error, not NOT_FOUND (unit 2.4)", async () => {
+    vi.mocked(data.updateTransaction).mockResolvedValue({ error: "account" });
+    expect(await updateTransaction(id, valid)).toMatchObject({
+      error: { code: "INVALID_INPUT", fieldErrors: { accountId: ["Choose an account from the list."] } },
+    });
   });
 
   test("a refused category on update is a field error, not NOT_FOUND", async () => {

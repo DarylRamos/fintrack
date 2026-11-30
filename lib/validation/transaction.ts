@@ -5,7 +5,7 @@ import { amountMessage, currencySchema, moneyShape, withCanonicalAmount } from "
 
 // A transaction's fields, shared by the transaction form (browser) and the transaction actions
 // (server). Holds no secrets. See context/feature-specs/2.2-transaction-create-edit-delete.md,
-// Validation.
+// Validation, and 2.4-accounts.md (the required account).
 
 export const TRANSACTION_TYPES = ["expense", "income"] as const;
 export type TransactionType = (typeof TRANSACTION_TYPES)[number];
@@ -81,6 +81,14 @@ export const categoryIdSchema = z
   .optional()
   .transform((value) => value || null);
 
+// Required (unit 2.4, Question C): one of the user's accounts. Whether it is the user's own, in the
+// transaction's currency, is the data layer's check (the composite foreign key), since the schema can't
+// know. The form sets `currency` from the chosen account (Question B3).
+export const ACCOUNT_REQUIRED_MESSAGE = "Choose an account.";
+export const ACCOUNT_MESSAGE = "Choose an account from the list.";
+
+export const accountIdFieldSchema = z.uuid({ error: ACCOUNT_REQUIRED_MESSAGE });
+
 // Tags (unit 2.3, Question E): up to 10, each up to 30 characters, matched ignoring case.
 export const TAGS_MAX = 10;
 export const TAG_MAX_LENGTH = 30;
@@ -147,6 +155,7 @@ export const transactionSchema = z
     ...moneyShape,
     occurredOn: occurredOnSchema,
     description: descriptionSchema,
+    accountId: accountIdFieldSchema,
     categoryId: categoryIdSchema,
     tags: tagsSchema,
   })

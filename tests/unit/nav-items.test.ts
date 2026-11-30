@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import { Wallet } from "lucide-react";
 import { describe, expect, test } from "vitest";
 
 import { accountNav, getNavItem, mainNav } from "@/components/app-shell/nav-items";
@@ -31,5 +32,11 @@ describe("navigation items", () => {
   test.each(allNav.map((item) => [item.href] as const))("%s has a page", (href) => {
     const page = path.join(process.cwd(), "app", "(app)", href.slice(1), "page.tsx");
     expect(existsSync(page), `Missing page file for ${href}`).toBe(true);
+  });
+
+  test("Accounts comes right after Transactions, with the Wallet icon (unit 2.4)", () => {
+    const titles = mainNav.map((item) => item.title);
+    expect(titles.indexOf("Accounts")).toBe(titles.indexOf("Transactions") + 1);
+    expect(getNavItem("/accounts").icon).toBe(Wallet);
   });
 });

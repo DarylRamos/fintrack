@@ -61,3 +61,17 @@ describe("amountPlaceholder", () => {
     expect(amountPlaceholder("IDR")).toBe("0");
   });
 });
+
+// Unit 2.4: an account's balance can be zero or negative.
+describe("formatMoney for balances", () => {
+  test.each([
+    ["0.00", "SGD", "SGD 0.00"],
+    ["0", "JPY", "¥0"],
+    ["-1200.00", "SGD", "-SGD 1,200.00"],
+    ["-1200.00", "USD", "-$1,200.00"],
+    ["-1500", "JPY", "-¥1,500"],
+    ["-0.05", "PHP", "-₱0.05"],
+  ] as const)("%j in %s prints %j", (amount, currency, expected) => {
+    expect(formatMoney(amount, currency)).toBe(expected);
+  });
+});

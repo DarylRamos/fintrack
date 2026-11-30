@@ -30,6 +30,7 @@ const valid = {
   currency: "SGD",
   occurredOn: "2026-11-27",
   description: "  Groceries  ",
+  accountId: "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c",
 };
 
 function errorsFor(input: unknown) {
@@ -46,6 +47,7 @@ describe("transactionSchema", () => {
       currency: "SGD",
       occurredOn: "2026-11-27",
       description: "Groceries",
+      accountId: "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c",
       categoryId: null,
       tags: [],
     });
@@ -79,11 +81,14 @@ describe("transactionSchema", () => {
   });
 
   test("shows every error at once, including the amount's", () => {
-    expect(errorsFor({ type: "", amount: "1.234", currency: "SGD", occurredOn: "", description: "" })).toEqual({
+    expect(
+      errorsFor({ type: "", amount: "1.234", currency: "SGD", occurredOn: "", description: "", accountId: "" }),
+    ).toEqual({
       type: ["Choose income or expense."],
       amount: ["SGD amounts have at most 2 decimal places."],
       occurredOn: ["Enter a date."],
       description: ["Enter a description."],
+      accountId: ["Choose an account."],
     });
   });
 
@@ -144,6 +149,16 @@ describe("transactionSchema", () => {
 
   test.each([null, undefined, "text", 42])("refuses a non-object input (%j)", (input) => {
     expect(transactionSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe("accountId (unit 2.4, required)", () => {
+  test.each([[""], [undefined], [null], ["Cash"], ["1"], [42]])("refuses %j with one message", (accountId) => {
+    expect(errorsFor({ ...valid, accountId }).accountId).toEqual(["Choose an account."]);
+  });
+
+  test("keeps a UUID as it is", () => {
+    expect(transactionSchema.parse(valid).accountId).toBe(valid.accountId);
   });
 });
 

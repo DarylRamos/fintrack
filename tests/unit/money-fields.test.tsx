@@ -14,9 +14,17 @@ interface Values {
   currency: CurrencyCode;
 }
 
-function Harness({ currency, errors }: { currency: CurrencyCode; errors?: FieldErrors<Values> }) {
+function Harness({
+  currency,
+  errors,
+  currencySuffix,
+}: {
+  currency: CurrencyCode;
+  errors?: FieldErrors<Values>;
+  currencySuffix?: string | null;
+}) {
   const form = useForm<Values>({ defaultValues: { amount: "", currency }, errors });
-  return <MoneyFields form={form} idPrefix="test" />;
+  return <MoneyFields form={form} idPrefix="test" currencySuffix={currencySuffix} />;
 }
 
 function render(currency: CurrencyCode, errors?: FieldErrors<Values>) {
@@ -79,5 +87,33 @@ describe("MoneyFields", () => {
   test("stacks on phones and sits side by side from sm up", () => {
     expect(render("SGD")).toContain("grid-cols-1");
     expect(render("SGD")).toContain("sm:grid-cols-[1fr_14rem]");
+  });
+});
+
+// Unit 2.4: the transaction form's amount, in its account's currency, with no Currency select.
+describe("MoneyFields, amount only", () => {
+  function renderAmountOnly(currency: CurrencyCode, currencySuffix: string | null) {
+    return renderToStaticMarkup(<Harness currency={currency} currencySuffix={currencySuffix} />);
+  }
+
+  test("shows the currency as the field's suffix, and no select", () => {
+    const html = renderAmountOnly("SGD", "SGD");
+    expect(html).toMatch(/<input[^>]*id="test-amount"/);
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain(">Currency</label>");
+    expect(html).toMatch(/<span aria-hidden="true"[^>]*>SGD<\/span>/);
+    expect(html).toContain("pr-14");
+  });
+
+  test("the placeholder follows the account's currency", () => {
+    expect(renderAmountOnly("JPY", "JPY")).toContain('placeholder="0"');
+    expect(renderAmountOnly("SGD", "SGD")).toContain('placeholder="0.00"');
+  });
+
+  test("before an account is chosen there is no suffix and the placeholder is 0.00", () => {
+    const html = renderAmountOnly("JPY", null);
+    expect(html).toContain('placeholder="0.00"');
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain("pr-14");
   });
 });

@@ -12,11 +12,14 @@ import { deleteUnusedTags, resolveTags } from "./tags";
 // `userId`, which always comes from the verified session, never from input (invariant 3); single-row
 // reads and writes filter on `id` and `userId` together, so another user's row looks exactly like a
 // missing one. A save with tags (the row, its tags and links) is one database transaction. Whether the
-// category is the user's own, of the transaction's type, is the composite foreign key's check
-// (transactions_category_id_user_id_type_fkey): its violation is the refusal, so no read is needed.
+// category is the user's own, of the transaction's type, and whether the account is the user's own, in
+// the transaction's currency (unit 2.4), are the composite foreign keys' checks: a violation is the
+// refusal, so no read is needed. The `pg` adapter names the violated constraint, which tells the two
+// apart (checked on 2026-11-29, unit 2.4 step 1).
 // Each round trip counts (about 300ms from a laptop to the pooler), so the work is kept to a few.
 // Returns plain strings, never Prisma objects. Not cached (invariant 9). See
-// context/feature-specs/2.2-transaction-create-edit-delete.md and 2.3-categories-and-tags.md.
+// context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
+// 2.4-accounts.md.
 
 export interface TransactionView {
   id: string;
@@ -31,6 +34,8 @@ export interface TransactionView {
   category: { id: string; name: string } | null;
   // Unit 2.3: the tag names, sorted ignoring case.
   tags: string[];
+  // Unit 2.4: required. An archived account stays on its transactions.
+  account: { id: string; name: string; archived: boolean };
 }
 
 export interface RecentTransactions {
@@ -39,38 +44,56 @@ export interface RecentTransactions {
   hasMore: boolean;
 }
 
-// The category isn't one of the user's of the transaction's type (missing, another user's, or the
-// other type). Nothing was written.
-export interface CategoryRefused {
-  error: "category";
+// A link was refused, and nothing was written: the category isn't one of the user's of the
+// transaction's type (missing, another user's, or the other type), or the account isn't one of the
+// user's in the transaction's currency (missing, another user's, or another currency).
+export interface Refused {
+  error: "category" | "account";
 }
 
-const CATEGORY_REFUSED: CategoryRefused = { error: "category" };
+// The two composite foreign keys on `transactions` (prisma/migrations).
+const REFUSALS: Readonly<Record<string, Refused["error"]>> = {
+  transactions_category_id_user_id_type_fkey: "category",
+  transactions_account_id_user_id_currency_fkey: "account",
+};
 
-// Prisma's foreign-key error. The category foreign key is the only one on `transactions`, so on a write
-// to that table it means the category was refused.
-function isForeignKeyError(error: unknown): boolean {
-  return (error as { code?: unknown } | null)?.code === "P2003";
+// Which link a Prisma error refused, or null for any other error. A P2003 carries the constraint's name
+// from the `pg` adapter (meta.driverAdapterError.cause.constraint.index). One that names neither key
+// isn't a refusal this code knows, so it stays an error (SAVE_FAILED).
+function refusedLink(error: unknown): Refused["error"] | null {
+  const prismaError = error as { code?: unknown; meta?: { driverAdapterError?: unknown } } | null;
+  if (prismaError?.code !== "P2003") {
+    return null;
+  }
+  const cause = (prismaError.meta?.driverAdapterError as { cause?: { constraint?: { index?: unknown } } } | undefined)
+    ?.cause;
+  const name = cause?.constraint?.index;
+  return typeof name === "string" && Object.hasOwn(REFUSALS, name) ? REFUSALS[name] : null;
 }
 
-// Thrown out of a database transaction when the row's category is refused, so the transaction rolls back
-// and the caller returns CATEGORY_REFUSED.
-class CategoryRefusedSignal extends Error {}
-
-async function refusingCategory<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write();
-  } catch (error) {
-    throw isForeignKeyError(error) ? new CategoryRefusedSignal() : error;
+// Thrown out of a database transaction when a link is refused, so the transaction rolls back and the
+// caller returns the refusal.
+class RefusedSignal extends Error {
+  constructor(readonly refused: Refused) {
+    super("refused");
   }
 }
 
-async function orRefused<T>(work: () => Promise<T>): Promise<T | CategoryRefused> {
+async function refusingLinks<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    const link = refusedLink(error);
+    throw link ? new RefusedSignal({ error: link }) : error;
+  }
+}
+
+async function orRefused<T>(work: () => Promise<T>): Promise<T | Refused> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof CategoryRefusedSignal) {
-      return CATEGORY_REFUSED;
+    if (error instanceof RefusedSignal) {
+      return error.refused;
     }
     throw error;
   }
@@ -89,6 +112,7 @@ const viewFields = {
   description: true,
   category: { select: { id: true, name: true } },
   tags: { select: { tag: { select: { name: true } } } },
+  account: { select: { id: true, name: true, archivedAt: true } },
 } as const satisfies Prisma.TransactionSelect;
 
 type TransactionRow = Prisma.TransactionGetPayload<{ select: typeof viewFields }>;
@@ -106,6 +130,7 @@ function toView(row: TransactionRow): TransactionView {
     description: row.description,
     category: row.category ? { id: row.category.id, name: row.category.name } : null,
     tags: row.tags.map((link) => link.tag.name).sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })),
+    account: { id: row.account.id, name: row.account.name, archived: row.account.archivedAt !== null },
   };
 }
 
@@ -123,6 +148,7 @@ function toDbData(input: TransactionValues) {
     occurredOn: toDbDate(input.occurredOn),
     description: input.description,
     categoryId: input.categoryId,
+    accountId: input.accountId,
   };
 }
 
@@ -159,14 +185,14 @@ export async function getTransaction(userId: string, id: string): Promise<Transa
 export async function createTransaction(
   userId: string,
   input: TransactionValues,
-): Promise<TransactionView | CategoryRefused> {
+): Promise<TransactionView | Refused> {
   const data = { userId, ...toDbData(input) };
   if (input.tags.length === 0) {
-    return orRefused(async () => toView(await refusingCategory(() => db.transaction.create({ data, select: viewFields }))));
+    return orRefused(async () => toView(await refusingLinks(() => db.transaction.create({ data, select: viewFields }))));
   }
   return orRefused(() =>
     db.$transaction(async (tx) => {
-      const { id } = await refusingCategory(() => tx.transaction.create({ data, select: { id: true } }));
+      const { id } = await refusingLinks(() => tx.transaction.create({ data, select: { id: true } }));
       await linkTags(tx, userId, id, input.tags);
       return readView(tx, userId, id);
     }, TRANSACTION_OPTIONS),
@@ -179,10 +205,10 @@ export async function updateTransaction(
   userId: string,
   id: string,
   input: TransactionValues,
-): Promise<TransactionView | CategoryRefused | null> {
+): Promise<TransactionView | Refused | null> {
   return orRefused(() =>
     db.$transaction(async (tx) => {
-      const { count } = await refusingCategory(() =>
+      const { count } = await refusingLinks(() =>
         tx.transaction.updateMany({ where: { id, userId }, data: toDbData(input) }),
       );
       if (count === 0) {
@@ -207,4 +233,12 @@ export async function deleteTransaction(userId: string, id: string): Promise<boo
     await deleteUnusedTags(tx, userId);
     return true;
   }, TRANSACTION_OPTIONS);
+}
+
+// Deletes every transaction on one of the user's accounts (their tag links go with them, by cascade),
+// inside the caller's database transaction. Only lib/db/accounts.ts's deleteAccount uses it, for an
+// archived account deleted with its history (unit 2.4, Question E2); the caller then removes unused tags.
+export async function deleteAccountTransactions(tx: TxClient, userId: string, accountId: string): Promise<number> {
+  const { count } = await tx.transaction.deleteMany({ where: { userId, accountId } });
+  return count;
 }

@@ -22,6 +22,9 @@
   `formatMoney` (`lib/money/format.ts`), never `Number(amount)`, `parseFloat` or `toLocaleString`
   (unit 2.1). User input is refused, never rounded. The data layer returns a `Decimal` as the canonical
   string with `toFixed(currencyDecimals(currency))`.
+- Signed amounts, such as an account's opening balance, come in only through `parseSignedAmountInput`
+  (`lib/money/amount.ts`, unit 2.4): an optional leading `-`, then `parseAmountInput`'s rules, zero
+  allowed, never `"-0.00"`.
 - Currency rules use `currencySchema` from `lib/validation/money.ts`, the one currency check.
 - Use calendar `date` values for a transaction's date, not timestamps, so totals don't
   shift across time zones.
@@ -95,6 +98,9 @@
   transaction's category). A link table carries its own `user_id`. Never use `onDelete: SetNull` on such a
   key (it would null `user_id`); `onUpdate: Restrict` where a cascade could rewrite a row's meaning. A
   foreign-key violation (P2003) may stand for the refusal itself, instead of a read before the write.
+  With more than one foreign key on a table, map a P2003 (or a P2002) by the constraint it names:
+  `@prisma/adapter-pg` puts it in `error.meta.driverAdapterError.cause.constraint.index` (checked on
+  Prisma 7.10.1, unit 2.4); one that names no known constraint stays an error.
 - Rules Prisma can't express, such as a case-insensitive unique name (`lower(name)` expression index),
   are hand-added SQL in the migration, with a comment in `schema.prisma` naming them (unit 2.3).
 - Data that must change together is written in one interactive `db.$transaction` with an explicit
@@ -231,7 +237,15 @@
   tests go in `tests/db/` and run with `npm run test:db`. Playwright tests go in `tests/e2e/` and run
   with `npm run test:e2e`, after `npm run build`.
 - Run tests through the npm scripts, not bare `vitest`, which runs both Vitest projects and stops at the
-  database setup's "run on CI" message.
+  database setup's "run on CI" message. On Windows, run Vitest from PowerShell in the workspace folder,
+  not Git Bash: Git Bash's `/c/...` working directory makes Vitest load itself twice (`C:/` and `c:/`),
+  and every test file fails with "failed to find the current suite" (unit 2.4).
+- Cache Components keep left pages in the document, hidden: in Playwright, a text check that could also
+  match a kept page uses `.filter({ visible: true })`, and form fields are found inside their dialog.
+  Element IDs must stay unique across pages that can be kept together (owner's UI change of 2026-11-29).
+- Signed-in Playwright tests that need accounts use `tests/e2e/accounts-helpers.ts`; each spec file names
+  its accounts with its own prefix ("E2E", "E2A"), because files run in parallel on the one test account
+  and a clean-up must never touch another file's data (unit 2.4).
 - Database tests run only on CI's throwaway Postgres. There is no local test env file, and
   `tests/db/setup.ts` refuses any Supabase host. They may create data freely, since the database is
   discarded after each run.
@@ -259,8 +273,20 @@
 - `components/transactions/` — The Transactions list (`transaction-list.tsx`, `transaction-list-view.tsx`),
   the status line (`done-status.tsx`), the form and its card (`transaction-form.tsx`,
   `transaction-form-card.tsx`), the type control and the delete dialog (unit 2.2), the Category and Tags
-  fields (`category-field.tsx`, `tag-field.tsx`, unit 2.3).
+  fields (`category-field.tsx`, `tag-field.tsx`, unit 2.3), the Account field (`account-field.tsx`, unit
+  2.4), the transaction's page and its Edit dialog (`transaction-details.tsx`,
+  `transaction-details-view.tsx`, owner's UI change of 2026-11-29).
 - `lib/categories/` — The starter categories and their order (`starter.ts`, unit 2.3).
+- `lib/accounts/` — The account kinds, their labels and icons (`kinds.ts`, unit 2.4).
+- `components/accounts/` — The Accounts page's list, row, wording and dialogs, and the account's page
+  (`account-details.tsx`, `account-details-view.tsx`); the add and edit dialog is shared with the
+  transaction form's New account (unit 2.4, owner's UI change of 2026-11-29).
+- `components/details/` — The parts an item's own page shares (`detail-parts.tsx`).
+- `components/status/` — The app's status pop-up (`status-message.tsx`): use `useStatusMessage` and
+  `StatusToast` for every success message, and `useDoneParam` for one passed in `?done=`, so each hides
+  after 6 seconds and clears when the page is left. Never remove a search parameter with
+  `history.replaceState(history.state, …)`: Next.js ignores a call that carries its own state, and its
+  router keeps the old address.
 - `lib/actions/` — The data actions' shared result shape and safe logging (`result.ts`, unit 2.2).
 - `components/money/` — The Amount and Currency fields (`money-fields.tsx`, unit 2.1). The select style
   they share with the Profile form is `selectClass` in `components/auth/styles.ts`.
@@ -285,7 +311,8 @@
   `lib/db` modules (with `vi.mock("server-only")`), and use `pg` only for raw constraint and catalog
   checks; each test uses fresh random user IDs. `profiles.test.ts` (unit 1.5) holds the first cross-user
   test, `transactions.test.ts` (unit 2.2) the second, `categories-tags.test.ts` (unit 2.3) the third,
-  which also checks the composite foreign keys in raw SQL.
+  which also checks the composite foreign keys in raw SQL, `accounts.test.ts` (unit 2.4) the fourth.
+  `fixtures.ts` gives each test user an account per currency, since every transaction needs one.
 - `tests/e2e/` — Playwright tests. Signed-in tests use the session saved by `auth.setup.ts` (in the
   git-ignored `tests/e2e/.auth/`) and skip when `E2E_USER_EMAIL` and `E2E_USER_PASSWORD` aren't set,
   as in CI. `E2E_PORT` runs them beside a dev server on port 3000. One development account serves every

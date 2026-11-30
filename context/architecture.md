@@ -45,12 +45,17 @@ Resend.
   holds the Security section (2FA on and off, unit 1.4) and its actions in `actions.ts`.
   `app/(app)/profile` holds the display name and preferred currency, saved by `updateProfile` in
   `actions.ts` (unit 1.5). `app/(app)/transactions` (unit 2.2) holds the list (`page.tsx`), `new/` and
-  `[id]/edit/`, and the `createTransaction`, `updateTransaction` and `deleteTransaction` actions in
-  `actions.ts`, which redirect to `/transactions?done=added|updated|deleted` on success. Since unit 2.3 the
+  `[id]/` (the transaction's own page, with Edit in a dialog, since the owner's UI change of 2026-11-29;
+  `next.config.ts` redirects the old `[id]/edit` address to it), and the `createTransaction`,
+  `updateTransaction` and `deleteTransaction` actions in `actions.ts`. Adding and deleting redirect to
+  `/transactions?done=added|deleted`; `updateTransaction` returns `{ data: { id } }`, and the page closes
+  its dialog and calls `router.refresh()`. Since unit 2.3 the
   form carries a category and tags; a refused category is a field error. Cache Components keep visited
-  routes mounted with their state (React `<Activity>`), so the new and edit forms get a fresh key on every
-  server render (`transaction-form-card.tsx`): a link visit starts from the server's values, while back and
-  forward keep a draft.
+  routes mounted with their state (React `<Activity>`), so the new form gets a fresh key on every server
+  render (`transaction-form-card.tsx`): a link visit starts from the server's values, while back and
+  forward keep a draft. The kept pages stay in the document, hidden: two forms in it never share an
+  element ID (the Edit dialog's fields are `edit-transaction-*`), and status messages clear when a page is
+  hidden (`components/status/status-message.tsx`).
 - `app/not-found.tsx`, `app/error.tsx`, `app/global-error.tsx` — The 404 and error pages (unit 1.2b),
   standalone (no sidebar) and built on `components/status-page`. Unmatched URLs answer `404`; signed-out
   visits to unknown app paths still go to sign-in first. The error pages show only the error's `digest`
@@ -88,8 +93,11 @@ Resend.
   `safeTwoFactorNext`, unit 1.4). `assurance.ts` (unit 1.4) works out the session state (`signed-out`,
   `needs-2fa`, `signed-in`) for both the proxy and `session.ts`.
 - `lib/validation` — Zod schemas shared by forms (browser) and Server Actions (server), such as
-  `auth.ts`, `money.ts` and `transaction.ts` (unit 2.2; the category and tag rules since unit 2.3). No
-  secrets, and not server-only.
+  `auth.ts`, `money.ts` and `transaction.ts` (unit 2.2; the category and tag rules since unit 2.3; the
+  required account since unit 2.4) and `account.ts` (unit 2.4: an account's fields, `nameMatches` for the
+  typed-name delete). No secrets, and not server-only.
+- `lib/accounts` — `kinds.ts` (unit 2.4): the account kinds (the `account_kind` enum's values), their
+  labels and Lucide icons. No secrets, not server-only.
 - `lib/categories` — `starter.ts` (unit 2.3): the starter categories (`STARTER_CATEGORIES`), the
   `CategoryView` type and `sortCategories` (alphabetical, Other last). No secrets, not server-only.
 - `lib/cron` — The `CRON_SECRET` bearer check shared by every scheduled route. Server-only.
@@ -98,11 +106,31 @@ Resend.
   (USD) and English names from `Intl.DisplayNames`. No database code, so forms share it. Unit 2.1 added
   each currency's decimal places (`CURRENCY_DECIMALS`: 0 for HUF, IDR, ISK, JPY and KRW, 2 for the rest, as
   `Intl` shows them, fixed in the app), `amount.ts` (`parseAmountInput`, string work only, and
-  `isCanonicalAmount`) and `format.ts` (`formatMoney`, fixed `en-US` locale). There is no decimal library
-  yet: nothing in Phase 2 does arithmetic; Phase 3's conversion picks one (likely `decimal.js`).
+  `isCanonicalAmount`; unit 2.4 added `parseSignedAmountInput` for opening balances) and `format.ts`
+  (`formatMoney`, fixed `en-US` locale). There is no decimal library
+  yet: Phase 2's only sums (unit 2.4's balances) run in Postgres; Phase 3's conversion picks one (likely
+  `decimal.js`).
 - `components/transactions` — The list, the transaction form and its type control, the delete dialog and
   the status line (unit 2.2); the Category and Tags fields (`category-field.tsx`, `tag-field.tsx`, unit
-  2.3).
+  2.3); the Account field with New account (`account-field.tsx`, unit 2.4); the transaction's page
+  (`transaction-details.tsx`, a Server Component behind Suspense, and `transaction-details-view.tsx`, the
+  client view with the Edit dialog), since the owner's UI change of 2026-11-29.
+- `components/accounts` — The Accounts page (unit 2.4): the list (`account-list.tsx`, a Server Component
+  behind Suspense; `accounts-view.tsx`, the client view with its status, the add dialog and
+  `router.refresh()`), the row, one link (`account-row.tsx`), the wording and the actions an account
+  allows (`account-text.ts`), the add and edit dialog shared with the transaction form
+  (`account-form-dialog.tsx`) and the delete dialog (`delete-account-dialog.tsx`); the account's page
+  (`account-details.tsx` and `account-details-view.tsx`, with Edit, Archive, Restore and Delete), since
+  the owner's UI change of 2026-11-29.
+- `components/details` — The parts shared by an account's and a transaction's page: the definition list,
+  the card and the loading skeleton (`detail-parts.tsx`).
+- `components/status` — The status pop-up and its rules (`status-message.tsx`, `StatusToast`): a message
+  pops up in the lower right, hides after 6 seconds and clears when its page is hidden; `?done=` is read once and removed through the History API
+  with no state of its own, which Next.js's router picks up.
+- `app/(app)/accounts` — The Accounts page, the account's page (`[id]/`) and the Server Actions
+  (`actions.ts`: create, update, archive or restore, delete). The actions never call the server
+  `refresh()` (the transaction form's fresh key would reset a draft); the pages refresh themselves. A
+  successful delete redirects to `/accounts?done=deleted|deleted-all`.
 - `components/money` — The Amount and Currency fields (`money-fields.tsx`, unit 2.1) for any form whose
   schema uses `moneyShape` from `lib/validation/money.ts`.
 - `lib/fx` — Exchange rate provider interface, Frankfurter adapter and rate lookup.
@@ -119,7 +147,7 @@ Resend.
 ## Storage Model
 
 - **Database (PostgreSQL)**: `profiles` (exists since unit 1.5), `transactions` (since unit 2.2),
-  `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (unit 2.4, planned),
+  `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (unit 2.5, planned),
   `attachments` (metadata only), `recurring_rules`,
   `fx_rates`, `budgets`, `goals`, `goal_milestones`, `notifications`,
   `categorization_rules`, `investments`, `investment_transactions`, `debts`,
@@ -151,7 +179,28 @@ Resend.
   user's category of its own type; a violation (Prisma's P2003) is how the data layer refuses a category,
   with no read first. A unique (`id`, `user_id`) is the target of the tag links' foreign key; index on
   (`user_id`, `category_id`). A save with tags is one interactive database transaction (15-second limit).
-  Notes and receipts arrive in unit 2.6, accounts in unit 2.4.
+  Since unit 2.4: `account_id`, **required** (`NOT NULL`, added with no backfill: the migration refuses
+  to apply while any transaction exists), with the composite foreign key (`account_id`, `user_id`,
+  `currency`) → `accounts` (`id`, `user_id`, `currency`), `ON DELETE RESTRICT ON UPDATE RESTRICT`, so a
+  transaction can only point at its own user's account in its own currency; index on (`user_id`,
+  `account_id`). With two foreign keys, a P2003 is told apart by the constraint the `pg` adapter names
+  (`meta.driverAdapterError.cause.constraint.index`). Notes and receipts arrive in unit 2.7, transfers
+  between accounts in unit 2.5 (its own table, never income or expense).
+- **`accounts` (unit 2.4):** each user's own accounts: `name` (`varchar(40)`, never blank:
+  `accounts_name_not_blank`), `kind` (the Postgres enum `account_kind`: `cash`, `bank`, `credit_card`,
+  `e_wallet`, `other`), `currency` (`char(3)`: `accounts_currency_format`), `opening_balance`
+  (`numeric(19, 4)`, signed, below 10^12 either way: `accounts_opening_balance_range`), `archived_at`
+  (null while active), `created_at`, `updated_at`. Names are unique per user ignoring case, archived ones
+  included (`accounts_user_id_name_key` on (`user_id`, `lower(name)`), hand-added). A unique (`id`,
+  `user_id`, `currency`) is the target of the transactions' foreign key, so a used account's currency
+  can't change and a used account can't be deleted by the database. Up to 30 per user, counted in the
+  same database transaction as the insert. **Balances are computed, never stored:** one `$queryRaw`
+  sums each account's transactions in Postgres (opening balance + income − expenses, every date),
+  numerics cast to `text` and checked with Zod. Archiving only hides an account from new transactions.
+  Deleting: an unused account at once; an active used one is refused; an archived used one only with
+  its name typed (checked on the server), and then its transactions, the tags they leave unused and the
+  account go in one database transaction (the data layer deletes them explicitly; the foreign key stays
+  `Restrict`). Phase 12's account deletion must remove `accounts` after `transactions`.
 - **`categories` (unit 2.3):** each user's own categories, `type` (`transaction_type`) and `name`
   (`varchar(40)`, never blank: `categories_name_not_blank`), `created_at`, `updated_at`. Names are unique
   per user and type ignoring case through the hand-added expression index `categories_user_id_type_name_key`
@@ -507,7 +556,8 @@ Expected results:
    server, and decimal strings across to the client. Outside the database an amount is one canonical
    string (unit 2.1): ASCII digits, no grouping or sign, no leading zeros, exactly the currency's decimal
    places (`"1234.50"`, `"1500"` for JPY). Amounts are always above 0, up to 999,999,999,999; a
-   transaction's direction is its own field.
+   transaction's direction is its own field. Balances and opening balances (unit 2.4) are signed
+   canonical strings (`"-1200.00"`, never `"-0.00"`); a transaction's amount stays above 0.
 2. Every transaction keeps its original amount and currency. Converted values come
    from the dated `fx_rates` table, so changing the preferred currency never rewrites
    history.

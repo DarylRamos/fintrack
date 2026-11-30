@@ -1,0 +1,147 @@
+"use client";
+
+import { Pencil } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+
+import { settingsOutlineButtonClass } from "@/components/settings/styles";
+import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-parts";
+import { StatusToast, useStatusMessage } from "@/components/status/status-message";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { CategoryView } from "@/lib/categories/starter";
+import type { AccountView } from "@/lib/db/accounts";
+import type { TransactionView } from "@/lib/db/transactions";
+import { formatCalendarDate } from "@/lib/dates";
+import type { CurrencyCode } from "@/lib/money/currencies";
+import { cn } from "@/lib/utils";
+
+import { signedAmount, TYPE_LABELS } from "./amount-text";
+import { DeleteTransaction } from "./delete-transaction";
+import { TransactionForm } from "./transaction-form";
+
+// A transaction's own page (owner's UI change of 2026-11-29; it replaces unit 2.2's edit page): a toolbar
+// with Edit and Delete (status messages pop up in the lower right), then one card with the signed amount and the details. The
+// description is the page's title. Edit opens the transaction form in a dialog; after a save the dialog
+// closes and the status and the refreshed page land together (one transition, as on Accounts). The form
+// lives inside the dialog's content, so each opening starts from the saved values. Delete asks first,
+// then the action redirects to the list. See context/ui-context.md → Transactions.
+
+export interface TransactionDetailsViewProps {
+  transaction: TransactionView;
+  // The Edit form's lists: the user's categories, earlier tag names, and the active accounts plus this
+  // transaction's own if it is archived (unit 2.4).
+  categories: readonly CategoryView[];
+  tagSuggestions: readonly string[];
+  accounts: readonly AccountView[];
+  preferredCurrency: CurrencyCode;
+}
+
+const buttonWidth = "w-full sm:w-auto";
+
+export function TransactionDetailsView({
+  transaction,
+  categories,
+  tagSuggestions,
+  accounts,
+  preferredCurrency,
+}: TransactionDetailsViewProps) {
+  const router = useRouter();
+  const { message, messageKey, show } = useStatusMessage();
+  const [editing, setEditing] = useState(false);
+  const [, startTransition] = useTransition();
+  const { type, amount, occurredOn, description, tags } = transaction;
+
+  function onSaved() {
+    setEditing(false);
+    startTransition(() => {
+      show("Changes saved.");
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+        <StatusToast message={message} messageKey={messageKey} onDismiss={() => show(null)} />
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <button
+            type="button"
+            onClick={() => {
+              show(null);
+              setEditing(true);
+            }}
+            className={cn(settingsOutlineButtonClass, buttonWidth)}
+          >
+            <Pencil className="size-4" aria-hidden="true" />
+            Edit
+          </button>
+          <DeleteTransaction id={transaction.id} />
+        </div>
+      </div>
+      <DetailCard>
+        <div className="flex flex-col gap-1">
+          <p className="text-xs text-ink-muted">Amount</p>
+          <p className="text-2xl font-semibold text-ink tabular-nums">{signedAmount(transaction)}</p>
+        </div>
+        <DetailList>
+          <DetailItem label="Type">{TYPE_LABELS[type]}</DetailItem>
+          <DetailItem label="Date">{formatCalendarDate(occurredOn)}</DetailItem>
+          <DetailItem label="Account">
+            <Link
+              href={`/accounts/${transaction.account.id}`}
+              className="rounded-sm font-medium text-ink underline underline-offset-4 hover:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+            >
+              {transaction.account.name}
+            </Link>
+            {transaction.account.archived ? <span className="text-ink-muted"> (archived)</span> : null}
+          </DetailItem>
+          <DetailItem label="Category">{transaction.category?.name ?? <span className="text-ink-muted">None</span>}</DetailItem>
+          <DetailItem label="Tags">
+            {tags.length === 0 ? (
+              <span className="text-ink-muted">None</span>
+            ) : (
+              <span className="flex flex-wrap gap-1.5">
+                {tags.map((tag) => (
+                  <span key={tag} className="rounded-md bg-fill px-1.5 py-0.5 text-xs font-medium text-ink">
+                    {tag}
+                  </span>
+                ))}
+              </span>
+            )}
+          </DetailItem>
+        </DetailList>
+      </DetailCard>
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-4 sm:max-w-xl md:p-6">
+          <DialogHeader className="pr-8">
+            <DialogTitle>Edit transaction</DialogTitle>
+            <DialogDescription className="sr-only">Change this transaction&apos;s details.</DialogDescription>
+          </DialogHeader>
+          <TransactionForm
+            mode="edit"
+            id={transaction.id}
+            categories={categories}
+            tagSuggestions={tagSuggestions}
+            accounts={accounts}
+            preferredCurrency={preferredCurrency}
+            initial={{
+              type,
+              amount,
+              // A stored code no longer in the list (only if the list shrinks) is kept as it is, so saving
+              // asks for a supported currency rather than changing it silently.
+              currency: transaction.currency as CurrencyCode,
+              occurredOn,
+              description,
+              accountId: transaction.account.id,
+              categoryId: transaction.category?.id ?? "",
+              tags,
+            }}
+            onSaved={onSaved}
+            onCancel={() => setEditing(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

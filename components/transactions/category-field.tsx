@@ -13,19 +13,23 @@ import type { TransactionType } from "@/lib/validation/transaction";
 // phones use their own picker. "No category" first (optional, Question C), then the chosen type's
 // categories, already sorted by the data layer (alphabetical, Other last). The form clears the choice when
 // the type changes. See context/feature-specs/2.3-categories-and-tags.md, Pages and UI.
+// `idPrefix` keeps the field's IDs apart from another form's: Cache Components keep a left page mounted
+// (hidden), so the Add transaction page's form can be in the document while the Edit dialog is open.
 export function CategoryField({
   categories,
   type,
   registration,
   error,
+  idPrefix = "transaction",
 }: {
   categories: readonly CategoryView[];
   type: TransactionType;
   registration: UseFormRegisterReturn;
   error?: string;
+  idPrefix?: string;
 }) {
   return (
-    <FormField id="transaction-category" label="Category" error={error}>
+    <FormField id={`${idPrefix}-category`} label="Category" error={error}>
       {(control) => (
         <NativeSelect {...control} {...registration} className={cn(selectClass, "sm:w-72")}>
           <NativeSelectOption value="">No category</NativeSelectOption>

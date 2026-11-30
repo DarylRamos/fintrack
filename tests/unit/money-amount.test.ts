@@ -5,6 +5,7 @@ import {
   MAX_AMOUNT_INPUT_LENGTH,
   MAX_AMOUNT_INTEGER_DIGITS,
   parseAmountInput,
+  parseSignedAmountInput,
   type AmountProblem,
 } from "@/lib/money/amount";
 import { SUPPORTED_CURRENCIES } from "@/lib/money/currencies";
@@ -141,5 +142,60 @@ describe("isCanonicalAmount", () => {
     expect(isCanonicalAmount("-45.00", "SGD", { signed: true })).toBe(true);
     expect(isCanonicalAmount("+45.00", "SGD", { signed: true })).toBe(false);
     expect(isCanonicalAmount("--45.00", "SGD", { signed: true })).toBe(false);
+  });
+});
+
+// Unit 2.4: an account's opening balance, signed, with zero allowed.
+describe("parseSignedAmountInput", () => {
+  test.each([
+    ["0", "SGD", "0.00"],
+    ["-0", "SGD", "0.00"],
+    ["0.00", "SGD", "0.00"],
+    ["-0.00", "SGD", "0.00"],
+    ["-250.5", "SGD", "-250.50"],
+    ["-1,200", "SGD", "-1200.00"],
+    ["1500", "SGD", "1500.00"],
+    [" -12 ", "SGD", "-12.00"],
+    ["1500", "JPY", "1500"],
+    ["-1500", "JPY", "-1500"],
+    ["0", "JPY", "0"],
+    ["-0", "JPY", "0"],
+    ["999,999,999,999.99", "SGD", "999999999999.99"],
+    ["-999,999,999,999.99", "SGD", "-999999999999.99"],
+  ] as const)("%j in %s is %j", (typed, currency, expected) => {
+    expect(parseSignedAmountInput(typed, currency)).toEqual({ ok: true, amount: expected });
+  });
+
+  test.each([
+    ["--1", "format"],
+    ["+1", "format"],
+    ["1-", "format"],
+    ["-", "format"],
+    ["- 5", "format"],
+    ["-+5", "format"],
+    ["", "empty"],
+    ["-12.345", "decimals"],
+    ["1,000,000,000,000", "too-large"],
+    ["-1,000,000,000,000", "too-large"],
+  ] as const)("refuses %j (%s)", (typed, reason) => {
+    expect(parseSignedAmountInput(typed, "SGD")).toEqual({ ok: false, reason });
+  });
+
+  test("refuses decimals in a currency with none", () => {
+    expect(parseSignedAmountInput("-12.5", "JPY")).toEqual({ ok: false, reason: "decimals" });
+  });
+
+  test("never gives -0, and its output is canonical and reads back the same", () => {
+    for (const currency of SUPPORTED_CURRENCIES) {
+      for (const typed of ["-0", "-0.0", "0", "-12", "12"]) {
+        const parsed = parseSignedAmountInput(typed, currency);
+        if (!parsed.ok) {
+          continue;
+        }
+        expect(parsed.amount.startsWith("-0")).toBe(false);
+        expect(isCanonicalAmount(parsed.amount, currency, { signed: true })).toBe(true);
+        expect(parseSignedAmountInput(parsed.amount, currency)).toEqual(parsed);
+      }
+    }
   });
 });

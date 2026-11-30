@@ -235,7 +235,8 @@ navigation.
 - **Inactive navigation item:** primary text, with the icon in a `--bg-surface` tile (`shadow-sm` in
   light mode, a `--border-default` border in dark mode), and a `--bg-muted` hover.
 - **Item size:** at least `h-11`, always with an icon and text label.
-- **Main navigation:** Dashboard, Transactions, Budgets, Goals, Reports, Investments, Debts.
+- **Main navigation:** Dashboard, Transactions, Accounts (unit 2.4, Lucide `Wallet`), Budgets, Goals,
+  Reports, Investments, Debts.
 - **"ACCOUNT" group:** a small uppercase label, then Profile and Settings.
 - **Help card:** a `--bg-inverse` card at the bottom of the sidebar with a white in-app button. Add it
   in Phase 16, when the help center exists, and never link to a missing page.
@@ -311,36 +312,68 @@ navigation.
 
 ### Transactions
 
-Units 2.2 and 2.3 (categories and tags). The list waits for 2.5's full history table, filters and paging.
+Units 2.2, 2.3 (categories and tags) and 2.4 (accounts); since the owner's UI change of 2026-11-29 each
+transaction has its own page, with Edit in a dialog. The list waits for 2.6's full history table, filters
+and paging.
 
-- **List page:** the page header "Transactions"; a toolbar with the polite status line on the left and the
-  in-app primary **Add transaction** (`Plus` icon) on the right from `sm` up (on phones the button is full
-  width, the status line under it). Below, one card of rows with thin dividers: the 50 most recent, latest
+- **List page:** the page header "Transactions"; a toolbar with the in-app primary **Add transaction**
+  (`Plus` icon) on the right from `sm` up (full width on phones). Below, one card of rows with thin dividers: the 50 most recent, latest
   date first, with "Showing your 50 most recent transactions." under it when more exist.
-- **Row:** one link to its edit page (at least 56px tall, `--bg-muted` hover, inset focus ring), with an
-  accessible name such as "Weekly shop, expense, Groceries, -SGD 45.00, 27 Nov 2026" (the category only
-  when there is one). Left: the description (`font-medium`, truncated), then the date ("27 Nov 2026",
-  `en-GB`), "Expense" or "Income" and the category ("27 Nov 2026 · Expense · Groceries") in muted `text-xs`,
-  truncated on one line. Tags aren't on the rows (unit 2.3, Question F); they show on the edit page. Right: the amount, `tabular-nums`, an expense with a minus sign and an income with a plus
+- **Row:** one link to the transaction's page (at least 56px tall, `--bg-muted` hover, inset focus ring), with an
+  accessible name such as "Weekly shop, expense, Groceries, Cash, -SGD 45.00, 27 Nov 2026" (the category
+  only when there is one). Left: the description (`font-medium`, truncated), then the date ("27 Nov 2026",
+  `en-GB`), "Expense" or "Income", the category and the account ("27 Nov 2026 · Expense · Groceries ·
+  Cash") in muted `text-xs`, truncated on one line. Tags aren't on the rows (unit 2.3, Question F); they show on the transaction's page. Right: the amount, `tabular-nums`, an expense with a minus sign and an income with a plus
   sign, both in `--text-primary` (the sign and the word carry the meaning). The same row on phones.
 - **Empty state:** "No transactions yet." and **Add transaction**, in the card; the toolbar's button is
   left out.
-- **Status line:** "Transaction added.", "Changes saved." or "Transaction deleted." with a `--state-success`
-  check, from the `?done=` parameter, which the page removes from the address bar. It takes no room while
-  empty.
-- **New and edit pages:** the header "Add transaction" / "Edit transaction" with the Transactions
-  breadcrumb, then one card, its form capped at `max-w-xl`: **Type**, **Amount** and **Currency**, **Date**,
-  **Category**, **Description**, **Tags**, then the primary **Add transaction** / **Save changes** ("Saving…") and an outline
-  **Cancel** link (stacked full width on phones, primary on top). **Save changes** is disabled until a field
-  differs from the saved values, and again if they're changed back (owner's hand check, 2026-11-27).
+- **Status (list):** "Transaction added." or "Transaction deleted.", from the `?done=` parameter, which the
+  page removes through Next.js's router.
+- **Status messages, app-wide** (owner's UI changes of 2026-11-29 and 2026-11-30;
+  `components/status/status-message.tsx`): a small pop-up, fixed in the lower right from `sm` up
+  (`right-6`, `bottom-6`, up to `max-w-sm`) and across the bottom on phones (`inset-x-4`, clear of the home
+  indicator), `z-50`: `rounded-xl`, 1px `--border-default`, `--bg-surface`, `shadow-sm` in light mode only,
+  a `--state-success` check, the message in `text-sm` `--text-primary`, and a **Dismiss message** icon
+  button (`X`, 44px on phones, 32px from `sm`). It slides up and fades in over 200ms (none with reduced
+  motion), hides by itself after 6 seconds or at once on Dismiss, and clears when the user leaves the
+  page, so a later visit, a page kept by Cache Components or a reload never shows an old one. The polite
+  live region is always rendered, so screen readers announce a message as it appears. Errors stay inline
+  (`FormAlert`).
+- **Add transaction page:** the header "Add transaction" with the Transactions breadcrumb, then one card,
+  its form capped at `max-w-xl`: **Type**, **Account**, **Amount**, **Date**, **Category**,
+  **Description**, **Tags** (no Currency select since unit 2.4), then the primary **Add transaction**
+  ("Saving…") and an outline **Cancel** link (stacked full width on phones, primary on top).
+- **Transaction page** (`/transactions/<id>`, owner's UI change of 2026-11-29; the old `/edit` address
+  redirects here): the description as the header, with the Transactions breadcrumb; a toolbar with, on the
+  right from `sm` up (stacked full width on phones), an outline
+  **Edit** (`Pencil`) and the destructive outline **Delete** (`Trash2`). Then one card: "Amount" (muted
+  `text-xs`) over the signed amount (`text-2xl`, `font-semibold`, `tabular-nums`), then a definition list,
+  two columns from `sm` (labels muted `text-xs`, values `text-sm`): Type, Date, Account (an underlined link
+  to the account's page, "(archived)" after an archived one), Category and Tags (small `--bg-muted` chips),
+  "None" in muted text when empty. The tab title is "Transaction", never the description.
+- **Edit dialog:** shadcn `Dialog` ("Edit transaction", `rounded-xl`, `sm:max-w-xl`, scrolls inside on
+  short screens) holding the same form as the Add page, with the saved values; **Cancel** (outline) and
+  **Save changes** on the right ("Saving…"; stacked on phones, Save on top). **Save changes** is disabled
+  until a field differs from the saved values, and again if they're changed back (owner's hand check,
+  2026-11-27). New account opens its dialog on top. After a save the dialog closes, and "Changes saved."
+  shows with the refreshed page. The dialog's fields have their own IDs (`edit-transaction-*`), because the
+  Add page's form can stay in the document, hidden.
 - **Type control:** "Expense" and "Income" as a segmented control: native radios in a `fieldset` (legend
   "Type"), one `rounded-md` `--bg-muted` track (`h-11`, full width on phones, `w-64` from `sm`), each option
   `rounded-sm`; the chosen one in `--action-primary` with `--action-contrast` text (slate was too close to
   the track in dark mode), the others with a `--bg-surface` hover. Starts at Expense.
+- **Account** (unit 2.4, required): a `NativeSelect` (`selectClass`, full width on phones, `w-72` from
+  `sm`): "Choose an account" (not selectable once another is chosen), then the active accounts
+  alphabetically as "<name> · <CUR>"; in the Edit dialog an archived account in use is listed too, as
+  "<name> · <CUR> (archived)". Beside it (under it on phones) an outline **New account** (`Plus`) opening
+  the add-account dialog; the new account joins the list and is chosen, and the rest of the form keeps
+  what was typed. A new transaction starts at the only active account when there is exactly one.
+- **Amount** (unit 2.4): the Amount input (`w-72` from `sm`) with the chosen account's currency code as a
+  muted suffix inside its right edge; no suffix and the placeholder 0.00 until an account is chosen.
 - **Date:** a native `<input type="date">` styled as the inputs (`w-56` from `sm`), so phones use their own
   picker. A new transaction starts at the browser's today.
 - **Description:** placeholder "What was it for?", at most 100 characters.
-- **Category** (unit 2.3, optional): the Currency select's style (`NativeSelect`, `selectClass`), full width
+- **Category** (unit 2.3, optional): the Account select's style (`NativeSelect`, `selectClass`), full width
   on phones and `w-72` from `sm`, so phones use their own picker. **No category** first, then the chosen
   type's categories, alphabetical with Other last. Changing the type clears it back to No category.
 - **Tags** (unit 2.3): the label "Tags", a standard input (placeholder "Add a tag", at most 30 characters)
@@ -357,12 +390,59 @@ Units 2.2 and 2.3 (categories and tags). The list waits for 2.5's full history t
   wider than the field): `rounded-lg`, 1px `--border-default`, `--bg-surface`, `p-1`, `shadow-sm` in light
   mode only. Each option `rounded-md`, `text-sm`, at least 44px tall on phones and `h-8` from `sm`, with a
   `--bg-muted` hover and highlight. Arrows move, Enter or a click adds, Escape closes.
-- **Fresh forms:** a link to the new or edit page always opens a form with the server's current values,
-  never one kept from an earlier visit; back and forward keep a draft.
-- **Delete** (edit page only): below a divider, the destructive outline **Delete transaction**, opening a
-  `Dialog`: "Delete this transaction?", "It's removed for good. This can't be undone.", **Cancel** (outline)
-  and **Delete** (destructive, "Deleting…").
+- **Fresh forms:** a link to the Add page always opens an empty form, never one kept from an earlier
+  visit; back and forward keep a draft. The Edit dialog starts from the saved values each time it opens.
+- **Delete** (the transaction's page): **Delete** opens a `Dialog`: "Delete this transaction?", "It's
+  removed for good. This can't be undone.", **Cancel** (outline) and **Delete** (destructive, "Deleting…");
+  then the list, with "Transaction deleted.".
 - The list and the forms stream in behind `Suspense` with same-size skeletons; the page shells are static.
+  A transaction's or account's page streams in whole (its title is its data), with the breadcrumb up to
+  the list and placeholders meanwhile.
+
+### Accounts
+
+Unit 2.4, and the owner's UI change of 2026-11-29 (each account has its own page; rows no longer have a
+menu). See `context/feature-specs/2.4-accounts.md`.
+
+- **Page:** the header "Accounts"; a toolbar with the in-app primary **Add account** (`Plus`) on the right
+  from `sm` up (full width on phones), as on Transactions. Then one
+  card of active accounts and, when some exist, an `h2` "Archived" (`text-base`, `font-semibold`) and a
+  second card. No total across accounts (they can be in different currencies).
+- **Row** (one link to the account's page, at least 64px tall, thin dividers, `--bg-muted` hover with the
+  tile and tag turning `--bg-surface`, inset focus ring, accessible name such as "GCash, archived, E-wallet
+  · PHP · 12 transactions, -₱250.00"): a `size-9` `rounded-lg` `--bg-muted` tile with the kind's
+  Lucide icon (`Banknote`, `Landmark`, `CreditCard`, `Smartphone`, `Wallet`; decorative); the name
+  (`font-medium`, truncated, an "Archived" state tag beside it in the archived card) over a muted `text-xs`
+  line "Bank account · SGD · 12 transactions" ("No transactions", "1 transaction"); the balance on the
+  right (`formatMoney`, `tabular-nums`, `--text-primary`, a negative with its minus sign).
+- **Status (list):** "Account added." with the refreshed list; "Account deleted." or "Account and its
+  transactions deleted." after a delete on an account's page (`?done=`). They hide as all status messages
+  do (Transactions).
+- **Account page** (`/accounts/<id>`): the name as the header, with the Accounts breadcrumb; a toolbar with,
+  on the right from `sm` up (stacked full width on phones), the
+  outline buttons the account allows: **Edit** (`Pencil`), **Archive** (`Archive`) and **Delete**
+  (`Trash2`, destructive outline) when unused, for an active account; **Restore** (`ArchiveRestore`) and
+  **Delete** for an archived one. The buttons are off while an archive or restore runs. Then one card: a
+  `size-10` kind tile beside "Balance" (muted `text-xs`, with the "Archived" tag) over the balance
+  (`text-2xl`, `font-semibold`, `tabular-nums`); then a definition list, two columns from `sm`: Kind,
+  Currency ("SGD – Singapore Dollar"), Opening balance and Transactions ("12 transactions"). An active
+  account with transactions shows "To delete this account, archive it first." under a divider in the
+  card. Status: "Changes saved.", "Account archived.", "Account restored.", shown with the refreshed page.
+  The tab title is "Account", never the name. No list of the account's transactions (unit 2.6's
+  filters).
+- **Empty state:** "No accounts yet. Add the cash, cards and bank accounts you pay with." and **Add
+  account**, in the card; the toolbar's button is left out.
+- **Add and edit dialog** (shadcn `Dialog`, `rounded-xl`, `sm:max-w-md`, scrolls inside on short screens;
+  shared with the transaction form): **Name** (placeholder "Such as BDO debit card"), **Kind** (starts at
+  Bank account), **Currency** (starts at the preferred currency; disabled with the helper "Used by
+  transactions, so it can't change." when used), **Opening balance** (`inputMode="text"` so phones offer
+  a minus, placeholder 0.00, empty means zero, helper about starting with a minus for money owed);
+  **Cancel** and **Add account** / **Save changes**. Dialog headers keep `pr-8`, so a long title never
+  runs under the close button.
+- **Delete dialog:** unused: "Delete this account?" and **Delete**. Archived with transactions: "Delete this
+  account and its transactions?", the count, "Account name: <name>" and a **Type the account's name to
+  confirm** input; **Delete account and transactions** stays disabled until the name matches, ignoring case
+  and surrounding spaces. **Cancel** keeps the account; a delete goes back to the list.
 
 ### Status Pages (404 and Error)
 

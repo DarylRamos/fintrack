@@ -21,6 +21,10 @@ import { amountPlaceholder } from "@/lib/money/format";
 // starting currency; unit 2.2 starts with the preferred one. What was typed is never reformatted; the
 // schema accepts grouped and ungrouped numbers. See
 // context/feature-specs/2.1-money-module-amount-currency-fields.md, The fields.
+//
+// Amount only (unit 2.4, the transaction form): with `currencySuffix`, there is no Currency select; the
+// form sets `currency` itself (from the chosen account), and the code shows inside the field's right
+// edge. `null` shows no suffix (no account chosen yet) and the placeholder 0.00.
 
 interface MoneyFormValues extends FieldValues {
   amount: string;
@@ -30,9 +34,12 @@ interface MoneyFormValues extends FieldValues {
 export function MoneyFields<T extends MoneyFormValues, TOutput extends FieldValues>({
   form,
   idPrefix,
+  currencySuffix,
 }: {
   form: UseFormReturn<T, unknown, TOutput>;
   idPrefix: string;
+  // Unit 2.4: given (a code, or null for none yet), the Amount field shows alone.
+  currencySuffix?: string | null;
 }) {
   const amountField = "amount" as Path<T>;
   const currencyField = "currency" as Path<T>;
@@ -41,6 +48,34 @@ export function MoneyFields<T extends MoneyFormValues, TOutput extends FieldValu
   const errors = form.formState.errors;
   const amountError: string | undefined = (get(errors, "amount") as FieldError | undefined)?.message;
   const currencyError: string | undefined = (get(errors, "currency") as FieldError | undefined)?.message;
+
+  if (currencySuffix !== undefined) {
+    return (
+      <FormField id={`${idPrefix}-amount`} label="Amount" error={amountError ?? currencyError}>
+        {(control) => (
+          <div className="relative w-full sm:w-72">
+            <Input
+              {...control}
+              {...form.register(amountField)}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder={currencySuffix ? amountPlaceholder(currency) : "0.00"}
+              className={cn(authInputClass, "tabular-nums", currencySuffix && "pr-14")}
+            />
+            {currencySuffix ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-ink-muted"
+              >
+                {currencySuffix}
+              </span>
+            ) : null}
+          </div>
+        )}
+      </FormField>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_14rem] sm:gap-4">
