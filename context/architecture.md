@@ -115,7 +115,22 @@ Resend.
   (`transaction-details.tsx`, a Server Component behind Suspense, and `transaction-details-view.tsx`, the
   client view with the Edit dialog), since the owner's UI change of 2026-11-29; Add transaction's dialog
   and the list's messages (`add-transaction.tsx`, wrapping the whole list so its state survives the
-  first transaction moving the button), since 2026-11-30.
+  first transaction moving the button), since 2026-11-30. Since unit 2.5 the Add dialog has three tabs,
+  Expense, Income and Transfer (`type-control.tsx`): both forms stay mounted while it is open, the other
+  tab's hidden, and the shared fields (Account ↔ From, Amount, Date) carry across through each form's
+  `ref` handle (`entry-draft.ts`, which also holds the forms' `AccountOption` type). The list mixes
+  transactions and transfers, each transfer as a sent and a received row.
+- `components/transfers` — Transfers (unit 2.5): the transfer form (`transfer-form.tsx`, the Add dialog's
+  Transfer tab and the Edit dialog), the transfer's page (`transfer-details.tsx`, a Server Component
+  behind Suspense, and `transfer-details-view.tsx`), the delete dialog (`delete-transfer.tsx`) and the
+  wording (`transfer-text.ts`).
+- `app/(app)/transactions/transfers` — A transfer's page (`[id]/`, under `/transactions` so the sidebar
+  and the phone Back button need no change; `/transactions/transfers` alone is a 404) and the Server
+  Actions (`actions.ts`: create, update, delete). Delete redirects to
+  `/transactions?done=transfer-deleted`.
+- `lib/activity` — `recent.ts` (unit 2.5): the Transactions list's merge of recent transactions and
+  transfers into rows, newest first, two per transfer. No database code. Unit 2.6's history query
+  replaces it.
 - `components/accounts` — The Accounts page (unit 2.4): the list (`account-list.tsx`, a Server Component
   behind Suspense; `accounts-view.tsx`, the client view with its status, the add dialog and
   `router.refresh()`), the row, one link (`account-row.tsx`), the wording and the actions an account
@@ -177,7 +192,7 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
 ## Storage Model
 
 - **Database (PostgreSQL)**: `profiles` (exists since unit 1.5), `transactions` (since unit 2.2),
-  `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (unit 2.5, planned),
+  `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (since unit 2.5),
   `attachments` (metadata only), `recurring_rules`,
   `fx_rates`, `budgets`, `goals`, `goal_milestones`, `notifications`,
   `categorization_rules`, `investments`, `investment_transactions`, `debts`,
@@ -214,23 +229,49 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   `currency`) → `accounts` (`id`, `user_id`, `currency`), `ON DELETE RESTRICT ON UPDATE RESTRICT`, so a
   transaction can only point at its own user's account in its own currency; index on (`user_id`,
   `account_id`). With two foreign keys, a P2003 is told apart by the constraint the `pg` adapter names
-  (`meta.driverAdapterError.cause.constraint.index`). Notes and receipts arrive in unit 2.7, transfers
-  between accounts in unit 2.5 (its own table, never income or expense).
+  (`meta.driverAdapterError.cause.constraint.index`). Notes and receipts arrive in unit 2.7. Since unit
+  2.5: `transfer_id` (optional), set only on a transfer's fee, with the composite foreign key
+  (`transfer_id`, `user_id`) → `transfers` (`id`, `user_id`), `Restrict` both ways, a unique
+  (`transfer_id`, `user_id`) (one fee per transfer) and the check `transactions_transfer_fee_is_expense`.
+  A fee is an ordinary expense on the transfer's From account, "Transfer fee", no category or tags; it is
+  changed and deleted only through its transfer (`updateTransaction` and `deleteTransaction` filter on
+  `transfer_id IS NULL`).
+- **`transfers` (unit 2.5):** money moved between two of a user's own accounts, never income or expense.
+  One row, two sides: the sent side (`from_account_id`, `from_amount`, `from_currency`) and the received
+  side (`to_account_id`, `to_amount`, `to_currency`), plus `occurred_on`, `note` (`varchar(100)`,
+  optional, never blank), `created_at`, `updated_at`. Each side has a composite foreign key (account,
+  `user_id`, currency) → `accounts` (`id`, `user_id`, `currency`), `Restrict` both ways, so a side can only
+  be the user's own account in its own currency. A side's account is null once that account was deleted
+  with its history; Postgres skips a composite key with a null column (`MATCH SIMPLE`), so the amount and
+  currency stay for display. Checks: `transfers_accounts_differ`, `transfers_has_a_side`,
+  `transfers_amounts_match` (one currency: equal amounts), `transfers_from_amount_range`,
+  `transfers_to_amount_range`, `transfers_from_currency_format`, `transfers_to_currency_format`,
+  `transfers_note_not_blank`. Indexes on (`user_id`, `occurred_on` desc, `created_at` desc), (`user_id`,
+  `from_account_id`), (`user_id`, `to_account_id`); a unique (`id`, `user_id`) is the fee key's target. A
+  save writes the transfer and its fee in one database transaction; a delete removes the fee and the row
+  together. A transfer with a missing side can be deleted, not edited.
 - **`accounts` (unit 2.4):** each user's own accounts: `name` (`varchar(40)`, never blank:
   `accounts_name_not_blank`), `kind` (the Postgres enum `account_kind`: `cash`, `bank`, `credit_card`,
   `e_wallet`, `other`), `currency` (`char(3)`: `accounts_currency_format`), `opening_balance`
   (`numeric(19, 4)`, signed, below 10^12 either way: `accounts_opening_balance_range`), `archived_at`
-  (null while active), `created_at`, `updated_at`. Names are unique per user ignoring case, archived ones
-  included (`accounts_user_id_name_key` on (`user_id`, `lower(name)`), hand-added). A unique (`id`,
+  (null while active), `deleted_at` (unit 2.5: null while live), `created_at`, `updated_at`. Names are
+  unique per user ignoring case among live accounts, archived ones included (`accounts_user_id_name_key`
+  on (`user_id`, `lower(name)`) `WHERE deleted_at IS NULL`, hand-added; since unit 2.5 a deleted
+  account's name can be used again). A unique (`id`,
   `user_id`, `currency`) is the target of the transactions' foreign key, so a used account's currency
   can't change and a used account can't be deleted by the database. Up to 30 per user, counted in the
-  same database transaction as the insert. **Balances are computed, never stored:** one `$queryRaw`
-  sums each account's transactions in Postgres (opening balance + income − expenses, every date),
-  numerics cast to `text` and checked with Zod. Archiving only hides an account from new transactions.
-  Deleting: an unused account at once; an active used one is refused; an archived used one only with
-  its name typed (checked on the server), and then its transactions, the tags they leave unused and the
-  account go in one database transaction (the data layer deletes them explicitly; the foreign key stays
-  `Restrict`). Phase 12's account deletion must remove `accounts` after `transactions`.
+  same database transaction as the insert (live accounts only). **Balances are computed, never
+  stored:** one `$queryRaw` with three pre-aggregated subqueries (transactions by account, transfers by
+  From, transfers by To) gives opening balance + income − expenses − sent + received, every date,
+  numerics cast to `text` and checked with Zod. Archiving only hides an account from new entries.
+  Deleting (unit 2.5, replacing 2.4's Question E2 rule): an unused account at once; an active one with
+  history (transactions or transfers) is refused; an archived one with history only with its name typed
+  (checked on the server), then by the dialog's checkbox either **hidden** (`deleted_at` set; its
+  transactions, transfers and fees stay and show "<name> (deleted)") or **deleted with its history**
+  (its fees, its sides of transfers (set to null, or the transfer deleted when the other side is already
+  gone), its transactions, the tags they leave unused, then the row). Either way no other account's
+  balance changes. A deleted account is left out of every account read and write. Phase 12's account
+  deletion must remove fees and transactions, then transfers, then `accounts` (deleted ones included).
 - **`categories` (unit 2.3):** each user's own categories, `type` (`transaction_type`) and `name`
   (`varchar(40)`, never blank: `categories_name_not_blank`), `created_at`, `updated_at`. Names are unique
   per user and type ignoring case through the hand-added expression index `categories_user_id_type_name_key`

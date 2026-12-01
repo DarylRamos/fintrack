@@ -6,18 +6,22 @@ import { listAccounts } from "@/lib/db/accounts";
 import { listCategories } from "@/lib/db/categories";
 import { getProfile } from "@/lib/db/profiles";
 import { listTagNames } from "@/lib/db/tags";
+import { mergeRecent } from "@/lib/activity/recent";
 import { listRecentTransactions } from "@/lib/db/transactions";
+import { listRecentTransfers } from "@/lib/db/transfers";
 
 import { RECENT_TRANSACTIONS_LIMIT, TransactionListView } from "./transaction-list-view";
 
 // The Transactions page's content (unit 2.2), read at request time behind Suspense so the page shell
 // stays static; the skeleton keeps the toolbar's and five rows' height. The Add dialog's lists are read
 // in parallel with the transactions (owner's UI change of 2026-11-30); a new transaction never lists an
-// archived account (unit 2.4).
+// archived account (unit 2.4). Unit 2.5: transfers are read in parallel and merged in, each as a sent
+// and a received row (lib/activity/recent.ts), until unit 2.6's history query replaces this.
 async function RecentTransactions() {
   const user = await requireUser();
-  const [{ items, hasMore }, categories, tagSuggestions, accounts, { preferredCurrency }] = await Promise.all([
+  const [transactions, transfers, categories, tagSuggestions, accounts, { preferredCurrency }] = await Promise.all([
     listRecentTransactions(user.userId, RECENT_TRANSACTIONS_LIMIT),
+    listRecentTransfers(user.userId, RECENT_TRANSACTIONS_LIMIT),
     listCategories(user.userId),
     listTagNames(user.userId),
     listAccounts(user.userId),
@@ -29,7 +33,8 @@ async function RecentTransactions() {
     accounts: accounts.filter((account) => !account.archived),
     preferredCurrency,
   };
-  return <TransactionListView items={items} hasMore={hasMore} lists={lists} />;
+  const { rows, hasMore } = mergeRecent(transactions, transfers, RECENT_TRANSACTIONS_LIMIT);
+  return <TransactionListView rows={rows} hasMore={hasMore} lists={lists} />;
 }
 
 function TransactionListSkeleton() {

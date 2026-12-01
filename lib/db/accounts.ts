@@ -10,15 +10,20 @@ import { db, type TxClient } from "./client";
 import { Prisma } from "./generated/prisma/client";
 import { deleteUnusedTags } from "./tags";
 import { deleteAccountTransactions } from "./transactions";
+import { removeAccountSides } from "./transfers";
 
 // The only code that touches the `accounts` table (unit 2.4). Every query filters on `userId`, which
 // always comes from the verified session, never from input (invariant 3); single-row ones filter on `id`
 // and `userId` together, so another user's account looks exactly like a missing one. Balances are
 // computed in Postgres, never stored: the opening balance plus the account's income minus its expenses,
-// whatever their dates. The transactions' composite foreign key (account, user, currency) keeps a used
-// account's currency fixed and refuses deleting a used account (Restrict); deleting an archived account
-// with its transactions removes them explicitly first (Question E2). Returns plain strings, never Prisma
-// objects. Not cached (invariant 9). See context/feature-specs/2.4-accounts.md, Data Layer.
+// minus what it sent and plus what it received by transfer (unit 2.5), whatever their dates. The
+// transactions' and transfers' composite foreign keys (account, user, currency) keep a used account's
+// currency fixed and refuse deleting a used account (Restrict). An archived account with history is
+// deleted either without its history (hidden with `deleted_at`, owner's answer F1) or with it (its own
+// entries removed explicitly first, F2); neither changes another account's balance. A deleted account is
+// left out of every read and write here; only the entries that use it still show it. Returns plain
+// strings, never Prisma objects. Not cached (invariant 9). See context/feature-specs/2.4-accounts.md and
+// 2.5-transfers.md, Data Layer.
 
 export interface AccountView {
   id: string;
@@ -27,14 +32,18 @@ export interface AccountView {
   currency: string;
   // Signed canonical strings with the currency's decimal places ("-1200.00", "0", "1500" in JPY).
   openingBalance: string;
-  // Opening balance + income − expenses.
+  // Opening balance + income − expenses − sent + received.
   balance: string;
   archived: boolean;
+  // Transactions on the account, transfer fees included.
   transactionCount: number;
+  // Transfer sides on the account, sent plus received (unit 2.5). Used by the delete rules and dialog
+  // only; Accounts never shows it (Question E).
+  transferCount: number;
 }
 
-// Nothing was written: the name is taken (ignoring case, archived accounts included), the user already
-// has 30 accounts, or a used account's currency would change.
+// Nothing was written: the name is taken (ignoring case, among live accounts, archived ones included),
+// the user already has 30 live accounts, or a used account's currency would change.
 export interface AccountRefused {
   error: "duplicate" | "limit" | "currency-in-use";
 }
@@ -42,7 +51,12 @@ export interface AccountRefused {
 export type DeleteAccountResult = "deleted" | "in-use" | "confirm" | "missing";
 
 const UNIQUE_NAME_INDEX = "accounts_user_id_name_key";
-const TRANSACTIONS_ACCOUNT_KEY = "transactions_account_id_user_id_currency_fkey";
+// The keys that refuse changing a used account's currency or deleting a used account (Restrict).
+const ACCOUNT_KEYS: ReadonlySet<string> = new Set([
+  "transactions_account_id_user_id_currency_fkey",
+  "transfers_from_account_id_user_id_from_currency_fkey",
+  "transfers_to_account_id_user_id_to_currency_fkey",
+]);
 
 // Interactive transactions time out after 5 seconds by default; each round trip from a laptop to the
 // pooler takes about 300ms, so allow more (as lib/db/transactions.ts).
@@ -65,8 +79,9 @@ function isDuplicateName(error: unknown): boolean {
   return violated(error, "P2002") === UNIQUE_NAME_INDEX;
 }
 
-function isUsedByTransactions(error: unknown): boolean {
-  return violated(error, "P2003") === TRANSACTIONS_ACCOUNT_KEY;
+function isUsedByEntries(error: unknown): boolean {
+  const name = violated(error, "P2003");
+  return name !== null && ACCOUNT_KEYS.has(name);
 }
 
 // The balance query's rows, checked with Zod (code-standards.md: `$queryRaw` results are external
@@ -82,6 +97,7 @@ const accountRowSchema = z.object({
   balance: z.string().regex(DECIMAL_TEXT),
   archived: z.boolean(),
   transaction_count: z.number().int().nonnegative(),
+  transfer_count: z.number().int().nonnegative(),
 });
 
 type AccountRow = z.infer<typeof accountRowSchema>;
@@ -107,6 +123,7 @@ function toView(row: AccountRow): AccountView {
     balance: canonical(row.balance, row.currency),
     archived: row.archived,
     transactionCount: row.transaction_count,
+    transferCount: row.transfer_count,
   };
 }
 
@@ -114,8 +131,10 @@ function byName(a: AccountView, b: AccountView): number {
   return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
 }
 
-// The user's accounts with their balances and transaction counts in one query, or one account's when
-// `id` is given. The join also matches on user_id, which the foreign key already guarantees.
+// The user's live accounts with their balances and counts in one query, or one account's when `id` is
+// given. Three pre-aggregated subqueries (transactions by account, transfers by From, transfers by To),
+// each filtered on user_id, so nothing is counted twice. A side whose account was deleted with its
+// history (null) counts nowhere.
 async function readAccounts(client: TxClient | typeof db, userId: string, id?: string): Promise<AccountView[]> {
   const rows: unknown = await client.$queryRaw`
     SELECT
@@ -124,13 +143,25 @@ async function readAccounts(client: TxClient | typeof db, userId: string, id?: s
       a.kind::text AS kind,
       a.currency,
       a.opening_balance::text AS opening_balance,
-      (a.opening_balance + COALESCE(SUM(CASE t.type WHEN 'income' THEN t.amount ELSE -t.amount END), 0))::text AS balance,
+      (a.opening_balance + COALESCE(t.net, 0) - COALESCE(s.total, 0) + COALESCE(r.total, 0))::text AS balance,
       (a.archived_at IS NOT NULL) AS archived,
-      COUNT(t.id)::int AS transaction_count
+      COALESCE(t.n, 0)::int AS transaction_count,
+      (COALESCE(s.n, 0) + COALESCE(r.n, 0))::int AS transfer_count
     FROM accounts a
-    LEFT JOIN transactions t ON t.account_id = a.id AND t.user_id = a.user_id
-    WHERE a.user_id = ${userId}::uuid ${id === undefined ? Prisma.empty : Prisma.sql`AND a.id = ${id}::uuid`}
-    GROUP BY a.id`;
+    LEFT JOIN (
+      SELECT account_id, SUM(CASE type WHEN 'income' THEN amount ELSE -amount END) AS net, COUNT(*) AS n
+      FROM transactions WHERE user_id = ${userId}::uuid GROUP BY account_id
+    ) t ON t.account_id = a.id
+    LEFT JOIN (
+      SELECT from_account_id AS account_id, SUM(from_amount) AS total, COUNT(*) AS n
+      FROM transfers WHERE user_id = ${userId}::uuid AND from_account_id IS NOT NULL GROUP BY from_account_id
+    ) s ON s.account_id = a.id
+    LEFT JOIN (
+      SELECT to_account_id AS account_id, SUM(to_amount) AS total, COUNT(*) AS n
+      FROM transfers WHERE user_id = ${userId}::uuid AND to_account_id IS NOT NULL GROUP BY to_account_id
+    ) r ON r.account_id = a.id
+    WHERE a.user_id = ${userId}::uuid AND a.deleted_at IS NULL
+      ${id === undefined ? Prisma.empty : Prisma.sql`AND a.id = ${id}::uuid`}`;
   return z.array(accountRowSchema).parse(rows).map(toView);
 }
 
@@ -163,7 +194,7 @@ class Refusal extends Error {
 export async function createAccount(userId: string, input: AccountValues): Promise<AccountView | AccountRefused> {
   try {
     return await db.$transaction(async (tx) => {
-      if ((await tx.account.count({ where: { userId } })) >= ACCOUNTS_MAX) {
+      if ((await tx.account.count({ where: { userId, deletedAt: null } })) >= ACCOUNTS_MAX) {
         throw new Refusal({ error: "limit" });
       }
       let created: { id: string };
@@ -182,6 +213,7 @@ export async function createAccount(userId: string, input: AccountValues): Promi
         balance: opening,
         archived: false,
         transactionCount: 0,
+        transferCount: 0,
       };
     }, TRANSACTION_OPTIONS);
   } catch (error) {
@@ -201,12 +233,12 @@ export async function updateAccount(
 ): Promise<AccountView | AccountRefused | null> {
   let count: number;
   try {
-    ({ count } = await db.account.updateMany({ where: { id, userId }, data: toDbData(input) }));
+    ({ count } = await db.account.updateMany({ where: { id, userId, deletedAt: null }, data: toDbData(input) }));
   } catch (error) {
     if (isDuplicateName(error)) {
       return { error: "duplicate" };
     }
-    if (isUsedByTransactions(error)) {
+    if (isUsedByEntries(error)) {
       return { error: "currency-in-use" };
     }
     throw error;
@@ -222,46 +254,70 @@ export async function updateAccount(
 // missing or someone else's. Archiving keeps the first archive time.
 export async function setAccountArchived(userId: string, id: string, archived: boolean): Promise<boolean> {
   const { count } = archived
-    ? await db.account.updateMany({ where: { id, userId, archivedAt: null }, data: { archivedAt: new Date() } })
-    : await db.account.updateMany({ where: { id, userId }, data: { archivedAt: null } });
+    ? await db.account.updateMany({
+        where: { id, userId, archivedAt: null, deletedAt: null },
+        data: { archivedAt: new Date() },
+      })
+    : await db.account.updateMany({ where: { id, userId, deletedAt: null }, data: { archivedAt: null } });
   if (count > 0) {
     return true;
   }
   // Archiving an account that is already archived is a success, not a missing account.
-  return archived && (await db.account.count({ where: { id, userId } })) > 0;
+  return archived && (await db.account.count({ where: { id, userId, deletedAt: null } })) > 0;
 }
 
-// Deletes one of the user's accounts, in one database transaction:
-// - missing or someone else's: "missing";
-// - no transactions (active or archived): deleted;
-// - transactions, and active: "in-use" (the user archives it first);
-// - transactions, and archived (Question E2): `confirmName` must match the name ignoring case and
-//   surrounding spaces, or "confirm"; then its transactions, the tags they leave unused, and the account.
-// The count is read inside the transaction, so a transaction saved meanwhile is deleted too. A
-// transaction added by a racing request after that read makes the final delete fail on the foreign key
-// (Restrict), which rolls everything back and answers "in-use". The name check runs here as well as in
-// the dialog, so a request that skips the dialog can't delete history.
+export interface DeleteAccountOptions {
+  // The dialog's checkbox, "Also delete its transactions" (owner's answer F).
+  deleteHistory: boolean;
+  // The typed name, needed for any account with history, checked or not (F4).
+  confirmName: string | null;
+}
+
+// Deletes one of the user's live accounts, in one database transaction:
+// - missing, already deleted or someone else's: "missing";
+// - no transactions and no transfers (active or archived): the row goes;
+// - history, and active: "in-use" (the user archives it first, F3);
+// - history, and archived: `confirmName` must match the name ignoring case and surrounding spaces, or
+//   "confirm" (F4); then
+//   - unchecked (F1): the account is hidden with `deleted_at`, and its entries stay;
+//   - checked (F2): its sides of transfers, its transactions (fees included), the tags they leave unused,
+//     and the account itself go.
+// Either way no other account's row, opening balance or transfer side changes, so no other balance
+// moves. The counts are read inside the transaction; an entry added by a racing request after that read
+// makes the final delete fail on a foreign key (Restrict), which rolls everything back and answers
+// "in-use". The name is checked here as well as in the dialog, so a request that skips the dialog can't
+// delete an account with history.
 export async function deleteAccount(
   userId: string,
   id: string,
-  confirmName: string | null,
+  { deleteHistory, confirmName }: DeleteAccountOptions,
 ): Promise<DeleteAccountResult> {
   try {
     return await db.$transaction(async (tx): Promise<DeleteAccountResult> => {
       const account = await tx.account.findFirst({
-        where: { id, userId },
-        select: { name: true, archivedAt: true, _count: { select: { transactions: true } } },
+        where: { id, userId, deletedAt: null },
+        select: {
+          name: true,
+          archivedAt: true,
+          _count: { select: { transactions: true, transfersFrom: true, transfersTo: true } },
+        },
       });
       if (!account) {
         return "missing";
       }
-      if (account._count.transactions > 0) {
+      const { transactions, transfersFrom, transfersTo } = account._count;
+      if (transactions + transfersFrom + transfersTo > 0) {
         if (account.archivedAt === null) {
           return "in-use";
         }
         if (confirmName === null || !nameMatches(confirmName, account.name)) {
           return "confirm";
         }
+        if (!deleteHistory) {
+          await tx.account.updateMany({ where: { id, userId }, data: { deletedAt: new Date() } });
+          return "deleted";
+        }
+        await removeAccountSides(tx, userId, id);
         await deleteAccountTransactions(tx, userId, id);
         await deleteUnusedTags(tx, userId);
       }
@@ -269,7 +325,7 @@ export async function deleteAccount(
       return "deleted";
     }, TRANSACTION_OPTIONS);
   } catch (error) {
-    if (isUsedByTransactions(error)) {
+    if (isUsedByEntries(error)) {
       return "in-use";
     }
     throw error;

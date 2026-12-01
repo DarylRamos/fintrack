@@ -96,7 +96,7 @@ test.describe("signed in", () => {
       const pad = (value: number) => String(value).padStart(2, "0");
       return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     });
-    await expect(add.getByLabel("Date")).toHaveValue(today);
+    await expect(add.getByLabel("Date", { exact: true }).filter({ visible: true })).toHaveValue(today);
     await noHorizontalScroll(page);
 
     // Cancel closes it; the old page's address comes back to the list.
@@ -109,17 +109,17 @@ test.describe("signed in", () => {
 
   test("an empty form shows every error at once", async ({ page }) => {
     const add = await openAddTransaction(page);
-    await expect(add.getByLabel("Date")).not.toHaveValue("");
+    await expect(add.getByLabel("Date", { exact: true }).filter({ visible: true })).not.toHaveValue("");
     // With exactly one active account the form starts with it chosen (unit 2.4); other tests on the
     // shared account may have added some.
     const noAccount = (await add.getByLabel("Account", { exact: true }).inputValue()) === "";
-    await add.getByLabel("Date").fill("");
+    await add.getByLabel("Date", { exact: true }).filter({ visible: true }).fill("");
     await add.getByRole("button", { name: "Add transaction" }).click();
 
     await expect(add.getByText("Enter an amount.")).toBeVisible();
     await expect(add.getByText("Enter a date.")).toBeVisible();
     await expect(add.getByText("Enter a description.")).toBeVisible();
-    await expect(add.getByLabel("Amount")).toHaveAttribute("aria-invalid", "true");
+    await expect(add.getByLabel("Amount", { exact: true }).filter({ visible: true })).toHaveAttribute("aria-invalid", "true");
     if (noAccount) {
       await expect(add.getByText("Choose an account.", { exact: true })).toBeVisible();
     }
@@ -145,7 +145,7 @@ test.describe("signed in", () => {
       // Add an expense, in the dialog: it closes, and the list shows the new row with the message.
       const add = await openAddTransaction(page);
       await add.getByLabel("Account", { exact: true }).selectOption({ label: `${sgd} · SGD` });
-      await add.getByLabel("Amount").fill("1,234.5");
+      await add.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill("1,234.5");
       await add.getByLabel("Description").fill(first);
       await add.getByRole("button", { name: "Add transaction" }).click();
 
@@ -180,17 +180,17 @@ test.describe("signed in", () => {
       await page.getByRole("button", { name: "Edit", exact: true }).click();
       const form = page.getByRole("dialog");
       await expect(form.getByRole("heading", { name: "Edit transaction" })).toBeVisible();
-      await expect(form.getByLabel("Amount")).toHaveValue("1234.50");
+      await expect(form.getByLabel("Amount", { exact: true }).filter({ visible: true })).toHaveValue("1234.50");
       // The radio itself is visually hidden behind its styled label, which is what people click.
       await form.getByRole("group", { name: "Type" }).getByText("Income", { exact: true }).click();
       await expect(form.getByRole("radio", { name: "Income" })).toBeChecked();
       // Unit 2.4: the JPY account makes the amount JPY, so decimals are refused.
       await form.getByLabel("Account", { exact: true }).selectOption({ label: `${jpy} · JPY` });
-      await form.getByLabel("Amount").fill("12.50");
+      await form.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill("12.50");
       await form.getByRole("button", { name: "Save changes" }).click();
       await expect(form.getByText("JPY amounts have no decimal places.")).toBeVisible();
-      await form.getByLabel("Amount").fill("150,000");
-      await form.getByLabel("Date").fill("2026-11-02");
+      await form.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill("150,000");
+      await form.getByLabel("Date", { exact: true }).filter({ visible: true }).fill("2026-11-02");
       await form.getByLabel("Description").fill(renamed);
       await form.getByRole("button", { name: "Save changes" }).click();
 
@@ -258,7 +258,7 @@ test.describe("signed in", () => {
       await expect(category).toHaveValue("");
       await expect(category.locator("option")).toContainText(["No category", "Bills and utilities"]);
       await expect(category.locator("option").last()).toHaveText("Other");
-      await dialog.getByLabel("Amount").fill("23.40");
+      await dialog.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill("23.40");
       await category.selectOption({ label: "Groceries" });
       await dialog.getByLabel("Description").fill(first);
       await tags.fill(`${weekly},`);
@@ -285,7 +285,7 @@ test.describe("signed in", () => {
       await expect(category).toHaveValue("");
       await expect(dialog.getByRole("button", { name: /^Remove tag / })).toHaveCount(0);
       await chooseWallet();
-      await dialog.getByLabel("Amount").fill("5");
+      await dialog.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill("5");
       await dialog.getByLabel("Description").fill(second);
       // Typing part of an earlier tag suggests it; Escape closes the list (not the dialog) and keeps the text.
       await tags.fill(weekly.slice(0, -2).toUpperCase());

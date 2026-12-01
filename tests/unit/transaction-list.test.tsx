@@ -12,6 +12,11 @@ vi.mock("@/app/(app)/transactions/actions", () => ({
   updateTransaction: vi.fn(),
   deleteTransaction: vi.fn(),
 }));
+vi.mock("@/app/(app)/transactions/transfers/actions", () => ({
+  createTransfer: vi.fn(),
+  updateTransfer: vi.fn(),
+  deleteTransfer: vi.fn(),
+}));
 vi.mock("@/app/(app)/accounts/actions", () => ({
   createAccount: vi.fn(),
   updateAccount: vi.fn(),
@@ -42,7 +47,9 @@ const expense: TransactionView = {
   description: "Groceries",
   category: null,
   tags: [],
-  account: { id: "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c", name: "Cash", archived: false },
+  account: { id: "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c", name: "Cash", archived: false, deleted: false },
+  transferId: null,
+  createdAt: "2026-11-27T10:00:00.000Z",
 };
 
 const income: TransactionView = {
@@ -54,12 +61,15 @@ const income: TransactionView = {
   description: "Freelance fee",
   category: null,
   tags: [],
-  account: { id: "5b1d0a3c-2e4f-4a6b-8c9d-0e1f2a3b4c5d", name: "Bank (JPY)", archived: false },
+  account: { id: "5b1d0a3c-2e4f-4a6b-8c9d-0e1f2a3b4c5d", name: "Bank (JPY)", archived: false, deleted: false },
+  transferId: null,
+  createdAt: "2026-11-02T10:00:00.000Z",
 };
 
 function render(items: TransactionView[], hasMore = false): string {
   const lists = { categories: [], tagSuggestions: [], accounts: [], preferredCurrency: "SGD" as const };
-  return renderToStaticMarkup(<TransactionListView items={items} hasMore={hasMore} lists={lists} />);
+  const rows = items.map((transaction) => ({ kind: "transaction" as const, transaction }));
+  return renderToStaticMarkup(<TransactionListView rows={rows} hasMore={hasMore} lists={lists} />);
 }
 
 describe("signedAmount", () => {
@@ -118,6 +128,11 @@ describe("TransactionListView", () => {
     expect(html).toContain("27 Nov 2026 · Expense · Old wallet");
   });
 
+  test("a row on a deleted account marks it (unit 2.5, F1)", () => {
+    const html = render([{ ...expense, account: { ...expense.account, name: "Old wallet", deleted: true } }]);
+    expect(html).toContain("27 Nov 2026 · Expense · Old wallet (deleted)");
+  });
+
   test("keeps the order it is given (newest first, from the data layer)", () => {
     const html = render([expense, income]);
     expect(html.indexOf("Groceries")).toBeLessThan(html.indexOf("Freelance fee"));
@@ -139,7 +154,7 @@ describe("TransactionListView", () => {
   });
 
   test("notes the limit only when more transactions exist", () => {
-    expect(render([expense], true)).toContain("Showing your 50 most recent transactions.");
+    expect(render([expense], true)).toContain("Showing your 50 most recent transactions and transfers.");
     expect(render([expense], false)).not.toContain("most recent transactions");
   });
 
@@ -153,7 +168,7 @@ describe("TransactionListView", () => {
 describe("the list's status messages", () => {
   test("adding and deleting have a message; editing reports on the transaction's page instead", () => {
     // Adding reports in the list's own dialog (owner's UI change of 2026-11-30), so only deleting uses `?done=`.
-    expect(DONE_MESSAGES).toEqual({ deleted: "Transaction deleted." });
+    expect(DONE_MESSAGES).toEqual({ deleted: "Transaction deleted.", "transfer-deleted": "Transfer deleted." });
   });
 });
 
@@ -195,6 +210,22 @@ describe("TransactionDetailsView (owner's UI change of 2026-11-29)", () => {
 
   test("keeps the edit form closed until Edit is pressed", () => {
     expect(details(expense)).not.toContain("Save changes");
+  });
+
+  test("a deleted account is plain text with (deleted), not a link (unit 2.5, F1)", () => {
+    const html = details({ ...expense, account: { ...expense.account, deleted: true } });
+    expect(html).not.toContain(`href="/accounts/${expense.account.id}"`);
+    expect(html).toContain("(deleted)");
+  });
+
+  test("a transfer's fee has no Edit or Delete, and links to its transfer (unit 2.5, C2)", () => {
+    const transferId = "9e8d7c6b-5a49-4382-9170-6f5e4d3c2b1a";
+    const html = details({ ...expense, description: "Transfer fee", amount: "1.00", transferId });
+    expect(html).not.toMatch(/>Edit<\/button>/);
+    expect(html).not.toMatch(/>Delete<\/button>/);
+    expect(html).toContain("This fee belongs to a transfer.");
+    expect(html).toContain(`href="/transactions/transfers/${transferId}"`);
+    expect(html).toContain(">View transfer<");
   });
 });
 

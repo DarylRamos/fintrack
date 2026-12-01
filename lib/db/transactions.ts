@@ -34,8 +34,13 @@ export interface TransactionView {
   category: { id: string; name: string } | null;
   // Unit 2.3: the tag names, sorted ignoring case.
   tags: string[];
-  // Unit 2.4: required. An archived account stays on its transactions.
-  account: { id: string; name: string; archived: boolean };
+  // Unit 2.4: required. An archived account stays on its transactions; so does a deleted one (unit 2.5,
+  // owner's answer F1), shown as "<name> (deleted)".
+  account: { id: string; name: string; archived: boolean; deleted: boolean };
+  // Unit 2.5: set only on a transfer's fee, which is changed only through its transfer (C2).
+  transferId: string | null;
+  // When the row was entered (ISO), never shown: orders entries within a day (lib/activity/recent.ts).
+  createdAt: string;
 }
 
 export interface RecentTransactions {
@@ -112,7 +117,9 @@ const viewFields = {
   description: true,
   category: { select: { id: true, name: true } },
   tags: { select: { tag: { select: { name: true } } } },
-  account: { select: { id: true, name: true, archivedAt: true } },
+  account: { select: { id: true, name: true, archivedAt: true, deletedAt: true } },
+  transferId: true,
+  createdAt: true,
 } as const satisfies Prisma.TransactionSelect;
 
 type TransactionRow = Prisma.TransactionGetPayload<{ select: typeof viewFields }>;
@@ -130,7 +137,14 @@ function toView(row: TransactionRow): TransactionView {
     description: row.description,
     category: row.category ? { id: row.category.id, name: row.category.name } : null,
     tags: row.tags.map((link) => link.tag.name).sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })),
-    account: { id: row.account.id, name: row.account.name, archived: row.account.archivedAt !== null },
+    account: {
+      id: row.account.id,
+      name: row.account.name,
+      archived: row.account.archivedAt !== null,
+      deleted: row.account.deletedAt !== null,
+    },
+    transferId: row.transferId,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
@@ -200,7 +214,8 @@ export async function createTransaction(
 }
 
 // Updates one of the user's transactions and returns it, or null when it is missing or someone else's.
-// The row is written before any tag work, so a missing row creates no tags.
+// The row is written before any tag work, so a missing row creates no tags. A transfer's fee looks
+// missing: it changes only through its transfer (unit 2.5, C2).
 export async function updateTransaction(
   userId: string,
   id: string,
@@ -209,7 +224,7 @@ export async function updateTransaction(
   return orRefused(() =>
     db.$transaction(async (tx) => {
       const { count } = await refusingLinks(() =>
-        tx.transaction.updateMany({ where: { id, userId }, data: toDbData(input) }),
+        tx.transaction.updateMany({ where: { id, userId, transferId: null }, data: toDbData(input) }),
       );
       if (count === 0) {
         return null;
@@ -223,10 +238,11 @@ export async function updateTransaction(
 }
 
 // Deletes one of the user's transactions (its tag links go with it, by cascade) and any tags it leaves
-// unused. False when it is missing or someone else's.
+// unused. False when it is missing or someone else's, or a transfer's fee (deleted only with its
+// transfer, unit 2.5).
 export async function deleteTransaction(userId: string, id: string): Promise<boolean> {
   return db.$transaction(async (tx) => {
-    const { count } = await tx.transaction.deleteMany({ where: { id, userId } });
+    const { count } = await tx.transaction.deleteMany({ where: { id, userId, transferId: null } });
     if (count === 0) {
       return false;
     }
@@ -235,10 +251,64 @@ export async function deleteTransaction(userId: string, id: string): Promise<boo
   }, TRANSACTION_OPTIONS);
 }
 
-// Deletes every transaction on one of the user's accounts (their tag links go with them, by cascade),
-// inside the caller's database transaction. Only lib/db/accounts.ts's deleteAccount uses it, for an
-// archived account deleted with its history (unit 2.4, Question E2); the caller then removes unused tags.
+// Deletes every transaction on one of the user's accounts, transfer fees included (their tag links go
+// with them, by cascade), inside the caller's database transaction. Only lib/db/accounts.ts's
+// deleteAccount uses it, for an archived account deleted with its history (unit 2.4, Question E2; unit
+// 2.5, F2); the caller then removes unused tags.
 export async function deleteAccountTransactions(tx: TxClient, userId: string, accountId: string): Promise<number> {
   const { count } = await tx.transaction.deleteMany({ where: { userId, accountId } });
   return count;
+}
+
+// A transfer's fee (unit 2.5, Question C): an expense on the transfer's From account, in its currency,
+// with no category or tags (C2). Only lib/db/transfers.ts uses these, inside its own database
+// transaction, so the fee is always written with its transfer.
+export interface TransferFee {
+  amount: string;
+  currency: string;
+  occurredOn: string;
+  accountId: string;
+}
+
+export const TRANSFER_FEE_DESCRIPTION = "Transfer fee";
+
+function feeData(fee: TransferFee) {
+  return {
+    type: "expense" as const,
+    amount: fee.amount,
+    currency: fee.currency,
+    occurredOn: toDbDate(fee.occurredOn),
+    description: TRANSFER_FEE_DESCRIPTION,
+    accountId: fee.accountId,
+    categoryId: null,
+  };
+}
+
+export async function createTransferFee(tx: TxClient, userId: string, transferId: string, fee: TransferFee): Promise<void> {
+  await tx.transaction.create({ data: { userId, transferId, ...feeData(fee) }, select: { id: true } });
+}
+
+// Changes the transfer's fee, creating it when there was none. Its tags (none) are untouched.
+export async function updateTransferFee(tx: TxClient, userId: string, transferId: string, fee: TransferFee): Promise<void> {
+  const { count } = await tx.transaction.updateMany({ where: { userId, transferId }, data: feeData(fee) });
+  if (count === 0) {
+    await createTransferFee(tx, userId, transferId, fee);
+  }
+}
+
+export async function deleteTransferFee(tx: TxClient, userId: string, transferId: string): Promise<void> {
+  await tx.transaction.deleteMany({ where: { userId, transferId } });
+}
+
+// Deletes the fees of these transfers (before the transfers themselves, which the fee key requires).
+export async function deleteTransferFees(tx: TxClient, userId: string, transferIds: readonly string[]): Promise<void> {
+  if (transferIds.length > 0) {
+    await tx.transaction.deleteMany({ where: { userId, transferId: { in: [...transferIds] } } });
+  }
+}
+
+// Deletes the fees on one account (the From account of their transfers), for an account deleted with its
+// history (unit 2.5, F2).
+export async function deleteAccountFees(tx: TxClient, userId: string, accountId: string): Promise<void> {
+  await tx.transaction.deleteMany({ where: { userId, accountId, transferId: { not: null } } });
 }

@@ -21,10 +21,17 @@ import {
   accountMoney,
   accountOptionLabel,
   accountSummary,
+  entryAccountName,
+  historyText,
   transactionCountText,
 } from "@/components/accounts/account-text";
 import { ACCOUNT_DONE_MESSAGES, AccountsView } from "@/components/accounts/accounts-view";
-import { needsConfirmation } from "@/components/accounts/delete-account-dialog";
+import {
+  DeleteAccountContent,
+  deleteAccountWording,
+  needsConfirmation,
+} from "@/components/accounts/delete-account-dialog";
+import { Dialog } from "@/components/ui/dialog";
 import type { AccountView } from "@/lib/db/accounts";
 
 // The Accounts page (unit 2.4), rendered without data access, and its wording. See
@@ -41,6 +48,7 @@ const cash: AccountView = {
   balance: "37.50",
   archived: false,
   transactionCount: 1,
+  transferCount: 0,
 };
 
 const card: AccountView = {
@@ -52,6 +60,7 @@ const card: AccountView = {
   balance: "-1200.00",
   archived: false,
   transactionCount: 0,
+  transferCount: 0,
 };
 
 const gcash: AccountView = {
@@ -63,6 +72,7 @@ const gcash: AccountView = {
   balance: "-250.00",
   archived: true,
   transactionCount: 12,
+  transferCount: 3,
 };
 
 function render(accounts: AccountView[]): string {
@@ -94,12 +104,29 @@ describe("account wording", () => {
     expect(accountActions(card)).toEqual(["edit", "archive", "delete"]);
     expect(accountActions(gcash)).toEqual(["restore", "delete"]);
     expect(accountActions({ ...gcash, transactionCount: 0 })).toEqual(["restore", "delete"]);
+    // Unit 2.5: transfers count as history too (F3).
+    expect(accountActions({ ...card, transferCount: 1 })).toEqual(["edit", "archive"]);
   });
 
-  test("only an archived account with transactions needs its name typed", () => {
+  test("only an archived account with history needs its name typed and offers the checkbox", () => {
     expect(needsConfirmation(gcash)).toBe(true);
-    expect(needsConfirmation({ ...gcash, transactionCount: 0 })).toBe(false);
+    expect(needsConfirmation({ ...gcash, transactionCount: 0 })).toBe(true);
+    expect(needsConfirmation({ ...gcash, transactionCount: 0, transferCount: 0 })).toBe(false);
     expect(needsConfirmation(cash)).toBe(false);
+  });
+
+  test("the delete dialog says what deleting with history covers, each part only when not 0 (unit 2.5)", () => {
+    expect(historyText(gcash)).toBe("12 transactions and 3 transfers");
+    expect(historyText({ transactionCount: 1, transferCount: 0 })).toBe("1 transaction");
+    expect(historyText({ transactionCount: 0, transferCount: 1 })).toBe("1 transfer");
+  });
+
+  test("an entry's account name marks a deleted account (unit 2.5, F1)", () => {
+    expect(entryAccountName({ name: "Cash", deleted: false })).toBe("Cash");
+    expect(entryAccountName({ name: "Cash", deleted: true })).toBe("Cash (deleted)");
+    expect(accountOptionLabel({ name: "Cash", currency: "SGD", archived: true, deleted: true })).toBe(
+      "Cash · SGD (deleted)",
+    );
   });
 
   test("the transaction form's options name the currency, and mark an archived account", () => {
@@ -208,5 +235,45 @@ describe("AccountDetailsView (owner's UI change of 2026-11-29)", () => {
     const html = details(cash);
     expect(html).toMatch(/<p role="status" aria-live="polite"[^>]*><\/p>/);
     expect(html).not.toContain("Save changes");
+  });
+});
+
+describe("the delete dialog (unit 2.5, owner's answers F, F1, F2 and F4)", () => {
+  function dialog(account: AccountView): string {
+    return renderToStaticMarkup(
+      <Dialog open>
+        <DeleteAccountContent account={account} onCancel={() => {}} onPendingChange={() => {}} />
+      </Dialog>,
+    );
+  }
+
+  test("an unused account asks once: no checkbox, no name", () => {
+    const html = dialog({ ...card, archived: true });
+    expect(html).toContain("Delete this account?");
+    expect(html).toContain("Your other accounts keep their balances.");
+    expect(html).not.toContain('type="checkbox"');
+    expect(html).not.toContain("Type the account&#x27;s name to confirm");
+    expect(html).toMatch(/>Delete<\/button>/);
+  });
+
+  test("an archived account with history offers the checkbox, unchecked, and always asks for the name", () => {
+    const html = dialog(gcash);
+    expect(html).toMatch(/<input type="checkbox"[^>]*>/);
+    expect(html).not.toMatch(/<input type="checkbox"[^>]*checked/);
+    expect(html).toContain("Also delete its transactions");
+    expect(html).toContain("12 transactions and 3 transfers");
+    expect(html).toContain("Type the account&#x27;s name to confirm");
+    // Off until the name matches.
+    expect(html).toMatch(/<button type="button" disabled="" aria-disabled="true"[^>]*>Delete account<\/button>/);
+    expect(html).toContain("They stay in your history, shown as “GCash (deleted)”.");
+  });
+
+  test("the note and the button follow the checkbox", () => {
+    expect(deleteAccountWording("GCash", { confirm: false, withHistory: false })).toEqual({ note: null, button: "Delete" });
+    expect(deleteAccountWording("GCash", { confirm: true, withHistory: false }).button).toBe("Delete account");
+    const all = deleteAccountWording("GCash", { confirm: true, withHistory: true });
+    expect(all.button).toBe("Delete account and transactions");
+    expect(all.note).toContain("its side of each transfer are deleted for good");
+    expect(all.note).toContain("balances don’t change");
   });
 });

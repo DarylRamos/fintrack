@@ -21,21 +21,44 @@ import { Input } from "@/components/ui/input";
 import type { AccountView } from "@/lib/db/accounts";
 import { ACCOUNT_NAME_MAX_LENGTH, nameMatches } from "@/lib/validation/account";
 
-import { transactionCountText } from "./account-text";
+import { hasHistory, historyText } from "./account-text";
 
-// Deleting an account (unit 2.4). An unused one asks once. An archived one with transactions (Question
-// E2) states how many go with it and keeps its button off until the account's name is typed (ignoring
-// case and surrounding spaces); the server checks the name again. An active one with transactions has
-// no Delete; if a transaction was added meanwhile, the action's IN_USE message shows here. On success
-// the action redirects to the list, which says what was deleted (owner's UI change of 2026-11-29). See
-// context/feature-specs/2.4-accounts.md, Pages and UI.
+// Deleting an account (unit 2.4; unit 2.5's owner's answers F, F1, F2 and F4). An unused one asks once.
+// An archived one with history (transactions or transfers) offers a checkbox, "Also delete its
+// transactions", and always asks for its name, checked or not; Delete stays off until the name matches
+// (ignoring case and surrounding spaces), and the server checks it again.
+// - Unchecked, the account is hidden and its history stays, shown as "<name> (deleted)".
+// - Checked, its income, expenses, fees and its side of each transfer go; the other account keeps its
+//   side, so no other balance changes.
+// An active one with history has no Delete; if an entry was added meanwhile, the action's IN_USE
+// message shows here. On success the action redirects to the list, which says what was deleted. See
+// context/feature-specs/2.5-transfers.md, Accounts.
 
-// Whether deleting `account` also deletes transactions, and so needs the typed name.
-export function needsConfirmation(account: Pick<AccountView, "archived" | "transactionCount">): boolean {
-  return account.archived && account.transactionCount > 0;
+// Whether deleting `account` needs the typed name and offers the checkbox.
+export function needsConfirmation(account: Pick<AccountView, "archived" | "transactionCount" | "transferCount">): boolean {
+  return account.archived && hasHistory(account);
 }
 
-function DeleteAccountContent({
+// The note under the checkbox and the button's label, for each choice.
+export function deleteAccountWording(
+  name: string,
+  { confirm, withHistory }: { confirm: boolean; withHistory: boolean },
+): { note: string | null; button: string } {
+  if (!confirm) {
+    return { note: null, button: "Delete" };
+  }
+  if (!withHistory) {
+    return { note: `They stay in your history, shown as “${name} (deleted)”.`, button: "Delete account" };
+  }
+  return {
+    note:
+      "Its income, expenses, fees and its side of each transfer are deleted for good. Transfers keep the other " +
+      "account’s side, so your other accounts’ balances don’t change. This can’t be undone.",
+    button: "Delete account and transactions",
+  };
+}
+
+export function DeleteAccountContent({
   account,
   onCancel,
   onPendingChange,
@@ -45,18 +68,24 @@ function DeleteAccountContent({
   onPendingChange: (pending: boolean) => void;
 }) {
   const [typed, setTyped] = useState("");
+  const [deleteHistory, setDeleteHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const confirm = needsConfirmation(account);
   const ready = !confirm || nameMatches(typed, account.name);
+  const withHistory = confirm && deleteHistory;
+  const wording = deleteAccountWording(account.name, { confirm, withHistory });
 
   function onDelete() {
     setError(null);
     setFieldError(null);
     onPendingChange(true);
     startTransition(async () => {
-      const result = await deleteAccount(account.id, confirm ? typed : null);
+      const result = await deleteAccount(account.id, {
+        deleteHistory: withHistory,
+        confirmName: confirm ? typed : null,
+      });
       onPendingChange(false);
       // Success redirects, so only an error comes back.
       if ("error" in result) {
@@ -70,42 +99,56 @@ function DeleteAccountContent({
     });
   }
 
-  const count = transactionCountText(account.transactionCount).toLowerCase();
-
   return (
     <>
       <DialogHeader className="pr-8">
-        <DialogTitle>{confirm ? "Delete this account and its transactions?" : "Delete this account?"}</DialogTitle>
+        <DialogTitle>Delete this account?</DialogTitle>
         <DialogDescription>
-          {confirm ? (
-            <>
-              This deletes {account.name} and its {count} for good. Your history, balances and reports will no
-              longer include them. This can&apos;t be undone.
-            </>
-          ) : (
-            <>It&apos;s removed for good. This can&apos;t be undone.</>
-          )}
+          {account.name} is removed from your accounts. Your other accounts keep their balances.
+          {confirm ? null : <> This can&apos;t be undone.</>}
         </DialogDescription>
       </DialogHeader>
       <FormAlert message={error} />
       {confirm ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-ink">
-            Account name: <span className="font-medium break-words">{account.name}</span>
-          </p>
-          <FormField id="delete-account-confirm" label="Type the account's name to confirm" error={fieldError ?? undefined}>
-            {(control) => (
-              <Input
-                {...control}
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                type="text"
-                autoComplete="off"
-                maxLength={ACCOUNT_NAME_MAX_LENGTH + 10}
-                className={authInputClass}
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-ink sm:min-h-0">
+              <input
+                type="checkbox"
+                checked={deleteHistory}
+                onChange={(event) => setDeleteHistory(event.target.checked)}
+                aria-describedby="delete-account-history-note"
+                className="size-4 shrink-0 cursor-pointer rounded-sm border border-line accent-action focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-none"
               />
-            )}
-          </FormField>
+              Also delete its transactions
+            </label>
+            <p className="pl-7 text-xs text-ink-muted">{historyText(account)}</p>
+          </div>
+          <p id="delete-account-history-note" className="text-sm text-ink-muted">
+            {wording.note}
+          </p>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-ink">
+              Account name: <span className="font-medium break-words">{account.name}</span>
+            </p>
+            <FormField
+              id="delete-account-confirm"
+              label="Type the account's name to confirm"
+              error={fieldError ?? undefined}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  value={typed}
+                  onChange={(event) => setTyped(event.target.value)}
+                  type="text"
+                  autoComplete="off"
+                  maxLength={ACCOUNT_NAME_MAX_LENGTH + 10}
+                  className={authInputClass}
+                />
+              )}
+            </FormField>
+          </div>
         </div>
       ) : null}
       <DialogFooter className="mx-0 mb-0 flex flex-col-reverse gap-3 rounded-none border-0 bg-transparent p-0 sm:flex-row sm:justify-end">
@@ -124,10 +167,8 @@ function DeleteAccountContent({
               <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
               Deleting…
             </>
-          ) : confirm ? (
-            "Delete account and transactions"
           ) : (
-            "Delete"
+            wording.button
           )}
         </button>
       </DialogFooter>
@@ -160,7 +201,7 @@ export function DeleteAccountDialog({
         }
       }}
     >
-      <DialogContent className="rounded-xl p-4 sm:max-w-md md:p-6">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-4 sm:max-w-md md:p-6">
         {account ? (
           <DeleteAccountContent
             account={account}

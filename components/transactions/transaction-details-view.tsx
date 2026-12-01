@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { ArrowLeftRight, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -11,7 +11,6 @@ import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-
 import { StatusToast, useStatusMessage } from "@/components/status/status-message";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { CategoryView } from "@/lib/categories/starter";
-import type { AccountView } from "@/lib/db/accounts";
 import type { TransactionView } from "@/lib/db/transactions";
 import { formatCalendarDate } from "@/lib/dates";
 import type { CurrencyCode } from "@/lib/money/currencies";
@@ -19,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 import { signedAmount, TYPE_LABELS } from "./amount-text";
 import { DeleteTransaction } from "./delete-transaction";
+import type { AccountOption } from "./entry-draft";
 import { keepDialogOpenForOpenList, TransactionForm } from "./transaction-form";
 
 // A transaction's own page (owner's UI change of 2026-11-29; it replaces unit 2.2's edit page): a toolbar
@@ -26,7 +26,9 @@ import { keepDialogOpenForOpenList, TransactionForm } from "./transaction-form";
 // description is the page's title. Edit opens the transaction form in a dialog; after a save the dialog
 // closes and the status and the refreshed page land together (one transition, as on Accounts). The form
 // lives inside the dialog's content, so each opening starts from the saved values. Delete asks first,
-// then the action redirects to the list. See context/ui-context.md → Transactions.
+// then the action redirects to the list. See context/ui-context.md → Transactions. A transfer's fee
+// (unit 2.5, C2) has no Edit or Delete: it changes only through its transfer, which it links to. A
+// deleted account (F1) shows as "<name> (deleted)", as plain text: its page is gone.
 
 export interface TransactionDetailsViewProps {
   transaction: TransactionView;
@@ -34,9 +36,12 @@ export interface TransactionDetailsViewProps {
   // transaction's own if it is archived (unit 2.4).
   categories: readonly CategoryView[];
   tagSuggestions: readonly string[];
-  accounts: readonly AccountView[];
+  accounts: readonly AccountOption[];
   preferredCurrency: CurrencyCode;
 }
+
+const linkClass =
+  "rounded-sm font-medium text-ink underline underline-offset-4 hover:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none";
 
 const buttonWidth = "w-full sm:w-auto";
 
@@ -53,7 +58,7 @@ export function TransactionDetailsView({
   const [, startTransition] = useTransition();
   // The phone's back gesture closes the Edit dialog (owner's UI change of 2026-12-01).
   useCloseOnBack(editing, () => setEditing(false));
-  const { type, amount, occurredOn, description, tags } = transaction;
+  const { type, amount, occurredOn, description, tags, transferId } = transaction;
 
   function onSaved() {
     setEditing(false);
@@ -67,20 +72,22 @@ export function TransactionDetailsView({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end sm:gap-3">
         <StatusToast message={message} messageKey={messageKey} onDismiss={() => show(null)} />
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => {
-              show(null);
-              setEditing(true);
-            }}
-            className={cn(settingsOutlineButtonClass, buttonWidth)}
-          >
-            <Pencil className="size-4" aria-hidden="true" />
-            Edit
-          </button>
-          <DeleteTransaction id={transaction.id} />
-        </div>
+        {transferId ? null : (
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => {
+                show(null);
+                setEditing(true);
+              }}
+              className={cn(settingsOutlineButtonClass, buttonWidth)}
+            >
+              <Pencil className="size-4" aria-hidden="true" />
+              Edit
+            </button>
+            <DeleteTransaction id={transaction.id} />
+          </div>
+        )}
       </div>
       <DetailCard>
         <div className="flex flex-col gap-1">
@@ -91,13 +98,19 @@ export function TransactionDetailsView({
           <DetailItem label="Type">{TYPE_LABELS[type]}</DetailItem>
           <DetailItem label="Date">{formatCalendarDate(occurredOn)}</DetailItem>
           <DetailItem label="Account">
-            <Link
-              href={`/accounts/${transaction.account.id}`}
-              className="rounded-sm font-medium text-ink underline underline-offset-4 hover:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
-            >
-              {transaction.account.name}
-            </Link>
-            {transaction.account.archived ? <span className="text-ink-muted"> (archived)</span> : null}
+            {transaction.account.deleted ? (
+              <>
+                {transaction.account.name}
+                <span className="text-ink-muted"> (deleted)</span>
+              </>
+            ) : (
+              <>
+                <Link href={`/accounts/${transaction.account.id}`} className={linkClass}>
+                  {transaction.account.name}
+                </Link>
+                {transaction.account.archived ? <span className="text-ink-muted"> (archived)</span> : null}
+              </>
+            )}
           </DetailItem>
           <DetailItem label="Category">{transaction.category?.name ?? <span className="text-ink-muted">None</span>}</DetailItem>
           <DetailItem label="Tags">
@@ -115,6 +128,15 @@ export function TransactionDetailsView({
           </DetailItem>
         </DetailList>
       </DetailCard>
+      {transferId ? (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
+          <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
+          This fee belongs to a transfer.
+          <Link href={`/transactions/transfers/${transferId}`} className={linkClass}>
+            View transfer
+          </Link>
+        </p>
+      ) : null}
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent
           onEscapeKeyDown={keepDialogOpenForOpenList}

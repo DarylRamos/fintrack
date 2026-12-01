@@ -55,7 +55,8 @@ export async function addAccount(
 
 // Deletes every account whose name matches `pattern` (a regular expression source, anchored at the
 // start), with its transactions, on its own page: an unused one at once, a used one archived first and
-// then confirmed by its name (Question E2).
+// then deleted with its history, "Also delete its transactions" ticked and its name typed (unit 2.5).
+// Unticked, the account would only be hidden and its test data would stay in development.
 export async function deleteAccounts(page: Page, pattern: string) {
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await openAccounts(page);
@@ -78,6 +79,7 @@ export async function deleteAccounts(page: Page, pattern: string) {
     await expect(dialog.getByRole("heading", { name: /^Delete this account/ })).toBeVisible();
     const confirm = dialog.getByLabel("Type the account's name to confirm");
     if ((await confirm.count()) > 0) {
+      await dialog.getByLabel("Also delete its transactions").check();
       await confirm.fill(name);
     }
     await dialog.getByRole("button", { name: /^Delete/ }).click();

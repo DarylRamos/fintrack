@@ -46,7 +46,9 @@ const saved: TransactionView = {
   description: "x",
   category: null,
   tags: [],
-  account: { id: accountId, name: "Cash", archived: false },
+  account: { id: accountId, name: "Cash", archived: false, deleted: false },
+  transferId: null,
+  createdAt: "2026-11-20T10:00:00.000Z",
 };
 
 function logged(): string {

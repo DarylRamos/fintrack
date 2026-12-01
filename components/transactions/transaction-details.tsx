@@ -11,6 +11,7 @@ import { listTagNames } from "@/lib/db/tags";
 import { getTransaction } from "@/lib/db/transactions";
 import { transactionIdSchema } from "@/lib/validation/transaction";
 
+import type { AccountOption } from "./entry-draft";
 import { TransactionDetailsView } from "./transaction-details-view";
 
 // A transaction's own page, header included (owner's UI change of 2026-11-29): its description is the
@@ -37,8 +38,14 @@ async function TransactionDetailsContent({ id }: { id: string }) {
   if (!transaction) {
     notFound();
   }
-  // Active accounts, plus the transaction's own if it is archived, so saving keeps it (unit 2.4).
-  const accounts = allAccounts.filter((account) => !account.archived || account.id === transaction.account.id);
+  // Active accounts, plus the transaction's own if it is archived (unit 2.4) or deleted (unit 2.5, F1;
+  // left out of listAccounts), so saving keeps it.
+  const accounts: AccountOption[] = allAccounts.filter(
+    (account) => !account.archived || account.id === transaction.account.id,
+  );
+  if (transaction.account.deleted) {
+    accounts.push({ ...transaction.account, currency: transaction.currency });
+  }
   return (
     <>
       <PageHeader title={transaction.description} parent={PARENT} />
