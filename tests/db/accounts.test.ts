@@ -280,10 +280,10 @@ describe("a transaction's account", () => {
     const bank = await createAccount(userId, account({ name: "Bank", kind: "bank" }));
     const yen = await createAccount(userId, account({ name: "Yen", currency: "JPY" }));
     const created = await createTransaction(userId, transaction(cash.id));
-    expect(created.account).toEqual({ id: cash.id, name: "Cash", archived: false });
+    expect(created.account).toEqual({ id: cash.id, name: "Cash", archived: false, deleted: false });
 
     expect(await updateTransaction(userId, created.id, transaction(bank.id))).toMatchObject({
-      account: { id: bank.id, name: "Bank", archived: false },
+      account: { id: bank.id, name: "Bank", archived: false, deleted: false },
     });
     expect(
       await updateTransaction(userId, created.id, transaction(yen.id, { currency: "JPY", amount: "1500" })),
@@ -292,7 +292,7 @@ describe("a transaction's account", () => {
     expect(await balanceOf(userId, yen.id)).toEqual({ balance: "-1500", transactionCount: 1 });
 
     await setAccountArchived(userId, yen.id, true);
-    expect((await getTransaction(userId, created.id))?.account).toEqual({ id: yen.id, name: "Yen", archived: true });
+    expect((await getTransaction(userId, created.id))?.account).toEqual({ id: yen.id, name: "Yen", archived: true, deleted: false });
     // Archiving is a display rule: the server still accepts the user's own archived account.
     expect(await updateTransaction(userId, created.id, transaction(yen.id, { currency: "JPY", amount: "1000" }))).toMatchObject({
       amount: "1000",
