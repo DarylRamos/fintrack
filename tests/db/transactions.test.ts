@@ -60,8 +60,21 @@ async function withAccount(userId: string, input: Values): Promise<TransactionVa
 // have their own tests in categories-tags.test.ts), on the user's test account.
 async function view(userId: string, input: Values): Promise<Omit<TransactionView, "id">> {
   const { type, amount, currency, occurredOn, description, tags } = input;
-  const account = { id: await accountFor(userId, currency), name: `Test ${currency}`, archived: false };
-  return { type, amount, currency, occurredOn, description, category: null, tags, account };
+  const id = await accountFor(userId, currency);
+  const account = { id, name: `Test ${currency}`, archived: false, deleted: false };
+  // Unit 2.5: no transfer link (only a fee has one), and the entry time, never shown.
+  return {
+    type,
+    amount,
+    currency,
+    occurredOn,
+    description,
+    category: null,
+    tags,
+    account,
+    transferId: null,
+    createdAt: expect.any(String),
+  };
 }
 
 // Creation can refuse a category or an account (units 2.3 and 2.4); these tests use valid ones, so a

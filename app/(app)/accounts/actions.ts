@@ -12,7 +12,7 @@ import {
   accountIdSchema,
   accountSchema,
   CONFIRM_NAME_MESSAGE,
-  confirmNameSchema,
+  deleteAccountSchema,
 } from "@/lib/validation/account";
 
 // Adding, changing, archiving and deleting the user's accounts (unit 2.4). Each is a public endpoint: a
@@ -37,7 +37,7 @@ const MESSAGES: Record<AccountErrorCode, string> = {
 };
 
 const DUPLICATE_NAME_MESSAGE = "You already have an account called that.";
-const CURRENCY_IN_USE_MESSAGE = "Transactions use this account, so its currency can't change.";
+const CURRENCY_IN_USE_MESSAGE = "Transactions or transfers use this account, so its currency can't change.";
 const LIMIT_MESSAGE = `You can have up to ${ACCOUNTS_MAX} accounts.`;
 
 export type AccountActionResult = ActionResult<AccountView, AccountErrorCode>;
@@ -130,8 +130,9 @@ export async function setAccountArchived(id: unknown, archived: unknown): Promis
   return changed ? { data: null } : accountFailure("NOT_FOUND");
 }
 
-// On success it redirects, so it only ever returns an error.
-export async function deleteAccount(id: unknown, confirmName: unknown): Promise<AccountChangeResult> {
+// On success it redirects, so it only ever returns an error. `options` is the dialog's checkbox and typed
+// name (unit 2.5, owner's answers F and F4).
+export async function deleteAccount(id: unknown, options: unknown): Promise<AccountChangeResult> {
   const user = await getSignedInUser();
   if (!user) {
     return accountFailure("NOT_SIGNED_IN");
@@ -140,22 +141,22 @@ export async function deleteAccount(id: unknown, confirmName: unknown): Promise<
   if (!parsedId.success) {
     return accountFailure("NOT_FOUND");
   }
-  const parsedName = confirmNameSchema.safeParse(confirmName);
-  if (!parsedName.success) {
+  const parsedOptions = deleteAccountSchema.safeParse(options);
+  if (!parsedOptions.success) {
     return accountFailure("INVALID_INPUT", { confirmName: [CONFIRM_NAME_MESSAGE] });
   }
 
   let result: accounts.DeleteAccountResult;
   try {
-    result = await accounts.deleteAccount(user.userId, parsedId.data, parsedName.data);
+    result = await accounts.deleteAccount(user.userId, parsedId.data, parsedOptions.data);
   } catch (error) {
     logActionError("accounts", "deleteAccount", error);
     return accountFailure("DELETE_FAILED");
   }
   switch (result) {
     case "deleted":
-      // A typed name is only sent for an archived account with transactions, which went with it.
-      redirect(parsedName.data === null ? "/accounts?done=deleted" : "/accounts?done=deleted-all");
+      // The box is only offered for an archived account with history, which went with it when checked.
+      redirect(parsedOptions.data.deleteHistory ? "/accounts?done=deleted-all" : "/accounts?done=deleted");
     case "missing":
       return accountFailure("NOT_FOUND");
     case "in-use":

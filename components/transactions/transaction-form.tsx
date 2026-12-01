@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { type Ref, useEffect, useImperativeHandle, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useWatch } from "react-hook-form";
 
@@ -28,6 +28,7 @@ import {
 
 import { AccountField } from "./account-field";
 import { CategoryField } from "./category-field";
+import { type AccountOption, byAccountName, type TransactionFormHandle, withAccount } from "./entry-draft";
 import { TagField } from "./tag-field";
 import { TypeControl } from "./type-control";
 
@@ -39,14 +40,15 @@ import { TypeControl } from "./type-control";
 // refreshes); Cancel is `onCancel`. An account added with New account goes to `onAccountCreated`, so the
 // page can refresh its own list (the form keeps its values: they are only read when it mounts). See
 // context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
-// 2.4-accounts.md, Pages and UI.
+// 2.4-accounts.md, Pages and UI. In the Add dialog (unit 2.5) the dialog's three tabs replace the Type
+// control (`showType` false) and use `ref` to carry the shared draft to and from the transfer form.
 
 export interface TransactionFormLists {
   // The user's categories (both types; the field shows the chosen type's) and earlier tag names.
   categories: readonly CategoryView[];
   tagSuggestions: readonly string[];
-  // The accounts to offer (unit 2.4): active ones, plus an edited transaction's archived one.
-  accounts: readonly AccountView[];
+  // The accounts to offer (unit 2.4): active ones, plus an edited transaction's archived or deleted one.
+  accounts: readonly AccountOption[];
   // A new account made from the form starts in it.
   preferredCurrency: CurrencyCode;
 }
@@ -61,19 +63,25 @@ export function keepDialogOpenForOpenList(event: KeyboardEvent): void {
   }
 }
 
-function byName(a: AccountView, b: AccountView): number {
-  return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
-}
-
 interface DialogHandlers {
   onSaved: () => void;
   onCancel: () => void;
-  onAccountCreated?: () => void;
+  onAccountCreated?: (account: AccountView) => void;
 }
 
-export type TransactionFormProps =
-  | ({ mode: "new"; initial: TransactionInput } & DialogHandlers & TransactionFormLists)
-  | ({ mode: "edit"; id: string; initial: TransactionInput } & DialogHandlers & TransactionFormLists);
+export type TransactionFormProps = (
+  | ({
+      mode: "new";
+      initial: TransactionInput;
+      // False in the Add dialog, whose tabs set the type through `ref`.
+      showType?: boolean;
+    } & DialogHandlers &
+      TransactionFormLists)
+  | ({ mode: "edit"; id: string; initial: TransactionInput } & DialogHandlers & TransactionFormLists)
+) & {
+  // The Add dialog's handle (new transactions only).
+  ref?: Ref<TransactionFormHandle>;
+};
 
 const buttonWidth = "w-full sm:w-auto";
 
@@ -86,7 +94,7 @@ function serverToday(): string | null {
   return null;
 }
 
-export function TransactionForm(props: TransactionFormProps) {
+export function TransactionForm({ ref, ...props }: TransactionFormProps) {
   const isNew = props.mode === "new";
   // The Edit dialog's fields get their own IDs: the Add dialog's form may be in the document too (on a
   // page Cache Components keep mounted, hidden), and a label finds the first matching ID.
@@ -116,13 +124,13 @@ export function TransactionForm(props: TransactionFormProps) {
 
   // The form's own list, so an account added from the New account dialog joins it without a server
   // refresh (which would reset the form, Server Actions).
-  const [accounts, setAccounts] = useState<readonly AccountView[]>(props.accounts);
+  const [accounts, setAccounts] = useState<readonly AccountOption[]>(props.accounts);
   const accountId = useWatch({ control: form.control, name: "accountId" }) ?? "";
   const account = accounts.find((item) => item.id === accountId) ?? null;
 
   // A transaction is in its account's currency (Question B3). The amount's error depends on it ("12.50" in
   // JPY), so it is checked again once the form has been submitted.
-  function applyAccount(next: AccountView | null) {
+  function applyAccount(next: AccountOption | null) {
     if (next) {
       setValue("currency", next.currency as CurrencyCode, { shouldDirty: true });
     }
@@ -141,6 +149,38 @@ export function TransactionForm(props: TransactionFormProps) {
       setValue("occurredOn", today);
     }
   }, [isNew, today, getValues, setValue]);
+
+  // The Add dialog's tabs (unit 2.5): read and write the shared draft, set the type, share new accounts.
+  useImperativeHandle(
+    ref,
+    (): TransactionFormHandle => ({
+      getDraft: () => ({
+        accountId: getValues("accountId") ?? "",
+        amount: getValues("amount") ?? "",
+        occurredOn: getValues("occurredOn") ?? "",
+      }),
+      setDraft: (draft) => {
+        const next = accounts.find((item) => item.id === draft.accountId) ?? null;
+        const options = { shouldDirty: true, shouldValidate: isSubmitted };
+        setValue("accountId", next ? next.id : "", options);
+        if (next) {
+          setValue("currency", next.currency as CurrencyCode, options);
+        }
+        setValue("amount", draft.amount, options);
+        if (draft.occurredOn) {
+          setValue("occurredOn", draft.occurredOn, options);
+        }
+      },
+      setType: (next) => {
+        if (getValues("type") !== next) {
+          setValue("type", next, { shouldDirty: true });
+          setValue("categoryId", "", { shouldValidate: isSubmitted });
+        }
+      },
+      addAccount: (created) => setAccounts((list) => withAccount(list, created)),
+    }),
+    [accounts, getValues, setValue, isSubmitted],
+  );
 
   const submitButton = (
     <button
@@ -165,15 +205,17 @@ export function TransactionForm(props: TransactionFormProps) {
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       <FormAlert message={formError} />
-      <TypeControl
-        registration={form.register("type", {
-          // The category list follows the type, so a change clears the choice (an expense can't keep an
-          // income category).
-          onChange: () => setValue("categoryId", "", { shouldValidate: isSubmitted }),
-        })}
-        error={errors.type?.message}
-        idPrefix={idPrefix}
-      />
+      {props.mode === "new" && props.showType === false ? null : (
+        <TypeControl
+          registration={form.register("type", {
+            // The category list follows the type, so a change clears the choice (an expense can't keep an
+            // income category).
+            onChange: () => setValue("categoryId", "", { shouldValidate: isSubmitted }),
+          })}
+          error={errors.type?.message}
+          idPrefix={idPrefix}
+        />
+      )}
       <AccountField
         accounts={accounts}
         value={accountId}
@@ -185,8 +227,8 @@ export function TransactionForm(props: TransactionFormProps) {
         onCreated={(created) => {
           // The new option must be in the select before it is chosen, or the browser keeps showing
           // another one (found by the browser test): render the list first, then select it.
-          flushSync(() => setAccounts((list) => [...list, created].sort(byName)));
-          props.onAccountCreated?.();
+          flushSync(() => setAccounts((list) => [...list, created].sort(byAccountName)));
+          props.onAccountCreated?.(created);
           setValue("accountId", created.id, { shouldDirty: true, shouldValidate: isSubmitted });
           applyAccount(created);
         }}

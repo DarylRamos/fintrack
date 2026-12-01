@@ -149,7 +149,7 @@ test.describe("signed in", () => {
       await expect(add.getByLabel("Account", { exact: true }).locator("option:checked")).toHaveText(`${wallet} · SGD`);
       await expect(add.getByLabel("Description")).toHaveValue(lunch);
       await expect(page.locator("#transaction-amount + span")).toHaveText("SGD");
-      await add.getByLabel("Amount").fill("12.50");
+      await add.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill("12.50");
       await add.getByRole("button", { name: "Add transaction" }).click();
       await expect(add).toBeHidden({ timeout: SAVE_TIMEOUT });
       await expect(rowLink(page, lunch)).toContainText(`· Expense · ${wallet}`);
@@ -162,7 +162,7 @@ test.describe("signed in", () => {
       await openAccount(page, wallet);
       await page.getByRole("button", { name: "Edit", exact: true }).click();
       await expect(page.getByRole("dialog").getByLabel("Currency")).toBeDisabled();
-      await expect(page.getByRole("dialog").getByText("Used by transactions, so it can't change.")).toBeVisible();
+      await expect(page.getByRole("dialog").getByText("Used by transactions or transfers, so it can't change.")).toBeVisible();
       await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 
       // Move the transaction to Savings (same currency), from the transaction's page: both balances follow.
@@ -205,7 +205,7 @@ test.describe("signed in", () => {
       await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 
       // The transaction's account links to its page. Restore it, archive it again, and delete it with its
-      // transaction by typing its name.
+      // transaction: the name is asked either way, and the box deletes its history (unit 2.5).
       await page.getByRole("link", { name: savings, exact: true }).click();
       await expect(heading(page)).toHaveText(savings);
       await page.getByRole("button", { name: "Restore", exact: true }).click();
@@ -214,8 +214,13 @@ test.describe("signed in", () => {
       await expect(page.getByRole("status")).toHaveText("Account archived.", { timeout: SAVE_TIMEOUT });
       await page.getByRole("button", { name: "Delete", exact: true }).click();
       const confirm = page.getByRole("dialog");
-      await expect(confirm.getByRole("heading", { name: "Delete this account and its transactions?" })).toBeVisible();
-      await expect(confirm).toContainText(`This deletes ${savings} and its 1 transaction for good.`);
+      await expect(confirm.getByRole("heading", { name: "Delete this account?" })).toBeVisible();
+      await expect(confirm).toContainText(`${savings} is removed from your accounts.`);
+      await expect(confirm).toContainText("1 transaction");
+      const keepButton = confirm.getByRole("button", { name: "Delete account", exact: true });
+      await expect(keepButton).toBeDisabled();
+      await expect(confirm).toContainText(`shown as “${savings} (deleted)”`);
+      await confirm.getByLabel("Also delete its transactions").check();
       const deleteButton = confirm.getByRole("button", { name: "Delete account and transactions" });
       await expect(deleteButton).toBeDisabled();
       await confirm.getByLabel("Type the account's name to confirm").fill("not the name");

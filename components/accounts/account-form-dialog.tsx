@@ -64,7 +64,8 @@ function AccountForm({
   onCancel,
 }: Omit<AccountFormDialogProps, "open" | "onOpenChange"> & { onCancel: () => void }) {
   const isNew = account === null;
-  const currencyLocked = account !== null && account.transactionCount > 0;
+  // Transactions and transfers both tie the account's currency (unit 2.5).
+  const currencyLocked = account !== null && account.transactionCount + account.transferCount > 0;
   const { form, formError, pending, onSubmit } = useAuthForm(
     accountSchema,
     async (input) => {
@@ -115,7 +116,7 @@ function AccountForm({
       <FormField
         id="account-currency"
         label="Currency"
-        description={currencyLocked ? "Used by transactions, so it can't change." : undefined}
+        description={currencyLocked ? "Used by transactions or transfers, so it can't change." : undefined}
         error={errors.currency?.message}
       >
         {(control) => (

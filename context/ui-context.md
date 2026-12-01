@@ -352,17 +352,28 @@ and paging.
 
 - **List page:** the page header "Transactions"; a toolbar with the in-app primary **Add transaction**
   (`Plus` icon) on the right from `sm` up (full width on phones). Below, one card of rows with thin dividers: the 50 most recent, latest
-  date first, with "Showing your 50 most recent transactions." under it when more exist.
+  date first, with "Showing your 50 most recent transactions and transfers." under it when more exist
+  (unit 2.5: 50 rows, transfers' rows included).
 - **Row:** one link to the transaction's page (at least 56px tall, `--bg-muted` hover, inset focus ring), with an
   accessible name such as "Weekly shop, expense, Groceries, Cash, -SGD 45.00, 27 Nov 2026" (the category
   only when there is one). Left: the description (`font-medium`, truncated), then the date ("27 Nov 2026",
   `en-GB`), "Expense" or "Income", the category and the account ("27 Nov 2026 · Expense · Groceries ·
   Cash") in muted `text-xs`, truncated on one line. Tags aren't on the rows (unit 2.3, Question F); they show on the transaction's page. Right: the amount, `tabular-nums`, an expense with a minus sign and an income with a plus
   sign, both in `--text-primary` (the sign and the word carry the meaning). The same row on phones.
+- **Transfer rows** (unit 2.5, owner's answer G): each transfer is two rows, laid out like a transaction
+  row and both linking to the transfer's page, sent first. The sent row, on the From account: "Sent to
+  <To>", muted "27 Nov 2026 · Transfer · <From>" (then " · <note>"), and the amount sent with a minus. The
+  received row, on the To account: "Received from <From>", muted "… · Transfer · <To>", and the amount
+  received with a plus, in To's currency. The signs only show direction; no total counts a transfer. A
+  side whose account was deleted with its history has no row, and the other row names "a deleted
+  account". A fee is its own "Transfer fee" expense row, right after its transfer's rows.
+- **Deleted accounts** (unit 2.5, F1): an entry on an account deleted without its history shows the name
+  as "<name> (deleted)" in rows and option labels, and as plain text with "(deleted)" on an entry's page
+  (its account page is gone).
 - **Empty state:** "No transactions yet." and **Add transaction**, in the card; the toolbar's button is
   left out.
-- **Status (list):** "Transaction added." with the refreshed list, after the Add dialog saves;
-  "Transaction deleted." from the `?done=` parameter after a delete on a transaction's page, which the
+- **Status (list):** "Transaction added." or "Transfer added." with the refreshed list, after the Add
+  dialog saves; "Transaction deleted." or "Transfer deleted." from the `?done=` parameter after a delete on a transaction's page, which the
   page removes through Next.js's router.
 - **Status messages, app-wide** (owner's UI changes of 2026-11-29 and 2026-11-30;
   `components/status/status-message.tsx`): a small pop-up, fixed in the lower right from `sm` up
@@ -382,6 +393,29 @@ and paging.
   ("Saving…"; stacked on phones, primary on top). After a save the dialog closes and "Transaction added."
   pops up with the refreshed list. New account opens its dialog on top, and the new account is offered
   the next time too.
+- **Add dialog's tabs** (unit 2.5, Question A): the Type control has three options, **Expense**,
+  **Income** and **Transfer** (`w-80` from `sm`), above the form. Transfer swaps in the transfer form;
+  the dialog title stays "Add transaction". Switching keeps the draft: Account ↔ From, Amount and Date
+  carry over; Category, Description and Tags stay with Expense and Income; To, Amount received, Fee and
+  Note stay with Transfer, and each comes back with its tab.
+- **Transfer form** (one column): **From** and **To** (the Account field, each with **New account**; To
+  never offers From's account, and choosing it in From clears To), **Amount** (From's currency as the
+  suffix), **Amount received** (only when the currencies differ; To's currency as the suffix; helper
+  "What arrived in <To>, after any conversion."), **Fee (optional)** (From's currency; helper "Saved as
+  an expense on <From>."), **Date**, **Note (optional)** (placeholder "Such as Credit card payment", at
+  most 100 characters); **Cancel** and **Add transfer** / **Save changes**. Field IDs `transfer-*` and
+  `edit-transfer-*`.
+- **Transfer page** (`/transactions/transfers/<id>`, unit 2.5): the header "Transfer" (also the tab
+  title), with the Transactions breadcrumb; the toolbar's **Edit** (left out when a side is missing) and
+  **Delete**. One card: "Amount" over the amount sent with no sign, then From and To (links to the
+  accounts, "(archived)" after an archived one; a deleted one as plain text with "(deleted)"; a missing
+  side as "Deleted account"), Amount received (across currencies), Fee (a link to the fee's page, or
+  "None"), Date and Note ("None"). **Edit transfer** is the transfer form in a dialog, Save changes off
+  until a field differs. **Delete this transfer?**: "It's removed for good, with its fee, and both
+  accounts' balances change. This can't be undone." ("the remaining account's balance changes" with a
+  side missing); the transfer, its two sides and its fee go together.
+- **A fee's page:** as any transaction's, with no Edit or Delete; under the card, "This fee belongs to a
+  transfer." (`ArrowLeftRight`) and a **View transfer** link.
 - **Escape in the transaction dialogs:** with the tag suggestions open, Escape closes only the list; the
   dialog and the draft stay. Escape again closes the dialog.
 - **Transaction page** (`/transactions/<id>`, owner's UI change of 2026-11-29; the old `/edit` address
@@ -399,14 +433,14 @@ and paging.
   2026-11-27). New account opens its dialog on top. After a save the dialog closes, and "Changes saved."
   shows with the refreshed page. The dialog's fields have their own IDs (`edit-transaction-*`), because the
   list's Add form can be in the document too, on a kept page.
-- **Type control:** "Expense" and "Income" as a segmented control: native radios in a `fieldset` (legend
+- **Type control:** "Expense" and "Income" (plus "Transfer" in the Add dialog) as a segmented control: native radios in a `fieldset` (legend
   "Type"), one `rounded-md` `--bg-muted` track (`h-11`, full width on phones, `w-64` from `sm`), each option
   `rounded-sm`; the chosen one in `--action-primary` with `--action-contrast` text (slate was too close to
   the track in dark mode), the others with a `--bg-surface` hover. Starts at Expense.
 - **Account** (unit 2.4, required): a `NativeSelect` (`selectClass`, full width on phones, `w-72` from
   `sm`): "Choose an account" (not selectable once another is chosen), then the active accounts
-  alphabetically as "<name> · <CUR>"; in the Edit dialog an archived account in use is listed too, as
-  "<name> · <CUR> (archived)". Beside it (under it on phones) an outline **New account** (`Plus`) opening
+  alphabetically as "<name> · <CUR>"; in the Edit dialog an archived or deleted account in use is listed
+  too, as "<name> · <CUR> (archived)" or "(deleted)". Beside it (under it on phones) an outline **New account** (`Plus`) opening
   the add-account dialog; the new account joins the list and is chosen, and the rest of the form keeps
   what was typed. A new transaction starts at the only active account when there is exactly one.
 - **Amount** (unit 2.4): the Amount input (`w-72` from `sm`) with the chosen account's currency code as a
@@ -466,9 +500,9 @@ menu). See `context/feature-specs/2.4-accounts.md`.
   **Delete** for an archived one. The buttons are off while an archive or restore runs. Then one card: a
   `size-10` kind tile beside "Balance" (muted `text-xs`, with the "Archived" tag) over the balance
   (`text-2xl`, `font-semibold`, `tabular-nums`); then a definition list, two columns from `sm`: Kind,
-  Currency ("SGD – Singapore Dollar"), Opening balance and Transactions ("12 transactions"). An active
-  account with transactions shows "To delete this account, archive it first." under a divider in the
-  card. Status: "Changes saved.", "Account archived.", "Account restored.", shown with the refreshed page.
+  Currency ("SGD – Singapore Dollar"), Opening balance and Transactions ("12 transactions"; transfers are
+  never counted on Accounts, unit 2.5's Question E). An active account with transactions or transfers
+  shows "To delete this account, archive it first." under a divider in the card. Status: "Changes saved.", "Account archived.", "Account restored.", shown with the refreshed page.
   The tab title is "Account", never the name. No list of the account's transactions (unit 2.6's
   filters).
 - **Empty state:** "No accounts yet. Add the cash, cards and bank accounts you pay with." and **Add
@@ -476,13 +510,19 @@ menu). See `context/feature-specs/2.4-accounts.md`.
 - **Add and edit dialog** (shadcn `Dialog`, `rounded-xl`, `sm:max-w-md`, scrolls inside on short screens;
   shared with the transaction form): **Name** (placeholder "Such as BDO debit card"), **Kind** (starts at
   Bank account), **Currency** (starts at the preferred currency; disabled with the helper "Used by
-  transactions, so it can't change." when used), **Opening balance** (`inputMode="text"` so phones offer
+  transactions or transfers, so it can't change." when used), **Opening balance** (`inputMode="text"` so phones offer
   a minus, placeholder 0.00, empty means zero, helper about starting with a minus for money owed);
   **Cancel** and **Add account** / **Save changes**. Dialog headers keep `pr-8`, so a long title never
   runs under the close button.
-- **Delete dialog:** unused: "Delete this account?" and **Delete**. Archived with transactions: "Delete this
-  account and its transactions?", the count, "Account name: <name>" and a **Type the account's name to
-  confirm** input; **Delete account and transactions** stays disabled until the name matches, ignoring case
+- **Delete dialog** (unit 2.5, owner's answers F, F1, F2 and F4): "Delete this account?", "<name> is
+  removed from your accounts. Your other accounts keep their balances." Unused: **Cancel** and **Delete**.
+  Archived with history (transactions or transfers): a native checkbox **Also delete its transactions**
+  (unchecked, a 44px row on phones) with a muted line of what it covers ("12 transactions and 3
+  transfers"), a note under it, "Account name: <name>" and **Type the account's name to confirm**,
+  always. Unchecked, the note reads "They stay in your history, shown as “<name> (deleted)”." and the
+  button **Delete account**; checked, the note says its income, expenses, fees and its side of each
+  transfer are deleted for good while the other accounts keep their balances, and the button reads
+  **Delete account and transactions**. Either button stays disabled until the name matches, ignoring case
   and surrounding spaces. **Cancel** keeps the account; a delete goes back to the list.
 
 ### Status Pages (404 and Error)

@@ -114,6 +114,9 @@
   `timeout` (each round trip from a laptop to the pooler is about 300ms; Prisma's default limit is 5s).
   Keep round trips few. Helpers that take part in another module's transaction accept its `TxClient`
   (`lib/db/client.ts`).
+- A row kept but hidden with `deleted_at` (unit 2.5's deleted accounts) is filtered out (`deletedAt:
+  null`) of every list and single-row read and write, except where its spec says otherwise (the entries
+  that use it still read its name). Its unique rules become partial indexes (`WHERE deleted_at IS NULL`).
 - Match user-typed names in code, never with a case-insensitive Prisma filter on user input, which may
   become an `ILIKE` pattern where `_` and `%` are wildcards (unit 2.3's tags).
 - Calendar dates (`@db.Date`) are written as `new Date("<YYYY-MM-DD>T00:00:00.000Z")` and read back with
@@ -287,7 +290,11 @@
   2026-11-30), the form (`transaction-form.tsx`), the type control and the delete dialog (unit 2.2), the Category and Tags
   fields (`category-field.tsx`, `tag-field.tsx`, unit 2.3), the Account field (`account-field.tsx`, unit
   2.4), the transaction's page and its Edit dialog (`transaction-details.tsx`,
-  `transaction-details-view.tsx`, owner's UI change of 2026-11-29).
+  `transaction-details-view.tsx`, owner's UI change of 2026-11-29); the Add dialog's tab draft and the
+  forms' account option type (`entry-draft.ts`, unit 2.5).
+- `components/transfers/` — The transfer form, page, delete dialog and wording (unit 2.5).
+- `lib/activity/` — The Transactions list's merge of transactions and transfers (`recent.ts`, unit 2.5);
+  pure, no database code.
 - `lib/categories/` — The starter categories and their order (`starter.ts`, unit 2.3).
 - `lib/accounts/` — The account kinds, their labels and icons (`kinds.ts`, unit 2.4).
 - `components/accounts/` — The Accounts page's list, row, wording and dialogs, and the account's page
@@ -313,7 +320,7 @@
   `requireUser`, `getSignedInUser`, `getTwoFactorStatus`), the session state (`assurance.ts`), auth error
   mapping, the redirect allowlist and return path checks, and the proxy's route rules.
 - `lib/validation/` — Zod schemas shared by forms and Server Actions (`auth.ts`, `profile.ts`, `money.ts`,
-  `transaction.ts`, which also holds the category and tag rules).
+  `transaction.ts`, which also holds the category and tag rules, `account.ts`, `transfer.ts`).
 - `prisma/` — Prisma schema and migrations.
 - `prisma.config.ts` — Prisma CLI config: schema and migrations paths, and the migration connection.
 - `.env.example` — The required environment variables, with placeholder values only.
@@ -323,7 +330,8 @@
   `lib/db` modules (with `vi.mock("server-only")`), and use `pg` only for raw constraint and catalog
   checks; each test uses fresh random user IDs. `profiles.test.ts` (unit 1.5) holds the first cross-user
   test, `transactions.test.ts` (unit 2.2) the second, `categories-tags.test.ts` (unit 2.3) the third,
-  which also checks the composite foreign keys in raw SQL, `accounts.test.ts` (unit 2.4) the fourth.
+  which also checks the composite foreign keys in raw SQL, `accounts.test.ts` (unit 2.4) the fourth,
+  `transfers.test.ts` (unit 2.5) the fifth.
   `fixtures.ts` gives each test user an account per currency, since every transaction needs one.
 - `tests/e2e/` — Playwright tests. Signed-in tests use the session saved by `auth.setup.ts` (in the
   git-ignored `tests/e2e/.auth/`) and skip when `E2E_USER_EMAIL` and `E2E_USER_PASSWORD` aren't set,
@@ -331,7 +339,11 @@
   test, and its 2FA stays off; the owner's own account is kept for hand checks. The 2FA flow test
   (`two-factor-flow.spec.ts`, unit 1.4) turns 2FA on and off on it with codes from `tests/e2e/totp.ts`,
   records no trace, screenshot or video, and runs in its own Playwright project after all the others,
-  because turning 2FA on signs out the account's other sessions.
+  because turning 2FA on signs out the account's other sessions. Clean-up deletes test accounts with their
+  history (`deleteAccounts` ticks "Also delete its transactions", unit 2.5), so nothing stays hidden in
+  development. In the Add transaction dialog both tabs' forms are in the document, so look fields up
+  by a unique label or ID, or with `.filter({ visible: true })`: `getByLabel` also finds hidden fields.
+  Accessible names turn a non-breaking space into a plain one.
 - `vitest.config.mts`, `playwright.config.ts` — Test runner config.
 - `.github/workflows/` — CI.
 - `context/` — Project specifications and progress tracking.

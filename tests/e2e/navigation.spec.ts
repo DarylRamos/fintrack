@@ -119,7 +119,7 @@ test("Back on a sub-page goes to the page before it, or to its parent", async ({
     await addAccount(page, { name: cash, currency: "SGD" });
     const add = await openAddTransaction(page);
     await add.getByLabel("Account", { exact: true }).selectOption({ label: `${cash} · SGD` });
-    await add.getByLabel("Amount").fill("12.50");
+    await add.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill("12.50");
     await add.getByLabel("Description").fill(description);
     await add.getByRole("button", { name: "Add transaction" }).click();
     await expect(add).toBeHidden({ timeout: SAVE_TIMEOUT });
@@ -159,7 +159,7 @@ test("Back on a sub-page goes to the page before it, or to its parent", async ({
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const form = page.getByRole("dialog");
     // Save changes stays off until something changes.
-    await form.getByLabel("Amount").fill("13.00");
+    await form.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill("13.00");
     await form.getByRole("button", { name: "Save changes" }).click();
     await expect(form).toBeHidden({ timeout: SAVE_TIMEOUT });
     await expect(page.getByRole("status")).toHaveText("Changes saved.");

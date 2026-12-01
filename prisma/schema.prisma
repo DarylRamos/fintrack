@@ -54,14 +54,22 @@ model Transaction {
   // database never deletes an account's transactions on its own (lib/db/accounts.ts deletes them first,
   // for an archived account, Question E2), and an account's currency can't change while one uses it.
   accountId   String          @map("account_id") @db.Uuid
+  // Set only on a transfer's fee (unit 2.5, Question C): an expense on the transfer's From account,
+  // changed and deleted only through its transfer. The key includes user_id, so a fee can only belong to
+  // its own user's transfer; the migration's check transactions_transfer_fee_is_expense keeps it an
+  // expense. Restrict: lib/db/transfers.ts deletes the fee itself.
+  transferId  String?         @map("transfer_id") @db.Uuid
 
   category Category?        @relation(fields: [categoryId, userId, type], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
   account  Account          @relation(fields: [accountId, userId, currency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
+  transfer Transfer?        @relation(fields: [transferId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
   tags     TransactionTag[]
 
   // The target of transaction_tags' composite foreign key (redundant with the primary key, but Postgres
   // needs a unique constraint on exactly these columns).
   @@unique([id, userId])
+  // One fee per transfer (nulls never clash).
+  @@unique([transferId, userId])
   @@index([userId, occurredOn(sort: Desc), createdAt(sort: Desc)])
   @@index([userId, categoryId])
   @@index([userId, accountId])
@@ -132,11 +140,12 @@ enum AccountKind {
 }
 
 // One of a user's own accounts (unit 2.4): cash, a bank account, a card or an e-wallet, in one currency.
-// Its balance is computed, never stored: the opening balance plus its income minus its expenses
-// (lib/db/accounts.ts). Names are unique per user ignoring case, archived accounts included, through the
-// hand-added expression index accounts_user_id_name_key; the migration also adds the checks
-// accounts_name_not_blank, accounts_currency_format and accounts_opening_balance_range.
-// See context/feature-specs/2.4-accounts.md.
+// Its balance is computed, never stored: the opening balance plus its income minus its expenses, minus
+// what it sent and plus what it received by transfer (lib/db/accounts.ts, unit 2.5). Names are unique per
+// user ignoring case among live accounts, archived ones included, through the hand-added partial
+// expression index accounts_user_id_name_key (WHERE deleted_at IS NULL, unit 2.5); the 2.4 migration also
+// adds the checks accounts_name_not_blank, accounts_currency_format and accounts_opening_balance_range.
+// See context/feature-specs/2.4-accounts.md and 2.5-transfers.md.
 model Account {
   id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId         String      @map("user_id") @db.Uuid
@@ -148,13 +157,54 @@ model Account {
   // Null while active. Set when archived (Question E): hidden from the form's list, kept on its
   // transactions, still counted in its own balance.
   archivedAt     DateTime?   @map("archived_at") @db.Timestamptz(3)
+  // Null while live. Set when an archived account with history is deleted without its history (unit 2.5,
+  // owner's answer F1): hidden everywhere except on the transactions and transfers that use it.
+  deletedAt      DateTime?   @map("deleted_at") @db.Timestamptz(3)
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  transactions Transaction[]
+  transactions  Transaction[]
+  transfersFrom Transfer[]    @relation("TransferFrom")
+  transfersTo   Transfer[]    @relation("TransferTo")
 
-  // The target of the transactions' composite foreign key.
+  // The target of the transactions' and transfers' composite foreign keys.
   @@unique([id, userId, currency])
   @@index([userId])
   @@map("accounts")
+}
+
+// Money moved between two of a user's own accounts (unit 2.5): a sent side (from_*) and a received side
+// (to_*). Never income or expense: no total of income, spending, budgets or reports counts it; an optional
+// fee is a separate expense linked by transactions.transfer_id. Each side's key includes user_id and the
+// side's currency, so a side can only be the user's own account in its own currency. A side's account is
+// null once that account was deleted with its history (owner's answer F2); its amount stays for display.
+// The migration adds the checks transfers_accounts_differ, transfers_has_a_side, transfers_amounts_match,
+// transfers_from_amount_range, transfers_to_amount_range, transfers_from_currency_format,
+// transfers_to_currency_format and transfers_note_not_blank. See context/feature-specs/2.5-transfers.md.
+model Transfer {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  fromAccountId String?  @map("from_account_id") @db.Uuid
+  fromAmount    Decimal  @map("from_amount") @db.Decimal(19, 4)
+  fromCurrency  String   @map("from_currency") @db.Char(3)
+  toAccountId   String?  @map("to_account_id") @db.Uuid
+  // Equal to fromAmount when both sides share a currency (transfers_amounts_match).
+  toAmount      Decimal  @map("to_amount") @db.Decimal(19, 4)
+  toCurrency    String   @map("to_currency") @db.Char(3)
+  occurredOn    DateTime @map("occurred_on") @db.Date
+  // Optional (Question D); null for none, never blank.
+  note          String?  @db.VarChar(100)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  fromAccount Account?     @relation("TransferFrom", fields: [fromAccountId, userId, fromCurrency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
+  toAccount   Account?     @relation("TransferTo", fields: [toAccountId, userId, toCurrency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
+  fee         Transaction?
+
+  // The target of the fee's composite foreign key.
+  @@unique([id, userId])
+  @@index([userId, occurredOn(sort: Desc), createdAt(sort: Desc)])
+  @@index([userId, fromAccountId])
+  @@index([userId, toAccountId])
+  @@map("transfers")
 }

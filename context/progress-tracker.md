@@ -13,13 +13,11 @@ Update this file after every meaningful implementation change.
   Units 2.1 (money module) and 2.2 (transaction create, edit and delete) are complete and in production
   (pull request #9, `46bb974`, 2026-11-27). Unit 2.3, categories and tags, is complete and in production
   (pull request #10, `50b4d9e`, 2026-11-27). Unit 2.4, Accounts (`context/feature-specs/2.4-accounts.md`),
-  is built on `development` (2026-11-29), not yet committed. The owner's hand checks 8.1 to 8.9 passed
-  (2026-11-29), and the owner's UI changes of the same day are built: an own page for each account and
-  transaction (Edit in a dialog, Delete with a confirmation), and status messages that hide by themselves.
-  Next: the owner's look at them, then the go to commit and push (CI's `db` job then runs the new database
-  tests), and, before the merge,
-  the production backup, deleting production's transactions and `migrate deploy` (Manual Task 3). Then
-  unit 2.5, transfers.
+  is complete and in production (pull request #12, `823e2fa`, 2026-12-01), with the owner's UI changes
+  (own pages for accounts and transactions, status pop-ups, Add transaction in a dialog, the phone Back
+  button and back gesture). Unit 2.5, transfers (`context/feature-specs/2.5-transfers.md`), is built on
+  `development` and committed (spec approved 2026-12-01; the owner's hand checks passed 2026-12-01),
+  waiting for CI's `db` job and the production migration before the merge.
 
 ## Completed
 
@@ -209,6 +207,38 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
+- **Unit 2.5: transfers between accounts** (`context/feature-specs/2.5-transfers.md`; spec approved and
+  the go given on 2026-12-01, with the owner's answers A to H and F1 to F4). Done:
+  - Step 1 checks on development (rolled-back probes, no rows left): a null side passes its composite key
+    (`MATCH SIMPLE`); each refusal names its own constraint (both side keys, the fee key, the unique fee
+    index, every check); a transfer blocks its account's currency change and delete; the partial name
+    index lets a deleted account's name be reused.
+  - Migration `20261201030209_transfers` (generated with `migrate diff`, hand-added RLS, eight checks,
+    `transactions_transfer_fee_is_expense`, and `accounts_user_id_name_key` recreated `WHERE deleted_at
+    IS NULL`), applied to development with `migrate dev`, `prisma generate` by hand; a `--create-only`
+    check came out empty (no drift) and was removed. Development check: eight tables, owner `prisma`, RLS
+    on and not forced, grants for `prisma` only, no policies, the expected constraints.
+  - `lib/validation/transfer.ts`, `lib/db/transfers.ts`, `lib/activity/recent.ts`; the fee helpers and
+    filters in `lib/db/transactions.ts`; balances with transfers and the new delete (hide or delete with
+    history, name always typed) in `lib/db/accounts.ts`; the transfer actions and the new account delete
+    input.
+  - UI: the Add dialog's three tabs carrying the draft, the transfer form, two rows per transfer, the
+    transfer page with Edit and Delete, the fee's page with View transfer, "(deleted)" wording, the new
+    account delete dialog. An edited transaction on a deleted account keeps it in its Account select.
+  - Tests: `npm test` 975 passed (unit tests for validation, actions, wording, the merge and the pages);
+    lint, typecheck and build pass. Playwright on port 3100, the full suite: 170 passed (one earlier run
+    had a one-off server error on the phone run of the Transactions list while other tests saved on the
+    same account; it didn't come back in the next full run). The new `tests/db/transfers.test.ts` and the
+    updated database tests typecheck but run only in CI's `db` job, on the next push.
+  - Found while testing: (1) the e2e clean-up would have hidden test accounts instead of deleting them
+    (the box is unticked by default); `deleteAccounts` now ticks it; (2) both tab forms are in the
+    document, so e2e label lookups for Amount and Date are scoped to visible fields; (3) a fee showed
+    above its own transfer's rows (same entry time); the merge now puts it right after them.
+  - UI review: UI UX Pro Max (native radios for the tabs, confirmation before deletes, success messages,
+    44px targets on phones) and screenshots at 375, 768, 1024 and 1440px, light and dark, then deleted.
+  - Development afterwards: the owner's 3 accounts and 1 transaction; no transfers, fees, hidden
+    accounts or test data.
+
 - **Unit 2.4: accounts and balances** (`context/feature-specs/2.4-accounts.md`; spec approved and the go
   given on 2026-11-29, after the owner deleted the development transactions). Done:
   - Step 1 checks: a read-only count found 0 development transactions. A rolled-back probe on development
@@ -268,8 +298,11 @@ Update this file after every meaningful implementation change.
     (previous app page of the tab, else the parent list); the avatar sits in the top bar (a 36px circle in
     its 44px button); no breadcrumb on any page on phones; the back gesture closes the top dialog, which
     keeps its ✕. `npm test` 916 passed; lint, typecheck, build pass;
-    Playwright full suite 165 passed, 23 skipped. Not committed. Next: the owner's look, commit and push,
-    CI, then the merge into `main` and production checks 8.1, 8.2, 8.3 and 8.6.
+    Playwright full suite 165 passed, 23 skipped.
+  - Both UI changes (the Add dialog and the phone navigation) committed as `7039a4a` and pushed to
+    `development` (2026-12-01); CI passed.
+  - Merged into `main` with pull request #12 (`823e2fa`); production checks 8.1, 8.2, 8.3 and 8.6 pass
+    (owner, 2026-12-01). Complete.
 
 - **Unit 2.3: categories and tags** (`context/feature-specs/2.3-categories-and-tags.md`; spec approved and
   the go given on 2026-11-27, with the recommended answers to Questions A to F). Done:
@@ -471,11 +504,11 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
       complete 2026-11-27, in production)
 - [x] Categories and tags (unit 2.3, `context/feature-specs/2.3-categories-and-tags.md`: complete
       2026-11-27, in production)
-- [ ] Accounts and balances: each transaction's account, each account's balance (unit 2.4, added by
-      the owner on 2026-11-27; `context/feature-specs/2.4-accounts.md`, built 2026-11-29, waiting for hand
-      checks, CI and the production migration)
+- [x] Accounts and balances: each transaction's account, each account's balance (unit 2.4, added by
+      the owner on 2026-11-27; `context/feature-specs/2.4-accounts.md`: complete 2026-12-01, in
+      production)
 - [ ] Transfers between the user's own accounts (unit 2.5, added by the owner on 2026-11-28, 2.4 spec
-      Question G; no spec yet)
+      Question G; `context/feature-specs/2.5-transfers.md`: built 2026-12-01, hand checks passed)
 - [ ] Transaction history with date, category, tag and account filters, showing transfers (unit 2.6)
 - [ ] Notes and receipt attachments in private storage (unit 2.7)
 
@@ -785,6 +818,12 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   2026-12-01. No new dependency: the Navigation API where the browser has it, else an index in
   `history.state`; each open dialog adds a same-address history entry. Every later sub-page and dialog
   follows it (`architecture.md` → Navigation History).
+
+- **Transfers are one row with two sides; deleting an account offers a choice:** owner's answers to the
+  2.5 spec (2026-12-01). A transfer is never income or expense; its fee is an ordinary linked expense. In
+  the list it shows as two rows, sent and received. Deleting an archived account with history either
+  hides it (`deleted_at`, history kept) or deletes its own entries, and never changes another account's
+  balance; the name is typed either way. This replaces 2.4's Question E2 rule.
 
 ## Session Notes
 

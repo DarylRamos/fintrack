@@ -97,15 +97,15 @@ export type AccountValues = z.output<typeof accountSchema>;
 // An account's ID, checked before any query, so a malformed one never reaches Postgres.
 export const accountIdSchema = z.uuid();
 
-// Whether `typed` confirms deleting the account called `name` (Question E2): the same name ignoring case
-// and surrounding spaces. Used by the delete dialog and again by the data layer.
+// Whether `typed` confirms deleting the account called `name` (Question E2; unit 2.5, F4): the same name
+// ignoring case and surrounding spaces. Used by the delete dialog and again by the data layer.
 export function nameMatches(typed: string, name: string): boolean {
   return typed.trim().toLowerCase() === name.trim().toLowerCase();
 }
 
 export const CONFIRM_NAME_MESSAGE = "Type the account's name to confirm.";
 
-// What the user typed in the delete dialog, or null when the account has no transactions to confirm.
+// What the user typed in the delete dialog, or null when the account has no history to confirm.
 export const confirmNameSchema = z.union(
   [
     z
@@ -116,3 +116,15 @@ export const confirmNameSchema = z.union(
   ],
   { error: CONFIRM_NAME_MESSAGE },
 );
+
+// The delete dialog's choices (unit 2.5): the checkbox "Also delete its transactions" (owner's answer F)
+// and the typed name, which the data layer requires for any account with history, checked or not (F4).
+export const deleteAccountSchema = z.object(
+  {
+    deleteHistory: z.boolean({ error: "Choose whether to delete its transactions." }),
+    confirmName: confirmNameSchema,
+  },
+  { error: CONFIRM_NAME_MESSAGE },
+);
+
+export type DeleteAccountInput = z.input<typeof deleteAccountSchema>;

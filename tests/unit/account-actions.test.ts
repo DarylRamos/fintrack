@@ -53,6 +53,7 @@ const saved: AccountView = {
   balance: "-1250.50",
   archived: false,
   transactionCount: 0,
+  transferCount: 0,
 };
 const notSignedIn = { error: { code: "NOT_SIGNED_IN", message: "Your session has ended. Sign in again." } };
 const notFound = { error: { code: "NOT_FOUND", message: "That account no longer exists." } };
@@ -174,7 +175,7 @@ describe("updateAccount", () => {
     expect(await updateAccount(id, valid)).toMatchObject({
       error: {
         code: "INVALID_INPUT",
-        fieldErrors: { currency: ["Transactions use this account, so its currency can't change."] },
+        fieldErrors: { currency: ["Transactions or transfers use this account, so its currency can't change."] },
       },
     });
   });
@@ -226,39 +227,58 @@ describe("setAccountArchived", () => {
 });
 
 describe("deleteAccount", () => {
+  // The dialog's choices (unit 2.5): the checkbox and the typed name (owner's answers F and F4).
+  const keep = { deleteHistory: false, confirmName: null };
+
   test("refuses a browser without a finished session", async () => {
     vi.mocked(getSignedInUser).mockResolvedValue(null);
-    expect(await deleteAccount(id, null)).toEqual(notSignedIn);
+    expect(await deleteAccount(id, keep)).toEqual(notSignedIn);
     expect(data.deleteAccount).not.toHaveBeenCalled();
   });
 
   test("a malformed ID is NOT_FOUND, with no query", async () => {
-    expect(await deleteAccount("x", null)).toEqual(notFound);
+    expect(await deleteAccount("x", keep)).toEqual(notFound);
     expect(data.deleteAccount).not.toHaveBeenCalled();
   });
 
-  test("a bad confirmation is the confirmName field error, with no query", async () => {
-    for (const confirmName of [42, "a".repeat(41), undefined]) {
-      expect(await deleteAccount(id, confirmName)).toMatchObject({
+  test("bad choices are the confirmName field error, with no query", async () => {
+    for (const options of [
+      null,
+      "Secret wallet 7c1d",
+      { deleteHistory: true, confirmName: 42 },
+      { deleteHistory: true, confirmName: "a".repeat(41) },
+      { deleteHistory: "yes", confirmName: "Secret wallet 7c1d" },
+      { confirmName: "Secret wallet 7c1d" },
+    ]) {
+      expect(await deleteAccount(id, options)).toMatchObject({
         error: { code: "INVALID_INPUT", fieldErrors: { confirmName: ["Type the account's name to confirm."] } },
       });
     }
     expect(data.deleteAccount).not.toHaveBeenCalled();
   });
 
-  test("passes the typed name through, trimmed, for the session's user, then goes to the list", async () => {
-    expect(await redirectOf(deleteAccount(id, "  secret wallet 7c1d "))).toBe("/accounts?done=deleted-all");
-    expect(data.deleteAccount).toHaveBeenCalledWith(user.userId, id, "secret wallet 7c1d");
-    expect(await redirectOf(deleteAccount(id, null))).toBe("/accounts?done=deleted");
-    expect(data.deleteAccount).toHaveBeenLastCalledWith(user.userId, id, null);
+  test("passes the choices through, the name trimmed, for the session's user, then goes to the list", async () => {
+    const all = { deleteHistory: true, confirmName: "  secret wallet 7c1d " };
+    expect(await redirectOf(deleteAccount(id, all))).toBe("/accounts?done=deleted-all");
+    expect(data.deleteAccount).toHaveBeenCalledWith(user.userId, id, {
+      deleteHistory: true,
+      confirmName: "secret wallet 7c1d",
+    });
+
+    const hide = { deleteHistory: false, confirmName: "Secret wallet 7c1d" };
+    expect(await redirectOf(deleteAccount(id, hide))).toBe("/accounts?done=deleted");
+    expect(data.deleteAccount).toHaveBeenLastCalledWith(user.userId, id, hide);
+
+    expect(await redirectOf(deleteAccount(id, keep))).toBe("/accounts?done=deleted");
+    expect(data.deleteAccount).toHaveBeenLastCalledWith(user.userId, id, keep);
   });
 
   test("maps each answer to its result", async () => {
     vi.mocked(data.deleteAccount).mockResolvedValue("missing");
-    expect(await deleteAccount(id, null)).toEqual(notFound);
+    expect(await deleteAccount(id, keep)).toEqual(notFound);
 
     vi.mocked(data.deleteAccount).mockResolvedValue("in-use");
-    expect(await deleteAccount(id, null)).toEqual({
+    expect(await deleteAccount(id, keep)).toEqual({
       error: {
         code: "IN_USE",
         message: "Transactions use this account. Archive it first to delete it with its transactions.",
@@ -266,7 +286,7 @@ describe("deleteAccount", () => {
     });
 
     vi.mocked(data.deleteAccount).mockResolvedValue("confirm");
-    expect(await deleteAccount(id, "wrong")).toEqual({
+    expect(await deleteAccount(id, { deleteHistory: false, confirmName: "wrong" })).toEqual({
       error: {
         code: "INVALID_INPUT",
         message: "Check the highlighted fields.",
@@ -277,7 +297,7 @@ describe("deleteAccount", () => {
 
   test("a failure returns DELETE_FAILED and logs nothing about the account", async () => {
     vi.mocked(data.deleteAccount).mockRejectedValue(dbError());
-    expect(await deleteAccount(id, "Secret wallet 7c1d")).toEqual({
+    expect(await deleteAccount(id, { deleteHistory: true, confirmName: "Secret wallet 7c1d" })).toEqual({
       error: { code: "DELETE_FAILED", message: "Couldn't delete this account. Try again." },
     });
     expect(logged()).toContain("[accounts] deleteAccount failed: PrismaClientKnownRequestError (P1001)");

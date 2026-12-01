@@ -99,6 +99,7 @@ describe("create, edit, archive, restore and delete", () => {
       balance: "-1200.00",
       archived: false,
       transactionCount: 0,
+      transferCount: 0,
     });
     expect(await listAccounts(userId)).toEqual([created]);
   });
@@ -126,13 +127,13 @@ describe("create, edit, archive, restore and delete", () => {
     expect(await setAccountArchived(userId, created.id, false)).toBe(true);
     expect((await listAccounts(userId))[0].archived).toBe(false);
 
-    expect(await deleteAccount(userId, created.id, null)).toBe("deleted");
+    expect(await deleteAccount(userId, created.id, { deleteHistory: false, confirmName: null })).toBe("deleted");
     expect(await listAccounts(userId)).toEqual([]);
-    expect(await deleteAccount(userId, created.id, null)).toBe("missing");
+    expect(await deleteAccount(userId, created.id, { deleteHistory: false, confirmName: null })).toBe("missing");
 
     const archived = await createAccount(userId, account({ name: "Old" }));
     await setAccountArchived(userId, archived.id, true);
-    expect(await deleteAccount(userId, archived.id, null)).toBe("deleted");
+    expect(await deleteAccount(userId, archived.id, { deleteHistory: false, confirmName: null })).toBe("deleted");
     expect(await countRows("accounts", userId)).toBe(0);
   });
 
@@ -164,16 +165,18 @@ describe("create, edit, archive, restore and delete", () => {
     expect(await updateAccount(userId, randomUUID(), account())).toBeNull();
     expect(await setAccountArchived(userId, randomUUID(), true)).toBe(false);
     expect(await setAccountArchived(userId, randomUUID(), false)).toBe(false);
-    expect(await deleteAccount(userId, randomUUID(), "Cash")).toBe("missing");
+    expect(await deleteAccount(userId, randomUUID(), { deleteHistory: true, confirmName: "Cash" })).toBe("missing");
   });
 });
 
+// Unit 2.5 added the checkbox: checked keeps 2.4's result for an account without transfers. Unchecked,
+// and transfers, are in transfers.test.ts.
 describe("deleting an account with transactions (Question E2)", () => {
   test("an active used account answers in-use, and nothing changes", async () => {
     const userId = randomUUID();
     const cash = await createAccount(userId, account());
     await createTransaction(userId, transaction(cash.id));
-    expect(await deleteAccount(userId, cash.id, "Cash")).toBe("in-use");
+    expect(await deleteAccount(userId, cash.id, { deleteHistory: true, confirmName: "Cash" })).toBe("in-use");
     expect(await balanceOf(userId, cash.id)).toEqual({ balance: "-10.00", transactionCount: 1 });
   });
 
@@ -189,11 +192,11 @@ describe("deleting an account with transactions (Question E2)", () => {
     await setAccountArchived(userId, gcash.id, true);
 
     for (const typed of [null, "", "G Cash", "Cash"]) {
-      expect(await deleteAccount(userId, gcash.id, typed)).toBe("confirm");
+      expect(await deleteAccount(userId, gcash.id, { deleteHistory: true, confirmName: typed })).toBe("confirm");
     }
     expect(await countRows("transactions", userId)).toBe(3);
 
-    expect(await deleteAccount(userId, gcash.id, "  gcash ")).toBe("deleted");
+    expect(await deleteAccount(userId, gcash.id, { deleteHistory: true, confirmName: "  gcash " })).toBe("deleted");
     expect((await listAccounts(userId)).map((item) => item.id)).toEqual([cash.id]);
     for (const gone of onGcash) {
       expect(await getTransaction(userId, gone.id)).toBeNull();
@@ -213,7 +216,7 @@ describe("deleting an account with transactions (Question E2)", () => {
     const old = await createAccount(userId, account({ name: "Old" }));
     await createTransaction(userId, transaction(old.id, { categoryId: rows[0].id }));
     await setAccountArchived(userId, old.id, true);
-    expect(await deleteAccount(userId, old.id, "old")).toBe("deleted");
+    expect(await deleteAccount(userId, old.id, { deleteHistory: true, confirmName: "old" })).toBe("deleted");
     expect(await countRows("transactions", userId)).toBe(0);
     const categories = await client.query("select 1 from categories where id = $1", [rows[0].id]);
     expect(categories.rowCount).toBe(1);
@@ -277,10 +280,10 @@ describe("a transaction's account", () => {
     const bank = await createAccount(userId, account({ name: "Bank", kind: "bank" }));
     const yen = await createAccount(userId, account({ name: "Yen", currency: "JPY" }));
     const created = await createTransaction(userId, transaction(cash.id));
-    expect(created.account).toEqual({ id: cash.id, name: "Cash", archived: false });
+    expect(created.account).toEqual({ id: cash.id, name: "Cash", archived: false, deleted: false });
 
     expect(await updateTransaction(userId, created.id, transaction(bank.id))).toMatchObject({
-      account: { id: bank.id, name: "Bank", archived: false },
+      account: { id: bank.id, name: "Bank", archived: false, deleted: false },
     });
     expect(
       await updateTransaction(userId, created.id, transaction(yen.id, { currency: "JPY", amount: "1500" })),
@@ -289,7 +292,7 @@ describe("a transaction's account", () => {
     expect(await balanceOf(userId, yen.id)).toEqual({ balance: "-1500", transactionCount: 1 });
 
     await setAccountArchived(userId, yen.id, true);
-    expect((await getTransaction(userId, created.id))?.account).toEqual({ id: yen.id, name: "Yen", archived: true });
+    expect((await getTransaction(userId, created.id))?.account).toEqual({ id: yen.id, name: "Yen", archived: true, deleted: false });
     // Archiving is a display rule: the server still accepts the user's own archived account.
     expect(await updateTransaction(userId, created.id, transaction(yen.id, { currency: "JPY", amount: "1000" }))).toMatchObject({
       amount: "1000",
@@ -335,11 +338,11 @@ describe("one user never sees, changes or deletes another user's accounts", () =
     expect(await getAccount(userA, randomUUID())).toBeNull();
     expect(await updateAccount(userB, mine.id, account({ name: "Changed by B" }))).toBeNull();
     expect(await setAccountArchived(userB, mine.id, true)).toBe(false);
-    expect(await deleteAccount(userB, mine.id, null)).toBe("missing");
+    expect(await deleteAccount(userB, mine.id, { deleteHistory: false, confirmName: null })).toBe("missing");
 
     await setAccountArchived(userA, mine.id, true);
     expect(await setAccountArchived(userB, mine.id, false)).toBe(false);
-    expect(await deleteAccount(userB, mine.id, "A's secret account")).toBe("missing");
+    expect(await deleteAccount(userB, mine.id, { deleteHistory: true, confirmName: "A's secret account" })).toBe("missing");
 
     const [stillMine] = await listAccounts(userA);
     expect(stillMine).toEqual({ ...mine, balance: "90.00", archived: true, transactionCount: 1 });
