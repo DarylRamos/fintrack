@@ -2,46 +2,73 @@ import { Suspense } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth/session";
-import { listAccounts } from "@/lib/db/accounts";
+import { listAccounts, listFilterAccounts } from "@/lib/db/accounts";
 import { listCategories } from "@/lib/db/categories";
+import { HISTORY_PAGE_SIZE, listHistory } from "@/lib/db/history";
 import { getProfile } from "@/lib/db/profiles";
-import { listTagNames } from "@/lib/db/tags";
-import { mergeRecent } from "@/lib/activity/recent";
-import { listRecentTransactions } from "@/lib/db/transactions";
-import { listRecentTransfers } from "@/lib/db/transfers";
+import { listTagNames, listTags } from "@/lib/db/tags";
+import { hasFilters, ownFilters, parseHistoryParams, type SearchParamsRecord } from "@/lib/validation/history";
 
-import { RECENT_TRANSACTIONS_LIMIT, TransactionListView } from "./transaction-list-view";
+import { TransactionListView } from "./transaction-list-view";
 
-// The Transactions page's content (unit 2.2), read at request time behind Suspense so the page shell
-// stays static; the skeleton keeps the toolbar's and five rows' height. The Add dialog's lists are read
-// in parallel with the transactions (owner's UI change of 2026-11-30); a new transaction never lists an
-// archived account (unit 2.4). Unit 2.5: transfers are read in parallel and merged in, each as a sent
-// and a received row (lib/activity/recent.ts), until unit 2.6's history query replaces this.
-async function RecentTransactions() {
-  const user = await requireUser();
-  const [transactions, transfers, categories, tagSuggestions, accounts, { preferredCurrency }] = await Promise.all([
-    listRecentTransactions(user.userId, RECENT_TRANSACTIONS_LIMIT),
-    listRecentTransfers(user.userId, RECENT_TRANSACTIONS_LIMIT),
-    listCategories(user.userId),
-    listTagNames(user.userId),
-    listAccounts(user.userId),
-    getProfile(user.userId),
-  ]);
+// The Transactions page's content: since unit 2.6 the full history, read at request time behind Suspense
+// so the page shell stays static (the address's search parameters are read in here, not in the page). The
+// address's filters are parsed (a bad value is ignored), then the IDs are checked against the user's own
+// lists, read in parallel with the Add dialog's (owner's UI change of 2026-11-30), so the history query
+// only ever sees the user's own IDs; then one page of the history is read (in parallel with the lists
+// when the address holds no ID). A new transaction never lists an archived account (unit 2.4). See
+// context/feature-specs/2.6-transaction-history-filters.md, Pages and UI.
+async function TransactionHistory({ searchParams }: { searchParams: Promise<SearchParamsRecord> }) {
+  const [user, params] = await Promise.all([requireUser(), searchParams]);
+  const parsed = parseHistoryParams(params);
+  // With no ID in the address (the usual case, and every refresh after Add) there is nothing to check, so
+  // the history is read in parallel with the lists: one round trip fewer.
+  const hasIds = parsed.filters.accountId !== null || parsed.filters.categoryId !== null || parsed.filters.tagId !== null;
+  const [categories, tagSuggestions, accounts, { preferredCurrency }, filterAccounts, tags, unchecked] =
+    await Promise.all([
+      listCategories(user.userId),
+      listTagNames(user.userId),
+      listAccounts(user.userId),
+      getProfile(user.userId),
+      listFilterAccounts(user.userId),
+      listTags(user.userId),
+      hasIds ? null : listHistory(user.userId, parsed.filters, parsed.page),
+    ]);
+  const filters = ownFilters(parsed.filters, {
+    accountIds: filterAccounts.map((account) => account.id),
+    categories,
+    tagIds: tags.map((tag) => tag.id),
+  });
+  const history = unchecked ?? (await listHistory(user.userId, filters, parsed.page));
+  // The fields show the user's own filters, and From and To as typed (even reversed, with To's message).
+  const address = { ...filters, from: parsed.dates.from, to: parsed.dates.to };
   const lists = {
     categories,
     tagSuggestions,
     accounts: accounts.filter((account) => !account.archived),
     preferredCurrency,
   };
-  const { rows, hasMore } = mergeRecent(transactions, transfers, RECENT_TRANSACTIONS_LIMIT);
-  return <TransactionListView rows={rows} hasMore={hasMore} lists={lists} />;
+  return (
+    <TransactionListView
+      history={{ ...history, pageSize: HISTORY_PAGE_SIZE }}
+      address={address}
+      filtered={hasFilters(address)}
+      filterLists={{ accounts: filterAccounts, categories, tags }}
+      lists={lists}
+    />
+  );
 }
 
+// The toolbar, the result line with the Filters button, and five rows.
 function TransactionListSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-hidden="true">
-      <div className="flex sm:justify-end">
+      <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
         <Skeleton className="h-11 w-full rounded-lg sm:h-9 sm:w-40" />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-9 w-24 rounded-lg sm:h-8" />
       </div>
       <div className="divide-y divide-line rounded-xl border border-line bg-surface">
         {[0, 1, 2, 3, 4].map((index) => (
@@ -58,10 +85,10 @@ function TransactionListSkeleton() {
   );
 }
 
-export function TransactionList() {
+export function TransactionList({ searchParams }: { searchParams: Promise<SearchParamsRecord> }) {
   return (
     <Suspense fallback={<TransactionListSkeleton />}>
-      <RecentTransactions />
+      <TransactionHistory searchParams={searchParams} />
     </Suspense>
   );
 }

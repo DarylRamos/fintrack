@@ -2,26 +2,32 @@ import Link from "next/link";
 
 import { entryAccountName } from "@/components/accounts/account-text";
 import { transferRowLabel, transferRowText } from "@/components/transfers/transfer-text";
-import type { ActivityRow, TransferSideName } from "@/lib/activity/recent";
+import type { CategoryView } from "@/lib/categories/starter";
+import type { FilterAccount } from "@/lib/db/accounts";
+import type { HistoryRow, TransferSideName } from "@/lib/db/history";
 import type { TransactionView } from "@/lib/db/transactions";
 import type { TransferView } from "@/lib/db/transfers";
 import { formatCalendarDate } from "@/lib/dates";
+import { HISTORY_PATH } from "@/lib/history/params";
+import type { HistoryFilters as Filters } from "@/lib/validation/history";
 
 import { AddTransactionArea, AddTransactionButton } from "./add-transaction";
 import { signedAmount, TYPE_LABELS } from "./amount-text";
+import { HistoryFilters } from "./history-filters";
+import { HistoryPager } from "./history-pager";
+import { historyResultText, NO_MATCH_TEXT } from "./history-text";
 import type { TransactionFormLists } from "./transaction-form";
 
-// The Transactions list (unit 2.2): the user's most recent transactions, newest first, each row one
-// link to the transaction's own page (its edit page until the owner's UI change of 2026-11-29). No hooks or data access, so it is render-tested directly; the page streams it
-// in with the data. Since unit 2.3 each row shows its category; tags show on the edit page (Question F).
-// Since unit 2.4 each row shows its account after the category. 2.6 replaces it with the full history
-// table. See context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
-// 2.4-accounts.md. Add transaction opens a dialog (add-transaction.tsx, owner's UI change of
-// 2026-11-30), which also shows the list's status messages. Since unit 2.5 the list mixes transactions
-// and transfers (lib/activity/recent.ts), each transfer as two rows, sent and received (owner's answer
-// G), both linking to the transfer's page.
-
-export const RECENT_TRANSACTIONS_LIMIT = 50;
+// The Transactions list (unit 2.2), since unit 2.6 the full history: every transaction and transfer side,
+// newest first, a page at a time, under the history's filters (history-filters.tsx) with the pager
+// (history-pager.tsx). Each row is one link to its item's own page (owner's UI change of 2026-11-29). No
+// hooks or data access here, so it is render-tested directly; the page streams it in with the data. Each
+// row shows its category (unit 2.3; tags show on the transaction's page, Question F) and its account (unit
+// 2.4). Unit 2.5: a transfer is two rows, sent and received (owner's answer G), both linking to the
+// transfer's page. Add transaction opens a dialog (add-transaction.tsx, owner's UI change of
+// 2026-11-30), which also shows the list's status messages. See
+// context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md, 2.4-accounts.md,
+// 2.5-transfers.md and 2.6-transaction-history-filters.md.
 
 function TransactionRow({ transaction }: { transaction: TransactionView }) {
   const amount = signedAmount(transaction);
@@ -79,18 +85,39 @@ function TransferRow({ transfer, side }: { transfer: TransferView; side: Transfe
   );
 }
 
-function rowKey(row: ActivityRow): string {
+function rowKey(row: HistoryRow): string {
   return row.kind === "transaction" ? row.transaction.id : `${row.transfer.id}-${row.side}`;
 }
 
+// The history's page as the list shows it.
+export interface HistoryListPage {
+  rows: HistoryRow[];
+  total: number;
+  page: number;
+  pageCount: number;
+  pageSize: number;
+}
+
+// What the filters offer: every account with entries (archived and deleted ones grouped), the user's
+// categories and tags.
+export interface HistoryFilterLists {
+  accounts: readonly FilterAccount[];
+  categories: readonly CategoryView[];
+  tags: readonly { id: string; name: string }[];
+}
+
 export function TransactionListView({
-  rows,
-  hasMore,
+  history,
+  address,
+  filtered,
+  filterLists,
   lists,
 }: {
-  // Transactions and transfer sides, newest first (unit 2.5).
-  rows: ActivityRow[];
-  hasMore: boolean;
+  history: HistoryListPage;
+  // The filters the address holds (the fields show them) and whether any is set.
+  address: Filters;
+  filtered: boolean;
+  filterLists: HistoryFilterLists;
   // The Add dialog's lists: categories, earlier tag names, active accounts, the preferred currency.
   lists: TransactionFormLists;
 }) {
@@ -98,7 +125,7 @@ export function TransactionListView({
   // the button from the empty state to the toolbar.
   return (
     <AddTransactionArea lists={lists}>
-      {rows.length === 0 ? (
+      {history.total === 0 && !filtered ? (
         <div className="flex flex-col">
           <section className="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-4 md:p-6">
             <p className="text-sm text-ink">No transactions yet.</p>
@@ -106,33 +133,55 @@ export function TransactionListView({
           </section>
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end sm:gap-3">
-            <AddTransactionButton />
-          </div>
-          <section
-            aria-labelledby="recent-transactions-heading"
-            className="overflow-hidden rounded-xl border border-line bg-surface"
-          >
-            <h2 id="recent-transactions-heading" className="sr-only">
-              Recent transactions
-            </h2>
-            <ul className="divide-y divide-line">
-              {rows.map((row) =>
-                row.kind === "transaction" ? (
-                  <TransactionRow key={rowKey(row)} transaction={row.transaction} />
-                ) : (
-                  <TransferRow key={rowKey(row)} transfer={row.transfer} side={row.side} />
-                ),
-              )}
-            </ul>
-          </section>
-          {hasMore ? (
-            <p className="text-xs text-ink-muted">
-              Showing your {RECENT_TRANSACTIONS_LIMIT} most recent transactions and transfers.
-            </p>
-          ) : null}
-        </div>
+        <HistoryFilters
+          address={address}
+          accounts={filterLists.accounts}
+          categories={filterLists.categories}
+          tags={filterLists.tags}
+          resultText={historyResultText(history.total, filtered)}
+          filtered={filtered}
+          toolbar={<AddTransactionButton />}
+        >
+          {history.rows.length === 0 ? (
+            <section className="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-4 md:p-6">
+              <p className="text-sm text-ink">{NO_MATCH_TEXT}</p>
+              <Link
+                href={HISTORY_PATH}
+                replace
+                scroll={false}
+                className="inline-flex min-h-11 cursor-pointer items-center rounded-sm text-sm font-medium sm:min-h-6 text-ink underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+              >
+                Clear filters
+              </Link>
+            </section>
+          ) : (
+            <section
+              aria-labelledby="transaction-history-heading"
+              className="overflow-hidden rounded-xl border border-line bg-surface"
+            >
+              <h2 id="transaction-history-heading" className="sr-only">
+                Transaction history
+              </h2>
+              <ul className="divide-y divide-line">
+                {history.rows.map((row) =>
+                  row.kind === "transaction" ? (
+                    <TransactionRow key={rowKey(row)} transaction={row.transaction} />
+                  ) : (
+                    <TransferRow key={rowKey(row)} transfer={row.transfer} side={row.side} />
+                  ),
+                )}
+              </ul>
+            </section>
+          )}
+          <HistoryPager
+            address={address}
+            page={history.page}
+            pageCount={history.pageCount}
+            pageSize={history.pageSize}
+            shown={history.rows.length}
+            total={history.total}
+          />
+        </HistoryFilters>
       )}
     </AddTransactionArea>
   );

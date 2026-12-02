@@ -1,6 +1,7 @@
 "use client";
 
-import { Archive, ArchiveRestore, Pencil, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ListFilter, Pencil, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
@@ -10,6 +11,8 @@ import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-
 import { settingsDangerButtonClass, settingsOutlineButtonClass } from "@/components/settings/styles";
 import { StatusToast, useStatusMessage } from "@/components/status/status-message";
 import { ACCOUNT_KIND_ICONS, ACCOUNT_KIND_LABELS } from "@/lib/accounts/kinds";
+import { EMPTY_FILTERS } from "@/lib/validation/history";
+import { historyHref } from "@/lib/history/params";
 import type { AccountView } from "@/lib/db/accounts";
 import { currencyName, isSupportedCurrency, type CurrencyCode } from "@/lib/money/currencies";
 import { cn } from "@/lib/utils";
@@ -24,7 +27,8 @@ import { DeleteAccountDialog } from "./delete-account-dialog";
 // Archive and Restore act at once. After either, the status and the refreshed page land together (one
 // transition), and the buttons stay off until then. Delete asks first (typing the name for an archived
 // account with transactions); then the action redirects to the list. An active account with
-// transactions can't be deleted, which the page says. See context/ui-context.md → Accounts.
+// transactions can't be deleted, which the page says. View transactions, first in the toolbar, opens the
+// history filtered to this account (unit 2.6, Question G). See context/ui-context.md → Accounts.
 
 const buttonWidth = "w-full sm:w-auto";
 
@@ -91,6 +95,13 @@ export function AccountDetailsView({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end sm:gap-3">
         <StatusToast message={message} messageKey={messageKey} onDismiss={() => show(null)} />
         <div className="flex flex-col gap-3 sm:flex-row">
+          <Link
+            href={historyHref({ ...EMPTY_FILTERS, accountId: account.id })}
+            className={cn(settingsOutlineButtonClass, buttonWidth)}
+          >
+            <ListFilter className="size-4" aria-hidden="true" />
+            View transactions
+          </Link>
           {actions.includes("edit") ? (
             <button
               type="button"

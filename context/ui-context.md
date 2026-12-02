@@ -19,7 +19,8 @@ The interface should feel calm, so the user's numbers stand out.
   stay the focus (owner's choice on 2026-11-24, from the Settings rework in unit 1.4).
 - **Few elements per screen:** one primary action per view. Reach any core function with
   minimal clicks.
-- **Quiet motion:** 150-250ms transitions on color and opacity for hover and state changes.
+- **Quiet motion:** 150-250ms transitions on color and opacity for hover and state changes, and the
+  Filters sheet's 250ms slide.
   No scroll animations. Respect `prefers-reduced-motion`. One exception: the sign-in panel's
   picture plays a one-time entrance animation on load (about 1.5s, then still); see Sign-In and
   Sign-Up.
@@ -294,6 +295,7 @@ Owner's UI change of 2026-12-01. Every dialog keeps its ✕ (top right) on every
   one. A dialog closed any other way (✕, Cancel, Escape, a save) leaves nothing behind, so the next Back
   leaves the page as usual.
 - While a delete is under way the dialog stays open, as with ✕ and Escape.
+- The Filters sheet follows it too, and keeps the filters chosen in it (`keepAddress`).
 - Every dialog follows this, through `useCloseOnBack` (code-standards.md → Next.js). The phone's slide-over
   menu doesn't yet (it closes as a menu link navigates, which the history entry would undo).
 
@@ -347,13 +349,33 @@ Owner's UI change of 2026-12-01. Every dialog keeps its ✕ (top right) on every
 ### Transactions
 
 Units 2.2, 2.3 (categories and tags) and 2.4 (accounts); since the owner's UI change of 2026-11-29 each
-transaction has its own page, with Edit in a dialog. The list waits for 2.6's full history table, filters
-and paging.
+transaction has its own page, with Edit in a dialog. Since unit 2.6 the list is the full history with
+filters and paging; rows are unchanged.
 
 - **List page:** the page header "Transactions"; a toolbar with the in-app primary **Add transaction**
-  (`Plus` icon) on the right from `sm` up (full width on phones). Below, one card of rows with thin dividers: the 50 most recent, latest
-  date first, with "Showing your 50 most recent transactions and transfers." under it when more exist
-  (unit 2.5: 50 rows, transfers' rows included).
+  (`Plus` icon) on the right from `sm` up (full width on phones). Below, one card of rows with thin dividers,
+  latest date first, 50 rows a page (transfers' rows included).
+- **Result line:** under the toolbar, on one row. Left: muted `text-xs`, polite live region, "312 transactions
+  and transfers", or "12 match your filters" with a **Clear filters** text button (44px tall on phones) that
+  returns to plain `/transactions`. Right: the small outline **Filters** button (`SlidersHorizontal`,
+  `text-xs`, "Filters · 2" with active filters; 36px tall on phones with a 44px touch area, 32px from `sm`).
+- **Filters sheet** (unit 2.6; owner's UI change of 2026-12-02, at every width): shadcn `Sheet`, "Filters",
+  that slides its whole width in from the right (250ms `ease-out`; out in 150ms `ease-in`; none with reduced motion),
+  up to `sm:max-w-sm`, leaving 48px of the page in view on phones. The fields scroll, one column, From and
+  To side by side from `sm`: **Search** (`Search` icon inside, "Description or note"), **Type**, **Account**
+  (active, then "Archived" and "Deleted" groups, "<name> · <CUR>"), **Date** (All dates, This month, Last
+  month, Last 3 months, This year, Last year, Custom range), **From**, **To**, **Category** (grouped
+  Expense/Income with All types; disabled with Transfers) and **Tag** (disabled with Transfers). IDs
+  `history-*`. A fixed footer: the result line (polite), **Clear filters** (outline) and **Show results**
+  (primary, closes); at 480px tall or less the whole sheet scrolls under its title instead. **Close** (`X`) is
+  44px on phones, 32px from `sm`. Only the sheet's line announces while it is open. Focus starts on the sheet, not Search (no phone keyboard), and returns to Filters. A
+  change applies at once and replaces the address; Search on Enter, blur or close. Back closes the sheet and
+  keeps the filters. From after To: "Choose a date on or after From." under To. While a change loads, the
+  rows and the sheet's result line dim (`opacity-60`, `aria-busy`).
+- **Pager** (more than one page): a `nav` "Pages" with outline **Previous** and **Next** links
+  (`ChevronLeft`/`ChevronRight`; icon-only with a screen-reader label on phones, 44px; `h-9` from `sm`) and
+  "Showing 51–100 of 312" (`tabular-nums`) between them; a missing end is a disabled button.
+- **No match:** in the card, "No transactions match these filters." and a **Clear filters** link.
 - **Row:** one link to the transaction's page (at least 56px tall, `--bg-muted` hover, inset focus ring), with an
   accessible name such as "Weekly shop, expense, Groceries, Cash, -SGD 45.00, 27 Nov 2026" (the category
   only when there is one). Left: the description (`font-medium`, truncated), then the date ("27 Nov 2026",
@@ -494,7 +516,8 @@ menu). See `context/feature-specs/2.4-accounts.md`.
   transactions deleted." after a delete on an account's page (`?done=`). They hide as all status messages
   do (Transactions).
 - **Account page** (`/accounts/<id>`): the name as the header, with the Accounts breadcrumb; a toolbar with,
-  on the right from `sm` up (stacked full width on phones), the
+  on the right from `sm` up (stacked full width on phones), first an outline **View transactions** link
+  (`ListFilter`, unit 2.6) to the history filtered to the account, then the
   outline buttons the account allows: **Edit** (`Pencil`), **Archive** (`Archive`) and **Delete**
   (`Trash2`, destructive outline) when unused, for an active account; **Restore** (`ArchiveRestore`) and
   **Delete** for an archived one. The buttons are off while an archive or restore runs. Then one card: a
@@ -544,7 +567,7 @@ menu). See `context/feature-specs/2.4-accounts.md`.
 - **Container:** a maximum width of about `max-w-6xl`, 16px side gutters on phones, and no horizontal
   page scroll. Check at 375, 768, 1024 and 1440px.
 - **Dashboard:** a row of up to four summary figures, then charts, then budget and goal summaries.
-- **Lists:** filters above the table. On phones, tables become stacked rows.
+- **Lists:** a Filters button above the table, opening a sheet from the right. On phones, tables become stacked rows.
 - **Create and edit:** a dialog for short forms and a separate page for longer ones. Transactions use pages
   (unit 2.2, Question A), since categories, tags, notes and a receipt join the form later.
 - **Modals:** centred, with a dimmed backdrop (shadcn's default adds a light blur), `rounded-xl`. Buttons

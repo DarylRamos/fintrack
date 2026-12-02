@@ -39,14 +39,8 @@ export interface TransactionView {
   account: { id: string; name: string; archived: boolean; deleted: boolean };
   // Unit 2.5: set only on a transfer's fee, which is changed only through its transfer (C2).
   transferId: string | null;
-  // When the row was entered (ISO), never shown: orders entries within a day (lib/activity/recent.ts).
+  // When the row was entered (ISO), never shown: orders entries within a day (lib/db/history.ts).
   createdAt: string;
-}
-
-export interface RecentTransactions {
-  items: TransactionView[];
-  // More rows exist beyond `limit`.
-  hasMore: boolean;
 }
 
 // A link was refused, and nothing was written: the category isn't one of the user's of the
@@ -136,7 +130,10 @@ function toView(row: TransactionRow): TransactionView {
     occurredOn: row.occurredOn.toISOString().slice(0, 10),
     description: row.description,
     category: row.category ? { id: row.category.id, name: row.category.name } : null,
-    tags: row.tags.map((link) => link.tag.name).sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })),
+    // A tag deleted between Prisma's statements (another save leaving it unused) comes back null; skip it.
+    tags: row.tags
+      .flatMap((link) => ((link.tag as typeof link.tag | null) === null ? [] : [link.tag.name]))
+      .sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })),
     account: {
       id: row.account.id,
       name: row.account.name,
@@ -146,6 +143,14 @@ function toView(row: TransactionRow): TransactionView {
     transferId: row.transferId,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+// Prisma reads each relation with its own statement (no relation joins), so an account deleted between
+// them (another request deleting the account with its history) comes back null although the schema
+// requires it (a tag too: see toView). Such a transaction is being deleted, so it reads as missing. Found in unit 2.6, when a
+// parallel Playwright run's clean-up raced the history and threw "Cannot read properties of null".
+function toViewIfWhole(row: TransactionRow): TransactionView | null {
+  return (row.account as TransactionRow["account"] | null) === null ? null : toView(row);
 }
 
 // A calendar date is written as that day's UTC midnight and read back as the UTC date, so no time zone
@@ -178,21 +183,20 @@ async function readView(tx: TxClient, userId: string, id: string): Promise<Trans
   return toView(await tx.transaction.findFirstOrThrow({ where: { id, userId }, select: viewFields }));
 }
 
-// The user's most recent transactions: latest date first, then the newest entry within a day.
-export async function listRecentTransactions(userId: string, limit: number): Promise<RecentTransactions> {
-  const rows = await db.transaction.findMany({
-    where: { userId },
-    orderBy: [{ occurredOn: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-    take: limit + 1,
-    select: viewFields,
-  });
-  return { items: rows.slice(0, limit).map(toView), hasMore: rows.length > limit };
+// The user's transactions with these IDs, in no particular order (unit 2.6: lib/db/history.ts picks
+// and orders the IDs, then puts these back in its order). Another user's ID matches nothing.
+export async function getTransactionViews(userId: string, ids: readonly string[]): Promise<TransactionView[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const rows = await db.transaction.findMany({ where: { userId, id: { in: [...ids] } }, select: viewFields });
+  return rows.map(toViewIfWhole).filter((view): view is TransactionView => view !== null);
 }
 
 // One of the user's transactions, or null when it is missing or belongs to someone else.
 export async function getTransaction(userId: string, id: string): Promise<TransactionView | null> {
   const row = await db.transaction.findFirst({ where: { id, userId }, select: viewFields });
-  return row ? toView(row) : null;
+  return row ? toViewIfWhole(row) : null;
 }
 
 // A new transaction can't leave a tag unused, so there's no clean-up. With no tags it is one query.

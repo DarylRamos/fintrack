@@ -13,7 +13,7 @@
 | File storage       | Supabase Storage (private bucket)          | Receipts and invoices                                  |
 | Validation, forms  | Zod + React Hook Form                      | Shared validation schemas and form state               |
 | Charts             | Recharts (through shadcn charts)           | Dashboard and report charts                            |
-| Tables             | TanStack Table                             | Transaction history sorting and filtering              |
+| Tables             | TanStack Table (not yet added)             | Phase 8's reports, if a sortable table is needed; unit 2.6's history keeps plain rows (Question A) |
 | Exchange rates     | Frankfurter (behind a provider interface)  | Current and historical daily rates; no API key         |
 | Scheduled jobs     | Vercel Schedules (path targets)            | Daily heartbeat, rate sync and recurring posting       |
 | Notifications      | In-app; Web Push in Release 2              | Budget and significant-transaction alerts              |
@@ -71,12 +71,15 @@ Resend.
 - `lib/db` — Prisma Client and all database access. Server-only. The shared client is
   `lib/db/client.ts`, and the generated client is in `lib/db/generated/` (git-ignored). One module per
   table: `profiles.ts` (`getProfile`, `saveProfile`, unit 1.5) is the only code that touches `profiles`;
-  `transactions.ts` (`listRecentTransactions`, `getTransaction`, `createTransaction`, `updateTransaction`,
+  `transactions.ts` (`getTransactionViews`, `getTransaction`, `createTransaction`, `updateTransaction`,
   `deleteTransaction`, unit 2.2) the only code that touches `transactions` and, since unit 2.3, its tag
   links in `transaction_tags`; `categories.ts` (`listCategories`, which seeds the starter set on a user's
   first read) the only code that touches `categories`; `tags.ts` (`listTagNames`, `resolveTags`,
-  `deleteUnusedTags`) the only code that touches `tags`. Helpers that run inside another module's database
-  transaction take its `TxClient` (`client.ts`).
+  `deleteUnusedTags`, `listTags`) the only code that touches `tags`. Helpers that run inside another module's database
+  transaction take its `TxClient` (`client.ts`). Unit 2.6: `history.ts` (`listHistory`) is a **read-only
+  cross-table module**: one `$queryRaw` orders and pages transactions and transfer sides together and
+  returns only kinds, IDs, sides and the total; the rows' views come from the owning modules
+  (`getTransactionViews`, `getTransferViews`). It never writes. Phase 8's reports follow this pattern.
 - `lib/actions` — `result.ts` (unit 2.2): the data actions' shared result shape (`ActionResult`,
   `failure`) and `logActionError` (only an error's name and Prisma code). No secrets, not server-only.
 - `lib/dates.ts` — `formatCalendarDate` ("27 Nov 2026", unit 2.2). No secrets.
@@ -119,7 +122,11 @@ Resend.
   Expense, Income and Transfer (`type-control.tsx`): both forms stay mounted while it is open, the other
   tab's hidden, and the shared fields (Account ↔ From, Amount, Date) carry across through each form's
   `ref` handle (`entry-draft.ts`, which also holds the forms' `AccountOption` type). The list mixes
-  transactions and transfers, each transfer as a sent and a received row.
+  transactions and transfers, each transfer as a sent and a received row. Since unit 2.6 the list is the
+  full history, 50 rows a page, with its filters in the address (`history-filters.tsx`, the Filters
+  button and sheet; `history-filter-form.tsx`, its fields; `history-pager.tsx`; `history-text.ts`): the page parses `searchParams` inside the list's
+  Suspense, keeps only the user's own IDs, then calls `listHistory`. A filter replaces the address
+  (`router.replace`); paging is plain links.
 - `components/transfers` — Transfers (unit 2.5): the transfer form (`transfer-form.tsx`, the Add dialog's
   Transfer tab and the Edit dialog), the transfer's page (`transfer-details.tsx`, a Server Component
   behind Suspense, and `transfer-details-view.tsx`), the delete dialog (`delete-transfer.tsx`) and the
@@ -128,16 +135,16 @@ Resend.
   and the phone Back button need no change; `/transactions/transfers` alone is a 404) and the Server
   Actions (`actions.ts`: create, update, delete). Delete redirects to
   `/transactions?done=transfer-deleted`.
-- `lib/activity` — `recent.ts` (unit 2.5): the Transactions list's merge of recent transactions and
-  transfers into rows, newest first, two per transfer. No database code. Unit 2.6's history query
-  replaces it.
+- `lib/history` — The history's address (`params.ts`: `historyHref`, `activeFilterCount`) and Date presets
+  (`presets.ts`), unit 2.6. Pure. The address's parsing and the own-ID check are in
+  `lib/validation/history.ts`. (Unit 2.5's `lib/activity/recent.ts` was removed by 2.6.)
 - `components/accounts` — The Accounts page (unit 2.4): the list (`account-list.tsx`, a Server Component
   behind Suspense; `accounts-view.tsx`, the client view with its status, the add dialog and
   `router.refresh()`), the row, one link (`account-row.tsx`), the wording and the actions an account
   allows (`account-text.ts`), the add and edit dialog shared with the transaction form
   (`account-form-dialog.tsx`) and the delete dialog (`delete-account-dialog.tsx`); the account's page
   (`account-details.tsx` and `account-details-view.tsx`, with Edit, Archive, Restore and Delete), since
-  the owner's UI change of 2026-11-29.
+  the owner's UI change of 2026-11-29; View transactions opens `/transactions?account=<id>` (unit 2.6).
 - `components/details` — The parts shared by an account's and a transaction's page: the definition list,
   the card and the loading skeleton (`detail-parts.tsx`).
 - `components/app-shell` — The sidebar, the phone top bar, the page header with the phone Back button
@@ -183,9 +190,17 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   dialog closed another way removes its entry with `history.back()`, and that pop is ignored; if the address
   changed while it was open (a delete that redirects), the entry is left, because going back would undo
   the redirect.
+- **A dialog that changes its page's address** (the history's Filters sheet, 2026-12-02) passes
+  `keepAddress`: `useCloseOnBack` remembers the latest address and history state, and when the dialog's
+  entry is popped (Back, or its own close) the listener writes them onto the entry underneath and stops the
+  event, so Next.js's router doesn't restore the old address. That needs the listener ahead of the router's,
+  and Chromium runs a window's listeners in the order added even with `capture`, so
+  `instrumentation-client.ts` (which runs before the router starts) calls `listenForBack()`. The entries and
+  the listener are in `components/app-shell/dialog-history.ts`. A component using it reads
+  `useSearchParams()`, so it re-renders as soon as the address changes.
 - **Rules.** Nothing else in the app calls `history.pushState`. `useDoneParam` removes `?done=` with
   `history.replaceState(null, …)` (Next.js's router syncs it; that entry loses the tracker's index, which
-  only matters on a list page, where there is no Back button). A dialog must not navigate as it closes
+  only matters on a list page, where there is no Back button). A dialog without `keepAddress` must not navigate as it closes
   (a link inside it): the `history.back()` that removes its entry could undo the navigation. That is why
   the phone's slide-over menu doesn't use the hook yet.
 

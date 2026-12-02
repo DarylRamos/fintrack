@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
+import { noteKeptAddress, pushDialogEntry } from "./dialog-history";
 import { accountNav, mainNav } from "./nav-items";
 
 // The browser history behind two phone behaviors (owner's UI change of 2026-12-01). See
@@ -19,7 +20,8 @@ import { accountNav, mainNav } from "./nav-items";
 //    and closes only the top dialog (the New account dialog over Add transaction, for example). A
 //    dialog closed any other way (✕, Cancel, Escape, a save) removes its entry with `history.back()`,
 //    so the next Back leaves the page as expected. When the address changed while the dialog was open
-//    (a delete that redirects), the entry is left alone: going back then would undo the redirect.
+//    (a delete that redirects), the entry is left alone: going back then would undo the redirect. The
+//    history's filters change their own page's address while open and close with it kept (`keepAddress`).
 //
 // Next.js keeps its own data in `history.state` (`__NA` and the page tree). Entries pushed here copy
 // that state, so its router treats them as its own and restores the same page; the custom index can be
@@ -104,62 +106,24 @@ export function NavigationHistoryTracker() {
 
 // --- Dialogs and the back gesture ---
 
-interface DialogEntry {
-  close: () => void;
-}
-
-const openDialogs: DialogEntry[] = [];
-let ownBacks = 0;
-// The window the listener is on (one per page load; the tests swap in their own).
-let listeningOn: Window | null = null;
-
-function onPopState() {
-  if (ownBacks > 0) {
-    // The pop a dialog's own close asked for.
-    ownBacks -= 1;
-    return;
-  }
-  openDialogs.pop()?.close();
-}
-
-// Adds a history entry for an open dialog; returns the function that removes it when the dialog
-// closes some other way. Exported for the tests.
-export function pushDialogEntry(close: () => void): () => void {
-  if (listeningOn !== window) {
-    window.addEventListener("popstate", onPopState);
-    listeningOn = window;
-  }
-  const entry: DialogEntry = { close };
-  const url = window.location.href;
-  window.history.pushState(window.history.state, "");
-  openDialogs.push(entry);
-
-  return () => {
-    const index = openDialogs.indexOf(entry);
-    if (index === -1) {
-      // Back already removed it.
-      return;
-    }
-    openDialogs.splice(index, 1);
-    if (window.location.href === url) {
-      ownBacks += 1;
-      window.history.back();
-    }
-  };
-}
-
 // Every dialog calls this with its open state and the way it closes (a rule since the owner's UI change
 // of 2026-12-01; see context/code-standards.md → Next.js).
-export function useCloseOnBack(open: boolean, onClose: () => void) {
+//
+// `keepAddress` is for a dialog that changes its own page's address while it is open (the history's
+// filters, with `router.replace`): closing it, Back included, keeps that address.
+export function useCloseOnBack(open: boolean, onClose: () => void, { keepAddress = false } = {}) {
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
+    if (keepAddress) {
+      noteKeptAddress();
+    }
   });
 
   useEffect(() => {
     if (!open) {
       return;
     }
-    return pushDialogEntry(() => closeRef.current());
-  }, [open]);
+    return pushDialogEntry(() => closeRef.current(), { keepAddress });
+  }, [open, keepAddress]);
 }

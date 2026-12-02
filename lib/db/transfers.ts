@@ -50,12 +50,6 @@ export interface TransferView {
   createdAt: string;
 }
 
-export interface RecentTransfers {
-  items: TransferView[];
-  // More rows exist beyond `limit`.
-  hasMore: boolean;
-}
-
 // Nothing was written: that side's account isn't one of the user's in that side's currency.
 export interface TransferRefused {
   error: "from" | "to";
@@ -189,15 +183,14 @@ async function readView(tx: TxClient, userId: string, id: string): Promise<Trans
   return toView(await tx.transfer.findFirstOrThrow({ where: { id, userId }, select: viewFields }));
 }
 
-// The user's most recent transfers: latest date first, then the newest entry within a day.
-export async function listRecentTransfers(userId: string, limit: number): Promise<RecentTransfers> {
-  const rows = await db.transfer.findMany({
-    where: { userId },
-    orderBy: [{ occurredOn: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-    take: limit + 1,
-    select: viewFields,
-  });
-  return { items: rows.slice(0, limit).map(toView), hasMore: rows.length > limit };
+// The user's transfers with these IDs, in no particular order (unit 2.6: lib/db/history.ts picks and
+// orders the IDs). Another user's ID matches nothing.
+export async function getTransferViews(userId: string, ids: readonly string[]): Promise<TransferView[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const rows = await db.transfer.findMany({ where: { userId, id: { in: [...ids] } }, select: viewFields });
+  return rows.map(toView);
 }
 
 // One of the user's transfers, or null when it is missing or belongs to someone else.

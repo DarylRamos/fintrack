@@ -12,11 +12,12 @@ import {
   setAccountArchived,
   updateAccount,
 } from "@/lib/db/accounts";
+import { listHistory } from "@/lib/db/history";
 import {
   createTransaction as createTransactionOrRefuse,
   deleteTransaction,
   getTransaction,
-  listRecentTransactions,
+  getTransactionViews,
   type TransactionView,
   updateTransaction,
 } from "@/lib/db/transactions";
@@ -24,12 +25,13 @@ import {
   createTransfer as createOrRefuse,
   deleteTransfer,
   getTransfer,
-  listRecentTransfers,
+  getTransferViews,
   type TransferView,
   updateTransfer,
 } from "@/lib/db/transfers";
 import type { CurrencyCode } from "@/lib/money/currencies";
 import type { AccountValues } from "@/lib/validation/account";
+import { EMPTY_FILTERS } from "@/lib/validation/history";
 import type { TransactionValues } from "@/lib/validation/transaction";
 import type { TransferValues } from "@/lib/validation/transfer";
 
@@ -232,19 +234,16 @@ describe("create, read, edit and delete", () => {
     expect(await getTransfer(userId, created.id)).toEqual(created);
   });
 
-  test("the list is newest first, with a limit", async () => {
+  test("getTransferViews reads the user's transfers by ID (unit 2.6; the history orders them)", async () => {
     const userId = randomUUID();
     const a = await createAccount(userId, "A");
     const b = await createAccount(userId, "B");
-    const older = await createTransfer(userId, transfer(a, b, { occurredOn: "2026-11-01" }));
     const first = await createTransfer(userId, transfer(a, b));
     const second = await createTransfer(userId, transfer(b, a));
-    const all = await listRecentTransfers(userId, 50);
-    expect(all.items.map((item) => item.id)).toEqual([second.id, first.id, older.id]);
-    expect(all.hasMore).toBe(false);
-    const limited = await listRecentTransfers(userId, 2);
-    expect(limited.items.map((item) => item.id)).toEqual([second.id, first.id]);
-    expect(limited.hasMore).toBe(true);
+    const views = await getTransferViews(userId, [second.id, first.id, randomUUID()]);
+    expect(views.map((view) => view.id).sort()).toEqual([first.id, second.id].sort());
+    expect(views.find((view) => view.id === first.id)).toEqual(first);
+    expect(await getTransferViews(userId, [])).toEqual([]);
   });
 });
 
@@ -397,12 +396,13 @@ describe("one user never sees, changes or deletes another user's transfers", () 
     const mine = await createTransfer(userA, transfer(a1, a2, { fee: "1.00", note: "A's note" }));
 
     expect(await getTransfer(userB, mine.id)).toBeNull();
-    expect((await listRecentTransfers(userB, 50)).items).toEqual([]);
+    expect(await getTransferViews(userB, [mine.id])).toEqual([]);
+    expect((await listHistory(userB, EMPTY_FILTERS, 1)).rows).toEqual([]);
     expect(await updateTransfer(userB, mine.id, transfer(b1, b2))).toBeNull();
     expect(await deleteTransfer(userB, mine.id)).toBe(false);
     expect(await getTransaction(userB, mine.fee!.transactionId)).toBeNull();
     expect(await deleteTransaction(userB, mine.fee!.transactionId)).toBe(false);
-    expect((await listRecentTransactions(userB, 50)).items).toEqual([]);
+    expect(await getTransactionViews(userB, [mine.fee!.transactionId])).toEqual([]);
 
     // B can't make a transfer from or to A's account.
     expect(await createOrRefuse(userB, transfer(b1, a2))).toEqual({ error: "to" });

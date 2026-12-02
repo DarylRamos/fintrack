@@ -1,6 +1,6 @@
 import { entryAccountName } from "@/components/accounts/account-text";
 import { signedAmount } from "@/components/transactions/amount-text";
-import type { TransferSideName } from "@/lib/activity/recent";
+import type { TransferSideName } from "@/lib/db/history";
 import type { TransferSide, TransferView } from "@/lib/db/transfers";
 import { isSupportedCurrency } from "@/lib/money/currencies";
 import { formatMoney } from "@/lib/money/format";

@@ -194,7 +194,8 @@ test.describe("signed in", () => {
       await expect(row(page, `Sent to a deleted account, transfer, ${cash}, -SGD${NBSP}30.00`)).toBeVisible();
       await expect(row(page, `Received from ${cash}, transfer, ${bank}`)).toHaveCount(0);
       await expect(row(page, `Transfer fee, expense, ${cash}`)).toBeVisible();
-      await row(page, "Sent to a deleted account, ").click();
+      // Named with its own account: other files' rows on the shared test account can read the same (unit 2.6).
+      await row(page, `Sent to a deleted account, transfer, ${cash}, `).click();
       await expect(page.getByText("Deleted account", { exact: true }).filter({ visible: true })).toBeVisible();
       await expect(page.getByRole("main").getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
     } finally {

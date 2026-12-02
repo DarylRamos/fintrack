@@ -6,11 +6,11 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/transactions",
 }));
 
+import { noteKeptAddress, pushDialogEntry } from "@/components/app-shell/dialog-history";
 import { PageHeader } from "@/components/app-shell/page-header";
 import {
   canGoBackFrom,
   isAppPath,
-  pushDialogEntry,
   type NavigationLike,
 } from "@/components/app-shell/navigation-history";
 
@@ -59,7 +59,9 @@ describe("canGoBackFrom", () => {
 function fakeBrowser() {
   const entries: { state: unknown; href: string }[] = [{ state: { __NA: true }, href: `${ORIGIN}/transactions` }];
   let index = 0;
-  const listeners: (() => void)[] = [];
+  const listeners: ((event: { stopImmediatePropagation: () => void }) => void)[] = [];
+  // Whether the last pop was kept from Next.js's router.
+  let stopped = false;
   const location = { href: entries[0].href, origin: ORIGIN };
   const history = {
     get state() {
@@ -70,21 +72,23 @@ function fakeBrowser() {
       entries.push({ state, href: location.href });
       index += 1;
     },
-    replaceState(state: unknown) {
-      entries[index] = { ...entries[index], state };
+    replaceState(state: unknown, _unused?: string, href?: string) {
+      entries[index] = { state, href: href ?? entries[index].href };
+      location.href = entries[index].href;
     },
     back() {
       queueMicrotask(() => {
         index -= 1;
         location.href = entries[index].href;
-        listeners.forEach((listener) => listener());
+        stopped = false;
+        listeners.forEach((listener) => listener({ stopImmediatePropagation: () => void (stopped = true) }));
       });
     },
   };
   const win = {
     history,
     location,
-    addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
+    addEventListener: (_type: string, listener: (typeof listeners)[number]) => listeners.push(listener),
   };
   return {
     win,
@@ -93,6 +97,9 @@ function fakeBrowser() {
     },
     get index() {
       return index;
+    },
+    get stopped() {
+      return stopped;
     },
     // The person's back gesture.
     goBack: () => history.back(),
@@ -183,6 +190,66 @@ describe("pushDialogEntry", () => {
     await settle();
     expect(browser.win.location.href).toBe(`${ORIGIN}/transactions?done=deleted`);
     expect(browser.index).toBe(2);
+  });
+});
+
+describe("pushDialogEntry with keepAddress (the history's filters)", () => {
+  const FILTERED = `${ORIGIN}/transactions?type=expense`;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function openAndFilter() {
+    const browser = fakeBrowser();
+    vi.stubGlobal("window", browser.win);
+    const close = vi.fn();
+    const release = pushDialogEntry(close, { keepAddress: true });
+    browser.win.history.replaceState({ __NA: true, tree: "filtered" }, "", FILTERED);
+    noteKeptAddress();
+    return { browser, close, release };
+  }
+
+  test("Back closes it and keeps the address, out of the router's sight", async () => {
+    const { browser, close, release } = openAndFilter();
+    browser.goBack();
+    await settle();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(browser.index).toBe(0);
+    expect(browser.win.location.href).toBe(FILTERED);
+    expect(browser.win.history.state).toEqual({ __NA: true, tree: "filtered" });
+    expect(browser.stopped).toBe(true);
+    release();
+    await settle();
+    expect(browser.index).toBe(0);
+  });
+
+  test("closing it another way removes its entry and keeps the address", async () => {
+    const { browser, close, release } = openAndFilter();
+    release();
+    await settle();
+    expect(close).not.toHaveBeenCalled();
+    expect(browser.index).toBe(0);
+    expect(browser.win.location.href).toBe(FILTERED);
+  });
+
+  test("an address that lands between the close and its pop is kept too", async () => {
+    const { browser, release } = openAndFilter();
+    release();
+    browser.win.history.replaceState({ __NA: true }, "", `${FILTERED}&q=tea`);
+    noteKeptAddress();
+    await settle();
+    expect(browser.index).toBe(0);
+    expect(browser.win.location.href).toBe(`${FILTERED}&q=tea`);
+  });
+
+  test("an ordinary dialog's pop still reaches the router", async () => {
+    const browser = fakeBrowser();
+    vi.stubGlobal("window", browser.win);
+    pushDialogEntry(vi.fn());
+    browser.goBack();
+    await settle();
+    expect(browser.stopped).toBe(false);
   });
 });
 

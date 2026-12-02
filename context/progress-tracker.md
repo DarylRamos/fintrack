@@ -15,9 +15,11 @@ Update this file after every meaningful implementation change.
   (pull request #10, `50b4d9e`, 2026-11-27). Unit 2.4, Accounts (`context/feature-specs/2.4-accounts.md`),
   is complete and in production (pull request #12, `823e2fa`, 2026-12-01), with the owner's UI changes
   (own pages for accounts and transactions, status pop-ups, Add transaction in a dialog, the phone Back
-  button and back gesture). Unit 2.5, transfers (`context/feature-specs/2.5-transfers.md`), is built on
-  `development` and committed (spec approved 2026-12-01; the owner's hand checks passed 2026-12-01),
-  waiting for CI's `db` job and the production migration before the merge.
+  button and back gesture). Unit 2.5, transfers (`context/feature-specs/2.5-transfers.md`), is complete
+  and in production (pull request #13, `43ad0f2`, 2026-12-01; production checks passed). Unit 2.6,
+  transaction history with filters (`context/feature-specs/2.6-transaction-history-filters.md`), was
+  approved with every recommended answer on 2026-12-02 and is built on `development`; the owner's hand
+  checks passed and gave the go to commit (2026-12-02). Next: CI, the merge and the production checks.
 
 ## Completed
 
@@ -207,6 +209,55 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
+- **Unit 2.6: transaction history with filters** (`context/feature-specs/2.6-transaction-history-filters.md`;
+  approved with all recommended answers, A to I, and the go given on 2026-12-02). Done:
+  - Step 1: the installed Next.js docs match the spec; a read-only `EXPLAIN` on development (random user
+    ID, no data read) showed every part of the history query on a `user_id`-led index, so no migration.
+  - `lib/db/history.ts` (`listHistory`), `getTransactionViews`, `getTransferViews`, `listFilterAccounts`,
+    `listTags`; `lib/validation/history.ts`, `lib/history/params.ts`, `lib/history/presets.ts`; the page,
+    `history-filters.tsx`, `history-pager.tsx`, `history-text.ts`; View transactions on the account page.
+    `lib/activity/recent.ts` and `listRecentTransactions`/`listRecentTransfers` removed.
+  - Found while building: Prisma sets `created_at` per row in the client, so a fee was entered a few ms
+    after its transfer and sorted above it (2.5's merge had the same flaw). A fee now sorts by its
+    transfer's entry time.
+  - Tests: new unit, render and database tests (`tests/db/history.test.ts` with cross-user checks) and
+    `tests/e2e/history.spec.ts` ("E2H"). Unit (1,039), lint, typecheck and build pass; the database tests
+    (89) pass on a throwaway local Postgres 17 in the session's scratchpad (as CI's); the history
+    Playwright spec passes against development.
+  - Parallel Playwright failures and the server `TypeError` (2026-12-02), found and fixed. The code before
+    2.6 passed the full parallel suite; 2.6 failed 4 saving tests per run (status-message timeouts) and
+    logged `Cannot read properties of null (reading 'id')`. Cause: Prisma reads each relation with its own
+    statement (no relation joins; confirmed by logging the SQL on a throwaway local Postgres), so a
+    transaction read while another request deleted its account with its history came back with
+    `account: null`, and a tag deleted in between with `tag: null`. The list's render threw, so the save's
+    refresh never landed and its status never showed. The race predates 2.6; the E2H spec's heavy use of
+    `/transactions` beside other files' clean-ups made it frequent. Fixed in `lib/db/transactions.ts`
+    (such a transaction reads as missing, such a tag is skipped) and `lib/db/history.ts` (a side whose
+    account vanished has no row). `transfers.spec.ts` now names its own account when clicking "Sent to a
+    deleted account". Two full parallel runs then passed (172 passed, 0 failed, no server error).
+  - Step 6: UI UX Pro Max review (Clear filters made 44px tall on phones) and screenshots at 375, 768,
+    1024 and 1440, light and dark; the filter grid became two columns from `md`, three from `lg`.
+    Screenshots deleted.
+  - Docs: `architecture.md`, `code-standards.md`, `ui-context.md`.
+  - The list reads the history in parallel with its lists when the address holds no ID (one round trip
+    fewer).
+  - Filters sheet (owner's UI change of 2026-12-02): the panel above the list became a small Filters button
+    on the result line's right, at every width, opening a sheet from the right (`history-filters.tsx`,
+    `history-filter-form.tsx`). Its Back entry keeps the filters changed while it is open: `keepAddress` in
+    `useCloseOnBack`, `dialog-history.ts` and `instrumentation-client.ts` (before Next.js's router, whose
+    popstate listener otherwise runs first). No-JavaScript filter form dropped. Unit (1,044), lint,
+    typecheck and build pass; screenshots at 375, 768 and 1440 checked.
+  - UI UX Pro Max review of the Filters sheet (2026-12-02), fixed: Close 28px → 44px on phones; the result
+    announced twice while open (Radix doesn't hide live regions, so the page's line is live only while the
+    sheet is closed); the fixed header and footer left 94px for the fields at 400% zoom (short screens now
+    scroll as a whole); dates cut off at 200% text (the 48px strip no longer grows with it); exit faster than
+    entry; loading shown in the sheet; "active" read after the count; Search's phone key. Full parallel
+    Playwright (desktop, phone) 172 passed before the last fix (the strip), then history and navigation
+    specs again; unit (1,044), lint, typecheck and build pass.
+  - The owner's hand checks 8.1 to 8.12 passed on development (1 and 12 as changed in the spec's Notes), and
+    the go to commit was given (2026-12-02).
+  - Left: push, CI, then the merge and production checks 8.1, 8.3, 8.5, 8.7 and 8.10.
+
 - **Unit 2.5: transfers between accounts** (`context/feature-specs/2.5-transfers.md`; spec approved and
   the go given on 2026-12-01, with the owner's answers A to H and F1 to F4). Done:
   - Step 1 checks on development (rolled-back probes, no rows left): a null side passes its composite key
@@ -238,6 +289,11 @@ Update this file after every meaningful implementation change.
     44px targets on phones) and screenshots at 375, 768, 1024 and 1440px, light and dark, then deleted.
   - Development afterwards: the owner's 3 accounts and 1 transaction; no transfers, fees, hidden
     accounts or test data.
+  - Owner's hand checks 8.1 to 8.9 passed on development. Committed as `8844824`; CI's `db` job caught
+    three account expectations in `tests/db/accounts.test.ts` missing the new `deleted` field (fixed in
+    `c6ac34b`), then CI passed. The owner backed up production and applied `20261201030209_transfers`,
+    then merged pull request #13 (`43ad0f2`) on 2026-12-01. Production checks 8.1, 8.2, 8.3 and 8.6
+    passed (2026-12-01): complete.
 
 - **Unit 2.4: accounts and balances** (`context/feature-specs/2.4-accounts.md`; spec approved and the go
   given on 2026-11-29, after the owner deleted the development transactions). Done:
@@ -507,9 +563,11 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - [x] Accounts and balances: each transaction's account, each account's balance (unit 2.4, added by
       the owner on 2026-11-27; `context/feature-specs/2.4-accounts.md`: complete 2026-12-01, in
       production)
-- [ ] Transfers between the user's own accounts (unit 2.5, added by the owner on 2026-11-28, 2.4 spec
-      Question G; `context/feature-specs/2.5-transfers.md`: built 2026-12-01, hand checks passed)
-- [ ] Transaction history with date, category, tag and account filters, showing transfers (unit 2.6)
+- [x] Transfers between the user's own accounts (unit 2.5, added by the owner on 2026-11-28, 2.4 spec
+      Question G; `context/feature-specs/2.5-transfers.md`: complete 2026-12-01, in production)
+- [ ] Transaction history with date, category, tag and account filters, showing transfers (unit 2.6,
+      `context/feature-specs/2.6-transaction-history-filters.md`: approved 2026-12-02, built, hand
+      checks passed; waiting for CI, the merge and production checks)
 - [ ] Notes and receipt attachments in private storage (unit 2.7)
 
 **Phase 3: Multi-currency**
@@ -824,6 +882,12 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   the list it shows as two rows, sent and received. Deleting an archived account with history either
   hides it (`deleted_at`, history kept) or deletes its own entries, and never changes another account's
   balance; the name is typed either way. This replaces 2.4's Question E2 rule.
+- **The history is one page with its filters in the address; no TanStack Table yet:** owner's answers to
+  the 2.6 spec (2026-12-02, every recommendation). Plain rows, 50 a page with Previous/Next, one value per
+  filter (date range with presets, type, account, category, tag, search on descriptions and notes), no
+  totals until Phase 3, a View transactions link on the account page, filters applied at once with
+  `router.replace`, and a phone Filters toggle (a Filters sheet at every width since 2026-12-02). One read-only cross-table query (`lib/db/history.ts`)
+  orders and pages; the owning modules build the views.
 
 ## Session Notes
 

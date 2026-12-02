@@ -7,11 +7,13 @@ import {
   createTransaction as createOrRefuse,
   deleteTransaction,
   getTransaction,
-  listRecentTransactions,
+  getTransactionViews,
   type Refused,
   type TransactionView,
   updateTransaction as updateOrRefuse,
 } from "@/lib/db/transactions";
+import { listHistory } from "@/lib/db/history";
+import { EMPTY_FILTERS } from "@/lib/validation/history";
 import type { TransactionValues } from "@/lib/validation/transaction";
 
 import { accountFor, insertAccount } from "./fixtures";
@@ -123,21 +125,14 @@ describe("create, read, update and delete", () => {
     }
   });
 
-  test("the list is newest first, then by entry within a day, and reports more", async () => {
+  test("getTransactionViews reads the user's transactions by ID (unit 2.6; the history orders them)", async () => {
     const userId = randomUUID();
-    const older = await createTransaction(userId, values({ occurredOn: "2026-11-01", description: "Older" }));
-    const first = await createTransaction(userId, values({ occurredOn: "2026-11-15", description: "First" }));
-    // created_at has millisecond precision; keep the two entries apart so their order is certain.
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    const second = await createTransaction(userId, values({ occurredOn: "2026-11-15", description: "Second" }));
-
-    const all = await listRecentTransactions(userId, 10);
-    expect(all.items.map((item) => item.id)).toEqual([second.id, first.id, older.id]);
-    expect(all.hasMore).toBe(false);
-
-    const limited = await listRecentTransactions(userId, 2);
-    expect(limited.items.map((item) => item.id)).toEqual([second.id, first.id]);
-    expect(limited.hasMore).toBe(true);
+    const first = await createTransaction(userId, values({ description: "First" }));
+    const second = await createTransaction(userId, values({ description: "Second" }));
+    const views = await getTransactionViews(userId, [second.id, first.id, randomUUID()]);
+    expect(views.map((view) => view.id).sort()).toEqual([first.id, second.id].sort());
+    expect(views.find((view) => view.id === first.id)).toEqual(first);
+    expect(await getTransactionViews(userId, [])).toEqual([]);
   });
 
   test("update changes the row and returns it; delete removes it", async () => {
@@ -168,7 +163,8 @@ describe("one user never sees, changes or deletes another user's transactions", 
     const userB = randomUUID();
     const mine = await createTransaction(userA, values({ description: "User A's rent" }));
 
-    expect((await listRecentTransactions(userB, 50)).items).toEqual([]);
+    expect((await listHistory(userB, EMPTY_FILTERS, 1)).rows).toEqual([]);
+    expect(await getTransactionViews(userB, [mine.id])).toEqual([]);
     expect(await getTransaction(userB, mine.id)).toBeNull();
 
     // B's own account, in the same currency: still not B's transaction.
@@ -179,7 +175,7 @@ describe("one user never sees, changes or deletes another user's transactions", 
     expect(await getTransaction(userA, mine.id)).toEqual(mine);
 
     await createTransaction(userB, values({ description: "User B's lunch" }));
-    expect((await listRecentTransactions(userA, 50)).items).toEqual([mine]);
+    expect((await listHistory(userA, EMPTY_FILTERS, 1)).rows).toEqual([{ kind: "transaction", transaction: mine }]);
     expect((await storedRow(mine.id)).user_id).toBe(userA);
   });
 });
