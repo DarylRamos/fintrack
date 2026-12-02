@@ -12,16 +12,17 @@ import {
   setAccountArchived,
   updateAccount,
 } from "@/lib/db/accounts";
+import { listHistory } from "@/lib/db/history";
 import { listTagNames } from "@/lib/db/tags";
 import {
   createTransaction as createTransactionOrRefuse,
   getTransaction,
-  listRecentTransactions,
   type TransactionView,
   updateTransaction,
 } from "@/lib/db/transactions";
 import type { CurrencyCode } from "@/lib/money/currencies";
 import type { AccountValues } from "@/lib/validation/account";
+import { EMPTY_FILTERS } from "@/lib/validation/history";
 import type { TransactionValues } from "@/lib/validation/transaction";
 
 import { insertAccount } from "./fixtures";
@@ -358,7 +359,7 @@ describe("one user never sees, changes or deletes another user's accounts", () =
     await createTransaction(userA, transaction(aCash.id, { amount: "99.00" }));
     const bCash = await createAccount(userB, account({ name: "Cash" }));
     expect(await balanceOf(userB, bCash.id)).toEqual({ balance: "0.00", transactionCount: 0 });
-    expect((await listRecentTransactions(userB, 50)).items).toEqual([]);
+    expect((await listHistory(userB, EMPTY_FILTERS, 1)).rows).toEqual([]);
   });
 });
 

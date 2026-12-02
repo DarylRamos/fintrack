@@ -33,6 +33,8 @@ import { TransactionListView } from "@/components/transactions/transaction-list-
 import type { TransactionView } from "@/lib/db/transactions";
 import { formatCalendarDate } from "@/lib/dates";
 
+import { listProps } from "./transfer-fixtures";
+
 // The Transactions list (unit 2.2), rendered without data access. See
 // context/feature-specs/2.2-transaction-create-edit-delete.md, Pages and UI.
 
@@ -66,10 +68,9 @@ const income: TransactionView = {
   createdAt: "2026-11-02T10:00:00.000Z",
 };
 
-function render(items: TransactionView[], hasMore = false): string {
-  const lists = { categories: [], tagSuggestions: [], accounts: [], preferredCurrency: "SGD" as const };
+function render(items: TransactionView[]): string {
   const rows = items.map((transaction) => ({ kind: "transaction" as const, transaction }));
-  return renderToStaticMarkup(<TransactionListView rows={rows} hasMore={hasMore} lists={lists} />);
+  return renderToStaticMarkup(<TransactionListView {...listProps(rows)} />);
 }
 
 describe("signedAmount", () => {
@@ -151,11 +152,6 @@ describe("TransactionListView", () => {
     expect(html).toContain("No transactions yet.");
     expect(html.match(/>Add transaction<\/button>/g)).toHaveLength(1);
     expect(html).not.toContain("<ul");
-  });
-
-  test("notes the limit only when more transactions exist", () => {
-    expect(render([expense], true)).toContain("Showing your 50 most recent transactions and transfers.");
-    expect(render([expense], false)).not.toContain("most recent transactions");
   });
 
   test("always renders the status pop-up's polite live region, empty until a change is reported", () => {

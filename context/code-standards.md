@@ -47,7 +47,9 @@
   2026-12-01; `ui-context.md` → Back Button). Pages in the navigation don't.
 - Every dialog calls `useCloseOnBack(open, close)` from `components/app-shell/navigation-history.tsx`,
   where `close` does what ✕ does (and does nothing while a delete is under way), so the phone's back gesture
-  closes it. Nothing else calls `history.pushState`, and a dialog never navigates as it closes. See
+  closes it. A dialog that changes its own page's address while open (the history's Filters sheet) passes
+  `{ keepAddress: true }`. Nothing else calls `history.pushState`, and no other dialog navigates as it
+  closes. `instrumentation-client.ts` only starts the Back listener before Next.js's router. See
   `architecture.md` → Navigation History.
 - Do not use `use cache` for per-user data by default (invariant 9). Shared reference data
   such as exchange rates may be cached.
@@ -135,7 +137,18 @@
   unit 0.4.
 - Do not model or migrate the Supabase `auth` schema.
 - Use `$queryRaw` tagged templates for complex report queries. Never use
-  `$queryRawUnsafe` or build SQL from strings.
+  `$queryRawUnsafe` or build SQL from strings. Optional conditions use `Prisma.sql` and `Prisma.empty`
+  (`lib/db/history.ts`), so every value stays a bound parameter.
+- A read-only query across tables lives in its own `lib/db` module (unit 2.6's `history.ts`) and builds its
+  rows with the owning modules' views; writes stay in the table's own module.
+- Text search on user input uses `strpos(lower(<column>), lower(<text>)) > 0`, never `LIKE`/`ILIKE`, so
+  `%`, `_` and `\` are never wildcards.
+- Prisma reads each relation with its own statement (relation joins are off), so a relation the schema
+  requires can come back null when another request deletes it between the statements. Views built from
+  nested selects must tolerate that (unit 2.6: `lib/db/transactions.ts` treats such a row as missing).
+- Prisma fills `@default(now())` per row in the client, so rows written in one database transaction get
+  slightly different `created_at` values; don't rely on them being equal (unit 2.6: a fee sorts by its
+  transfer's entry time).
 
 ## Styling
 
@@ -254,7 +267,8 @@
   match a kept page uses `.filter({ visible: true })`, and form fields are found inside their dialog.
   Element IDs must stay unique across pages that can be kept together (owner's UI change of 2026-11-29).
 - Signed-in Playwright tests that need accounts use `tests/e2e/accounts-helpers.ts`; each spec file names
-  its accounts with its own prefix ("E2E", "E2A", "E2N" in `navigation.spec.ts`), because files run in
+  its accounts with its own prefix ("E2E", "E2A", "E2N" in `navigation.spec.ts`, "E2X" for transfers, "E2H"
+  for the history), because files run in
   parallel on the one test account and a clean-up must never touch another file's data (unit 2.4).
 - In Playwright, `page.goBack()` stands in for the phone's back gesture. A test that saves runs in the
   desktop project and can resize to a phone (`page.setViewportSize`) to check phone-only parts such as the
@@ -291,10 +305,12 @@
   fields (`category-field.tsx`, `tag-field.tsx`, unit 2.3), the Account field (`account-field.tsx`, unit
   2.4), the transaction's page and its Edit dialog (`transaction-details.tsx`,
   `transaction-details-view.tsx`, owner's UI change of 2026-11-29); the Add dialog's tab draft and the
-  forms' account option type (`entry-draft.ts`, unit 2.5).
+  forms' account option type (`entry-draft.ts`, unit 2.5); the history's filter sheet, its fields, pager and wording
+  (`history-filters.tsx`, `history-filter-form.tsx`, `history-pager.tsx`, `history-text.ts`, unit 2.6).
 - `components/transfers/` — The transfer form, page, delete dialog and wording (unit 2.5).
-- `lib/activity/` — The Transactions list's merge of transactions and transfers (`recent.ts`, unit 2.5);
-  pure, no database code.
+- `lib/history/` — The history's address and Date presets (`params.ts`, `presets.ts`, unit 2.6); pure.
+  `lib/validation/history.ts` parses the address: **a bad search parameter is ignored, never an error**,
+  and IDs not in the user's own lists are dropped before any query.
 - `lib/categories/` — The starter categories and their order (`starter.ts`, unit 2.3).
 - `lib/accounts/` — The account kinds, their labels and icons (`kinds.ts`, unit 2.4).
 - `components/accounts/` — The Accounts page's list, row, wording and dialogs, and the account's page

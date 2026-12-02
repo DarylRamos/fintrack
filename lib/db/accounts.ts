@@ -171,6 +171,35 @@ export async function listAccounts(userId: string): Promise<AccountView[]> {
   return [...accounts.filter((a) => !a.archived).sort(byName), ...accounts.filter((a) => a.archived).sort(byName)];
 }
 
+// An account as the history's Account filter offers it (unit 2.6).
+export interface FilterAccount {
+  id: string;
+  name: string;
+  currency: string;
+  archived: boolean;
+  deleted: boolean;
+}
+
+// Every account of the user's for the history's Account filter, deleted ones included (only accounts
+// deleted without their history, F1, remain deleted, and each still has entries): the one read here that
+// includes them, as the 2.6 spec allows. No balances, so it is one cheap query. Alphabetical ignoring case;
+// the filter groups them.
+export async function listFilterAccounts(userId: string): Promise<FilterAccount[]> {
+  const rows = await db.account.findMany({
+    where: { userId },
+    select: { id: true, name: true, currency: true, archivedAt: true, deletedAt: true },
+  });
+  return rows
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      currency: row.currency,
+      archived: row.archivedAt !== null,
+      deleted: row.deletedAt !== null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+}
+
 // One of the user's accounts with its balance and count, or null when it is missing or someone else's
 // (the account page, owner's UI change of 2026-11-29).
 export async function getAccount(userId: string, id: string): Promise<AccountView | null> {

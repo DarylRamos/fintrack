@@ -28,20 +28,17 @@ import { TransactionListView } from "@/components/transactions/transaction-list-
 import { TypeControl } from "@/components/transactions/type-control";
 import { TransferDetailsView } from "@/components/transfers/transfer-details-view";
 import { TransferForm } from "@/components/transfers/transfer-form";
-import { mergeRecent } from "@/lib/activity/recent";
 import type { TransferView } from "@/lib/db/transfers";
 
-import { BANK, CASH, transactionView, transferView } from "./transfer-fixtures";
+import { BANK, CASH, listProps, transactionView, transferRows, transferView } from "./transfer-fixtures";
 
 // The Transactions list with transfers, the transfer's page, the three tabs and the transfer form (unit
 // 2.5), rendered without data access. See context/feature-specs/2.5-transfers.md, Pages and UI.
 
 const NBSP = " ";
-const lists = { categories: [], tagSuggestions: [], accounts: [], preferredCurrency: "SGD" as const };
 
 function list(transfers: TransferView[]): string {
-  const { rows, hasMore } = mergeRecent({ items: [], hasMore: false }, { items: transfers, hasMore: false }, 50);
-  return renderToStaticMarkup(<TransactionListView rows={rows} hasMore={hasMore} lists={lists} />);
+  return renderToStaticMarkup(<TransactionListView {...listProps(transfers.flatMap(transferRows))} />);
 }
 
 function page(transfer: TransferView): string {
@@ -76,8 +73,9 @@ describe("the Transactions list with transfers (owner's answer G)", () => {
 
   test("a fee is its own expense row", () => {
     const fee = transactionView({ description: "Transfer fee", amount: "1.00", transferId: transferView().id });
-    const { rows } = mergeRecent({ items: [fee], hasMore: false }, { items: [], hasMore: false }, 50);
-    const html = renderToStaticMarkup(<TransactionListView rows={rows} hasMore={false} lists={lists} />);
+    const html = renderToStaticMarkup(
+      <TransactionListView {...listProps([{ kind: "transaction", transaction: fee }])} />,
+    );
     expect(html).toContain(`href="/transactions/${fee.id}"`);
     expect(html).toContain(">Transfer fee<");
     expect(html).toContain(`-SGD${NBSP}1.00`);

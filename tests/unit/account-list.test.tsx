@@ -231,6 +231,15 @@ describe("AccountDetailsView (owner's UI change of 2026-11-29)", () => {
     expect(html).not.toContain(ARCHIVE_FIRST_HINT);
   });
 
+  test("View transactions comes first and opens the history filtered to the account (unit 2.6, Question G)", () => {
+    for (const account of [cash, card, gcash]) {
+      const html = details(account);
+      const link = new RegExp(`<a[^>]*href="/transactions\\?account=${account.id}"[^>]*>(?:<svg.*?</svg>)?View transactions</a>`);
+      expect(html).toMatch(link);
+      expect(html.indexOf("View transactions")).toBeLessThan(html.indexOf("<button"));
+    }
+  });
+
   test("starts with an empty polite status line and no dialog open", () => {
     const html = details(cash);
     expect(html).toMatch(/<p role="status" aria-live="polite"[^>]*><\/p>/);

@@ -17,6 +17,12 @@ export async function listTagNames(userId: string): Promise<string[]> {
   return rows.map((row) => row.name).sort(byName);
 }
 
+// The user's tags with their IDs, for the history's Tag filter (unit 2.6), sorted ignoring case.
+export async function listTags(userId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await db.tag.findMany({ where: { userId }, select: { id: true, name: true } });
+  return rows.sort((a, b) => byName(a.name, b.name));
+}
+
 // The IDs of the user's tags with these names, creating the missing ones, in two queries: an insert that
 // the unique name index turns into a no-op for names that exist (ON CONFLICT DO NOTHING, so a tag another
 // save created a moment ago is fine too), then one read of the user's tags. The names come normalized
