@@ -75,6 +75,7 @@ async function view(userId: string, input: Values): Promise<Omit<TransactionView
     tags,
     account,
     transferId: null,
+    attachmentCount: 0,
     createdAt: expect.any(String),
   };
 }

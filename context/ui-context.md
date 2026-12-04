@@ -382,6 +382,9 @@ filters and paging; rows are unchanged.
   `en-GB`), "Expense" or "Income", the category and the account ("27 Nov 2026 · Expense · Groceries ·
   Cash") in muted `text-xs`, truncated on one line. Tags aren't on the rows (unit 2.3, Question F); they show on the transaction's page. Right: the amount, `tabular-nums`, an expense with a minus sign and an income with a plus
   sign, both in `--text-primary` (the sign and the word carry the meaning). The same row on phones.
+- **Paperclip** (unit 2.7, Question E): a row whose entry has receipts shows a `Paperclip` (`h-3.5 w-3.5`,
+  muted, decorative) after its muted line; both rows of a transfer show it, a fee's row doesn't. The row's
+  accessible name adds "1 receipt" or "2 receipts". Nothing else on the rows changes.
 - **Transfer rows** (unit 2.5, owner's answer G): each transfer is two rows, laid out like a transaction
   row and both linking to the transfer's page, sent first. The sent row, on the From account: "Sent to
   <To>", muted "27 Nov 2026 · Transfer · <From>" (then " · <note>"), and the amount sent with a minus. The
@@ -491,7 +494,36 @@ filters and paging; rows are unchanged.
   account when there is exactly one); the Edit dialog starts from the saved values.
 - **Delete** (the transaction's page): **Delete** opens a `Dialog`: "Delete this transaction?", "It's
   removed for good. This can't be undone.", **Cancel** (outline) and **Delete** (destructive, "Deleting…");
-  then the list, with "Transaction deleted.".
+  then the list, with "Transaction deleted.". With receipts (unit 2.7): "It's removed for good, with its
+  receipts. This can't be undone."; a transfer's delete dialog adds "with its receipts" the same way.
+- **Receipts in the Add dialog** (unit 2.7): **Receipts (optional)**, last in each tab's form (not in the
+  Edit dialogs): an outline **Choose files** button (`Paperclip`) over a native multiple file input, with
+  the helper "JPEG, PNG, WebP or PDF, up to 5 MB each. Up to 5." Chosen files list below with name, size and
+  a **Remove** icon button; a file the browser can already refuse gets its own line and isn't listed. They
+  stay when the tab changes and go with whichever entry is added. Nothing uploads until the entry is
+  saved: the submit button reads "Saving…", then "Uploading 1 of 2…", and the dialog can't close (✕,
+  Escape, Back) meanwhile. Then "Transaction added." / "Transfer added.", or "Transaction added, but 1
+  receipt wasn't uploaded. Add it from the transaction's page.".
+- **Receipts card** (unit 2.7) on an income's, an expense's or a transfer's page, after the details card,
+  never on a fee's: `h2` "Receipts" and an outline **Add receipt** (`Paperclip`; right-aligned from `sm`,
+  full width on phones). Each row: `FileText` (PDF) or `Image` icon, muted; the file name as a button that
+  opens the preview (truncated, underline on hover); "PDF · 240 KB" in muted `text-xs`; and a **Remove
+  <name>** icon button (`Trash2`, 44px on phones, 36px from `sm`). Empty: "No receipts yet." Changes apply at
+  once, separate from Edit. While uploading, a row reads "Uploading…" with a spinner (the rest "Waiting…"),
+  announced politely; each refused or failed file gets its own line in the card's `FormAlert` (which keeps
+  line breaks). At 5 receipts **Add receipt** is off, with "A transaction can have at most 5 receipts." (or
+  "A transfer …") under it. **Remove** asks first: "Remove this receipt?", "<name> is removed for good. This
+  can't be undone.", **Cancel** and **Remove** (destructive, "Removing…"). Status: "Receipt added.", "2
+  receipts added." or "Receipt removed.".
+- **Receipt preview** (unit 2.7, Question D): a `Dialog` titled with the file name, `max-w-3xl` from `sm`,
+  nearly full screen on phones; Back closes it, not the page. An image shows as large as fits
+  (`object-contain`, at most about 70% of the screen's height, never scrolling sideways), with a spinner
+  while it loads and, on failure, "This receipt couldn't be loaded." with an outline **Try again**, plus
+  **Open in new tab**
+  (outline, `ExternalLink`). A PDF shows a `FileText` icon, the name, "PDF · 240 KB", "PDFs open in a new
+  tab." and **Open PDF** (primary). Images are a plain `<img referrerPolicy="no-referrer">`, not
+  `next/image` (private, short-lived); the links are plain `<a target="_blank" rel="noopener noreferrer">`,
+  never `Link`, so nothing is prefetched. All point at `/transactions/attachments/<id>`.
 - The list and the forms stream in behind `Suspense` with same-size skeletons; the page shells are static.
   A transaction's or account's page streams in whole (its title is its data), with the breadcrumb up to
   the list (the Back button on phones) and placeholders meanwhile.
@@ -568,8 +600,10 @@ menu). See `context/feature-specs/2.4-accounts.md`.
   page scroll. Check at 375, 768, 1024 and 1440px.
 - **Dashboard:** a row of up to four summary figures, then charts, then budget and goal summaries.
 - **Lists:** a Filters button above the table, opening a sheet from the right. On phones, tables become stacked rows.
-- **Create and edit:** a dialog for short forms and a separate page for longer ones. Transactions use pages
-  (unit 2.2, Question A), since categories, tags, notes and a receipt join the form later.
+- **Create and edit:** a dialog for short forms and a separate page for longer ones. Transactions and
+  transfers are added and edited in dialogs (owner's UI changes of 2026-11-29 and 2026-11-30; unit 2.2's
+  pages redirect there). Receipts are added in the Add dialog or on the entry's page, never in Edit (unit
+  2.7). There are no notes on incomes and expenses; the description serves (owner's decision, unit 2.7).
 - **Modals:** centred, with a dimmed backdrop (shadcn's default adds a light blur), `rounded-xl`. Buttons
   are right-aligned from `sm` up; on phones they stack with the main action on top.
 - **Spacing:** Tailwind's 4px scale, with `gap-6` to `gap-8` between sections.

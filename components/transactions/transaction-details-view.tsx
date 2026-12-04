@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { useCloseOnBack } from "@/components/app-shell/navigation-history";
+import { ReceiptsCard } from "@/components/attachments/receipts-card";
+import type { ReceiptItem } from "@/components/attachments/receipt-text";
 import { settingsOutlineButtonClass } from "@/components/settings/styles";
 import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-parts";
 import { StatusToast, useStatusMessage } from "@/components/status/status-message";
@@ -28,7 +30,8 @@ import { keepDialogOpenForOpenList, TransactionForm } from "./transaction-form";
 // lives inside the dialog's content, so each opening starts from the saved values. Delete asks first,
 // then the action redirects to the list. See context/ui-context.md → Transactions. A transfer's fee
 // (unit 2.5, C2) has no Edit or Delete: it changes only through its transfer, which it links to. A
-// deleted account (F1) shows as "<name> (deleted)", as plain text: its page is gone.
+// deleted account (F1) shows as "<name> (deleted)", as plain text: its page is gone. Unit 2.7: a Receipts
+// card under the details, except on a fee (its receipts go on its transfer, Question A).
 
 export interface TransactionDetailsViewProps {
   transaction: TransactionView;
@@ -38,6 +41,8 @@ export interface TransactionDetailsViewProps {
   tagSuggestions: readonly string[];
   accounts: readonly AccountOption[];
   preferredCurrency: CurrencyCode;
+  // Unit 2.7: its finished receipts, oldest first (none on a fee).
+  receipts: readonly ReceiptItem[];
 }
 
 const linkClass =
@@ -51,6 +56,7 @@ export function TransactionDetailsView({
   tagSuggestions,
   accounts,
   preferredCurrency,
+  receipts,
 }: TransactionDetailsViewProps) {
   const router = useRouter();
   const { message, messageKey, show } = useStatusMessage();
@@ -85,7 +91,7 @@ export function TransactionDetailsView({
               <Pencil className="size-4" aria-hidden="true" />
               Edit
             </button>
-            <DeleteTransaction id={transaction.id} />
+            <DeleteTransaction id={transaction.id} hasReceipts={receipts.length > 0} />
           </div>
         )}
       </div>
@@ -128,6 +134,9 @@ export function TransactionDetailsView({
           </DetailItem>
         </DetailList>
       </DetailCard>
+      {transferId ? null : (
+        <ReceiptsCard parent={{ kind: "transaction", id: transaction.id }} receipts={receipts} onStatus={show} />
+      )}
       {transferId ? (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
           <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />

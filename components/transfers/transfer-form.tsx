@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { type Ref, useEffect, useImperativeHandle, useState, useSyncExternalStore } from "react";
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { type UseFormRegisterReturn, useWatch } from "react-hook-form";
 
@@ -45,7 +45,9 @@ export interface TransferFormLists {
 }
 
 interface DialogHandlers {
-  onSaved: () => void;
+  // Gets the saved entry's ID. The Add dialog uploads its receipts here (unit 2.7): the form stays busy
+  // until it settles, and `busyLabel` says what is under way ("Uploading 1 of 2…").
+  onSaved: (id: string) => void | Promise<void>;
   onCancel: () => void;
   onAccountCreated?: (account: AccountOption) => void;
 }
@@ -56,6 +58,9 @@ export type TransferFormProps = (
 ) & {
   // The Add dialog's handle (new transfers only).
   ref?: Ref<EntryFormHandle>;
+  // The Add dialog's Receipts field (unit 2.7), shown last, before the buttons.
+  extraFields?: ReactNode;
+  busyLabel?: string | null;
 };
 
 const buttonWidth = "w-full sm:w-auto";
@@ -111,7 +116,7 @@ function AmountField({
   );
 }
 
-export function TransferForm({ ref, ...props }: TransferFormProps) {
+export function TransferForm({ ref, extraFields, busyLabel, ...props }: TransferFormProps) {
   const isNew = props.mode === "new";
   // Kept apart from the transaction form's IDs, and the Edit dialog's from the Add dialog's.
   const idPrefix = isNew ? "transfer" : "edit-transfer";
@@ -122,7 +127,7 @@ export function TransferForm({ ref, ...props }: TransferFormProps) {
       if ("error" in result) {
         return result;
       }
-      props.onSaved();
+      await props.onSaved(result.data.id);
       return undefined;
     },
     props.initial,
@@ -298,6 +303,7 @@ export function TransferForm({ ref, ...props }: TransferFormProps) {
           />
         )}
       </FormField>
+      {extraFields}
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <button
           type="button"
@@ -316,7 +322,7 @@ export function TransferForm({ ref, ...props }: TransferFormProps) {
           {pending ? (
             <>
               <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              Saving…
+              {busyLabel ?? "Saving…"}
             </>
           ) : isNew ? (
             "Add transfer"

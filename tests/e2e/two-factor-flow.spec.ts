@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { hasTestAccount, NO_TEST_ACCOUNT, signInWithTestAccount } from "./auth-state";
+import { PNG_BYTES, receiptsBucketFor } from "./storage-session";
 import { codeSource } from "./totp";
 
 // The full authenticator-app 2FA flow (unit 1.4) on the development test account: turn on, sign out,
@@ -105,6 +108,13 @@ test("turn on, sign in with a code, then turn off", async ({ page }) => {
   await signInWithTestAccount(page);
   await expect(page).toHaveURL("/two-factor");
   await expect(heading(page)).toHaveText("Enter your code");
+  // Unit 2.7: Storage refuses a session that still owes its code, even in the user's own folder.
+  const owing = await receiptsBucketFor(page.context());
+  const ownPath = `${owing.userId}/${randomUUID()}.png`;
+  expect((await owing.bucket.createSignedUploadUrl(ownPath)).error).not.toBeNull();
+  expect((await owing.bucket.upload(ownPath, PNG_BYTES, { contentType: "image/png" })).error).not.toBeNull();
+  await page.goto(`/transactions/attachments/${randomUUID()}`);
+  await expect(page).toHaveURL(/\/two-factor(\?|$)/);
   await page.goto("/budgets");
   await expect(page).toHaveURL(`/two-factor?next=${encodeURIComponent("/budgets")}`);
   await page.getByLabel("Authentication code").fill(codes.wrong());
@@ -116,6 +126,9 @@ test("turn on, sign in with a code, then turn off", async ({ page }) => {
   await page.getByRole("button", { name: "Verify" }).click();
   await expect(page).toHaveURL("/budgets");
   await expect(heading(page)).toHaveText("Budgets");
+  // With the code entered, the same request is allowed (only a URL is made; nothing is uploaded).
+  const verified = await receiptsBucketFor(page.context());
+  expect((await verified.bucket.createSignedUploadUrl(ownPath)).error).toBeNull();
 
   // 4. Turn off: a wrong code leaves it on; a right one turns it off.
   await page.goto("/settings");

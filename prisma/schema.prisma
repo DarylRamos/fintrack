@@ -33,8 +33,8 @@ enum TransactionType {
 }
 
 // One income or expense (unit 2.2). It keeps its original amount and currency (invariant 2); the date
-// is a calendar date with no time of day. Notes and receipts arrive in unit 2.7, with
-// their own migration. See context/feature-specs/2.2-transaction-create-edit-delete.md.
+// is a calendar date with no time of day. Its required description serves as its note; receipts are
+// in `attachments` (unit 2.7). See context/feature-specs/2.2-transaction-create-edit-delete.md.
 model Transaction {
   id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId      String          @map("user_id") @db.Uuid
@@ -60,13 +60,15 @@ model Transaction {
   // expense. Restrict: lib/db/transfers.ts deletes the fee itself.
   transferId  String?         @map("transfer_id") @db.Uuid
 
-  category Category?        @relation(fields: [categoryId, userId, type], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
-  account  Account          @relation(fields: [accountId, userId, currency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
-  transfer Transfer?        @relation(fields: [transferId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
-  tags     TransactionTag[]
+  category    Category?        @relation(fields: [categoryId, userId, type], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
+  account     Account          @relation(fields: [accountId, userId, currency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
+  transfer    Transfer?        @relation(fields: [transferId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+  tags        TransactionTag[]
+  // Unit 2.7: its receipts. Never on a fee (lib/db/attachments.ts refuses one).
+  attachments Attachment[]
 
-  // The target of transaction_tags' composite foreign key (redundant with the primary key, but Postgres
-  // needs a unique constraint on exactly these columns).
+  // The target of transaction_tags' and attachments' composite foreign keys (redundant with the primary
+  // key, but Postgres needs a unique constraint on exactly these columns).
   @@unique([id, userId])
   // One fee per transfer (nulls never clash).
   @@unique([transferId, userId])
@@ -200,11 +202,43 @@ model Transfer {
   fromAccount Account?     @relation("TransferFrom", fields: [fromAccountId, userId, fromCurrency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
   toAccount   Account?     @relation("TransferTo", fields: [toAccountId, userId, toCurrency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
   fee         Transaction?
+  // Unit 2.7: its receipts.
+  attachments Attachment[]
 
-  // The target of the fee's composite foreign key.
+  // The target of the fee's and attachments' composite foreign keys.
   @@unique([id, userId])
   @@index([userId, occurredOn(sort: Desc), createdAt(sort: Desc)])
   @@index([userId, fromAccountId])
   @@index([userId, toAccountId])
   @@map("transfers")
+}
+
+// A receipt's metadata (unit 2.7). The file is in the private Supabase Storage bucket `receipts` at
+// <user_id>/<id>.<jpg|png|webp|pdf>; the path is worked out from these columns, never stored. A receipt
+// belongs to a transaction or a transfer, never both (the hand-added check attachments_one_parent). Both
+// are null once its entry (or the receipt itself) was deleted and its file is still to be removed, so a
+// file is never lost track of; lib/attachments/cleanup.ts removes the file, then the row. Each key
+// includes user_id, so a receipt can only belong to its own user's entry. Restrict, not cascade: a
+// cascade would delete the row and lose track of the file, so lib/db/attachments.ts detaches receipts
+// first. The migration also adds the checks attachments_name_not_blank, attachments_content_type_allowed
+// and attachments_size_bytes_range. See context/feature-specs/2.7-receipt-attachments.md.
+model Attachment {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  transactionId String?   @map("transaction_id") @db.Uuid
+  transferId    String?   @map("transfer_id") @db.Uuid
+  // The original file name, for display only.
+  name          String    @db.VarChar(100)
+  contentType   String    @map("content_type") @db.VarChar(50)
+  sizeBytes     Int       @map("size_bytes")
+  // Null until the server has checked the stored file (its real size and first bytes).
+  uploadedAt    DateTime? @map("uploaded_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  transaction Transaction? @relation(fields: [transactionId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+  transfer    Transfer?    @relation(fields: [transferId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId, transactionId])
+  @@index([userId, transferId])
+  @@map("attachments")
 }

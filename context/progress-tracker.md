@@ -17,9 +17,20 @@ Update this file after every meaningful implementation change.
   (own pages for accounts and transactions, status pop-ups, Add transaction in a dialog, the phone Back
   button and back gesture). Unit 2.5, transfers (`context/feature-specs/2.5-transfers.md`), is complete
   and in production (pull request #13, `43ad0f2`, 2026-12-01; production checks passed). Unit 2.6,
-  transaction history with filters (`context/feature-specs/2.6-transaction-history-filters.md`), was
-  approved with every recommended answer on 2026-12-02 and is built on `development`; the owner's hand
-  checks passed and gave the go to commit (2026-12-02). Next: CI, the merge and the production checks.
+  transaction history with filters (`context/feature-specs/2.6-transaction-history-filters.md`), is
+  complete and in production (pull request #14, `89d5f02`, 2026-12-02; production checks passed). Next is
+  unit 2.7, receipt attachments, receipt backups and the restore drill: spec drafted on 2026-12-03
+  (`context/feature-specs/2.7-receipt-attachments.md`; notes dropped and Questions A to G answered the same
+  day; H to J as recommended), approved on 2026-12-03 and in progress: the migration is applied to
+  development and the server code, pages, Add dialog and unit and database tests are built (all passing).
+  The development `receipts` bucket and its policies are set up (Manual Task 2), step 1's Storage checks
+  pass, and `tests/e2e/receipts.spec.ts` and the 2FA flow's Storage check pass with the full Playwright
+  suite. Security Advisor shows nothing new. The UI review is done (one fix). The receipt backup routine,
+  the restore drill and the recovery outline are written into `architecture.md`; the routine and the drill
+  are now scripts (`supabase/backup-receipts.sh`, `supabase/restore-drill.sh`) after pasted blocks arrived
+  garbled. The rehearsal on development passed (Manual Task 5, 2026-12-04), every development hand check
+  passed (2026-12-04), and the docs are updated (step 10). Next, by the owner: commit, CI, the production
+  tasks (Manual Tasks 6 and 7) and the production checks. Details in the spec's Implementation Notes.
 
 ## Completed
 
@@ -255,8 +266,9 @@ Update this file after every meaningful implementation change.
     Playwright (desktop, phone) 172 passed before the last fix (the strip), then history and navigation
     specs again; unit (1,044), lint, typecheck and build pass.
   - The owner's hand checks 8.1 to 8.12 passed on development (1 and 12 as changed in the spec's Notes), and
-    the go to commit was given (2026-12-02).
-  - Left: push, CI, then the merge and production checks 8.1, 8.3, 8.5, 8.7 and 8.10.
+    the go to commit was given (2026-12-02). Committed as `38ce925`; CI passed on `development` (run
+    46905408681, all three jobs) and on the pull request. The owner merged pull request #14 (`89d5f02`);
+    CI passed on `main`. Production checks 8.1, 8.3, 8.5, 8.7 and 8.10 passed (2026-12-02): complete.
 
 - **Unit 2.5: transfers between accounts** (`context/feature-specs/2.5-transfers.md`; spec approved and
   the go given on 2026-12-01, with the owner's answers A to H and F1 to F4). Done:
@@ -524,9 +536,12 @@ Before Phase 0:
 
 Phase 0 follow-ups for Phase 2 (from unit 0.7):
 
-- [ ] A Storage backup routine for receipts. Database dumps don't include Storage files.
-- [ ] A full restore drill, into the development project or a throwaway local Postgres 17 server.
-- [ ] Decide on a second, off-machine copy of the backups.
+- [x] A Storage backup routine for receipts. Database dumps don't include Storage files. (Unit 2.7:
+      `supabase/backup-receipts.sh`, rehearsed on development 2026-12-03.)
+- [x] A full restore drill, into the development project or a throwaway local Postgres 17 server. (Unit 2.7:
+      `supabase/restore-drill.sh`, passed on development 2026-12-04; the first production drill is Manual
+      Task 7.)
+- [x] Decide on a second, off-machine copy of the backups: none (owner's decision, 2026-12-03).
 
 **Phase 1: Auth and profiles**
 
@@ -565,10 +580,13 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
       production)
 - [x] Transfers between the user's own accounts (unit 2.5, added by the owner on 2026-11-28, 2.4 spec
       Question G; `context/feature-specs/2.5-transfers.md`: complete 2026-12-01, in production)
-- [ ] Transaction history with date, category, tag and account filters, showing transfers (unit 2.6,
-      `context/feature-specs/2.6-transaction-history-filters.md`: approved 2026-12-02, built, hand
-      checks passed; waiting for CI, the merge and production checks)
-- [ ] Notes and receipt attachments in private storage (unit 2.7)
+- [x] Transaction history with date, category, tag and account filters, showing transfers (unit 2.6,
+      `context/feature-specs/2.6-transaction-history-filters.md`: complete 2026-12-02, in
+      production)
+- [ ] Receipt attachments in private storage, on incomes, expenses and transfers, with receipt backups
+      and a full restore drill (unit 2.7, notes dropped 2026-12-03;
+      `context/feature-specs/2.7-receipt-attachments.md`: built and checked on development 2026-12-04;
+      production steps next)
 
 **Phase 3: Multi-currency**
 
@@ -888,6 +906,16 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   totals until Phase 3, a View transactions link on the account page, filters applied at once with
   `router.replace`, and a phone Filters toggle (a Filters sheet at every width since 2026-12-02). One read-only cross-table query (`lib/db/history.ts`)
   orders and pages; the owning modules build the views.
+- **No notes on incomes and expenses:** owner's decision on 2026-12-03. The required description (up to 100
+  characters, searchable) covers them, so unit 2.7 is receipts only. A transfer keeps its short note (2.5).
+- **Unit 2.7's Questions A to G:** owner's answers on 2026-12-03. A: receipts on incomes, expenses and
+  transfers (not on fees). B, C, E, F as recommended: added in the Add dialog and on the entry's page; JPEG,
+  PNG, WebP or PDF, 5 MB each, 5 per entry; a paperclip on history rows; Storage enforces 2FA. D: a preview
+  dialog inside FinTrack instead of a new tab. G: receipt backups and a full restore drill inside 2.7; no
+  off-machine copy of the backups, so the Phase 0 follow-up is closed. H to J as recommended: images
+  preview inside the dialog and PDFs open in a new tab; `rclone` with S3 keys, each file through `gpg`;
+  the drill restores into a throwaway local Postgres 17 server and a temporary development bucket folder,
+  then yearly. Spec approved and the go to build given the same day.
 
 ## Session Notes
 

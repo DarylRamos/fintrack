@@ -1,6 +1,9 @@
+import { Paperclip } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { entryAccountName } from "@/components/accounts/account-text";
+import { receiptCountText } from "@/components/attachments/receipt-text";
 import { transferRowLabel, transferRowText } from "@/components/transfers/transfer-text";
 import type { CategoryView } from "@/lib/categories/starter";
 import type { FilterAccount } from "@/lib/db/accounts";
@@ -27,7 +30,22 @@ import type { TransactionFormLists } from "./transaction-form";
 // transfer's page. Add transaction opens a dialog (add-transaction.tsx, owner's UI change of
 // 2026-11-30), which also shows the list's status messages. See
 // context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md, 2.4-accounts.md,
-// 2.5-transfers.md and 2.6-transaction-history-filters.md.
+// 2.5-transfers.md and 2.6-transaction-history-filters.md. Unit 2.7 (Question E): a paperclip after the
+// muted line on rows with a receipt (both rows of a transfer), and "1 receipt" in the row's name.
+
+// The muted line, with the paperclip after it when the entry has receipts.
+function MutedLine({ children, receipts }: { children: ReactNode; receipts: number }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate text-xs text-ink-muted">{children}</span>
+      {receipts > 0 ? <Paperclip className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" /> : null}
+    </span>
+  );
+}
+
+function receiptsLabel(count: number): string | null {
+  return count > 0 ? receiptCountText(count) : null;
+}
 
 function TransactionRow({ transaction }: { transaction: TransactionView }) {
   const amount = signedAmount(transaction);
@@ -35,7 +53,15 @@ function TransactionRow({ transaction }: { transaction: TransactionView }) {
   const type = TYPE_LABELS[transaction.type];
   const category = transaction.category?.name;
   const account = entryAccountName(transaction.account);
-  const label = [transaction.description, type.toLowerCase(), category, account, amount, date]
+  const label = [
+    transaction.description,
+    type.toLowerCase(),
+    category,
+    account,
+    amount,
+    date,
+    receiptsLabel(transaction.attachmentCount),
+  ]
     .filter(Boolean)
     .join(", ");
 
@@ -48,11 +74,11 @@ function TransactionRow({ transaction }: { transaction: TransactionView }) {
       >
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate text-sm font-medium text-ink">{transaction.description}</span>
-          <span className="truncate text-xs text-ink-muted">
+          <MutedLine receipts={transaction.attachmentCount}>
             {date} · {type}
             {category ? ` · ${category}` : null}
             {` · ${account}`}
-          </span>
+          </MutedLine>
         </div>
         <span className="shrink-0 text-right text-sm font-medium whitespace-nowrap text-ink tabular-nums">{amount}</span>
       </Link>
@@ -67,15 +93,17 @@ function TransferRow({ transfer, side }: { transfer: TransferView; side: Transfe
     <li>
       <Link
         href={`/transactions/transfers/${transfer.id}`}
-        aria-label={transferRowLabel(text, date, transfer.note)}
+        aria-label={[transferRowLabel(text, date, transfer.note), receiptsLabel(transfer.attachmentCount)]
+          .filter(Boolean)
+          .join(", ")}
         className="flex min-h-14 cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors duration-200 outline-none hover:bg-fill focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset motion-reduce:transition-none md:px-6"
       >
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate text-sm font-medium text-ink">{text.title}</span>
-          <span className="truncate text-xs text-ink-muted">
+          <MutedLine receipts={transfer.attachmentCount}>
             {date} · Transfer · {text.account}
             {transfer.note ? ` · ${transfer.note}` : null}
-          </span>
+          </MutedLine>
         </div>
         <span className="shrink-0 text-right text-sm font-medium whitespace-nowrap text-ink tabular-nums">
           {text.amount}

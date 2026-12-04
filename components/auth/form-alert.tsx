@@ -26,7 +26,8 @@ export function FormAlert({ message }: { message: string | null }) {
       className="flex items-start gap-2 rounded-md border border-error px-3 py-2.5 text-sm text-error outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
       <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <p>{message}</p>
+      {/* A message may hold one line per file (unit 2.7's receipts). */}
+      <p className="whitespace-pre-line">{message}</p>
     </div>
   );
 }

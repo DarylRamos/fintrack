@@ -20,6 +20,7 @@ export function transferView(overrides: Partial<TransferView> = {}): TransferVie
     fee: null,
     occurredOn: "2026-11-27",
     note: null,
+    attachmentCount: 0,
     createdAt: "2026-11-27T10:00:00.000Z",
     ...overrides,
   };
@@ -37,6 +38,7 @@ export function transactionView(overrides: Partial<TransactionView> = {}): Trans
     tags: [],
     account: CASH,
     transferId: null,
+    attachmentCount: 0,
     createdAt: "2026-11-27T09:00:00.000Z",
     ...overrides,
   };

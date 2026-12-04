@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // `server-only` is never loaded. `redirect` throws in Next.js; the mock throws a marker the same way.
 // See context/feature-specs/2.2-transaction-create-edit-delete.md, Server Actions.
 vi.mock("@/lib/auth/session", () => ({ getSignedInUser: vi.fn() }));
+// Unit 2.7: a successful delete removes leftover receipt files after the response.
+vi.mock("@/lib/attachments/cleanup", () => ({ removeLeftoverFiles: vi.fn() }));
+vi.mock("next/server", () => ({ after: vi.fn((task: () => unknown) => void task()) }));
 vi.mock("@/lib/db/transactions", () => ({
   createTransaction: vi.fn(),
   updateTransaction: vi.fn(),
@@ -48,6 +51,7 @@ const saved: TransactionView = {
   tags: [],
   account: { id: accountId, name: "Cash", archived: false, deleted: false },
   transferId: null,
+  attachmentCount: 0,
   createdAt: "2026-11-20T10:00:00.000Z",
 };
 

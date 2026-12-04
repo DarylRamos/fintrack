@@ -52,8 +52,9 @@ export function deleteAccountWording(
   }
   return {
     note:
-      "Its income, expenses, fees and its side of each transfer are deleted for good. Transfers keep the other " +
-      "account’s side, so your other accounts’ balances don’t change. This can’t be undone.",
+      "Its income, expenses, fees and its side of each transfer are deleted for good, with their receipts. " +
+      "Transfers keep the other account’s side and their receipts, so your other accounts’ balances don’t " +
+      "change. This can’t be undone.",
     button: "Delete account and transactions",
   };
 }

@@ -1,9 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { type ActionError, type ActionResult, failure, type FieldErrors, logActionError } from "@/lib/actions/result";
+import { removeLeftoverFiles } from "@/lib/attachments/cleanup";
 import { getSignedInUser } from "@/lib/auth/session";
 import * as transactions from "@/lib/db/transactions";
 import { ACCOUNT_MESSAGE, CATEGORY_MESSAGE, transactionIdSchema, transactionSchema } from "@/lib/validation/transaction";
@@ -118,5 +120,7 @@ export async function deleteTransaction(id: unknown): Promise<TransactionActionR
   if (!deleted) {
     return transactionFailure("NOT_FOUND");
   }
+  // Its receipts were detached with it; their files go after the response (unit 2.7).
+  after(() => removeLeftoverFiles(user.userId));
   redirect("/transactions?done=deleted");
 }

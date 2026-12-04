@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // `redirect` throws. See
 // context/feature-specs/2.4-accounts.md, Server Actions.
 vi.mock("@/lib/auth/session", () => ({ getSignedInUser: vi.fn() }));
+// Unit 2.7: a successful delete removes leftover receipt files after the response.
+vi.mock("@/lib/attachments/cleanup", () => ({ removeLeftoverFiles: vi.fn() }));
+vi.mock("next/server", () => ({ after: vi.fn((task: () => unknown) => void task()) }));
 vi.mock("@/lib/db/accounts", () => ({
   createAccount: vi.fn(),
   updateAccount: vi.fn(),

@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { useCloseOnBack } from "@/components/app-shell/navigation-history";
+import { ReceiptsCard } from "@/components/attachments/receipts-card";
+import type { ReceiptItem } from "@/components/attachments/receipt-text";
 import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-parts";
 import { settingsOutlineButtonClass } from "@/components/settings/styles";
 import { StatusToast, useStatusMessage } from "@/components/status/status-message";
@@ -24,14 +26,17 @@ import { isIncomplete, pageAccountName, plainAmount } from "./transfer-text";
 // A transfer's own page (unit 2.5): a toolbar with Edit and Delete, then one card with the amount sent
 // (no sign: it's neither income nor spending) and the details. Edit opens the transfer form in a dialog;
 // after a save the dialog closes and the status and the refreshed page land together (one transition).
-// A transfer that lost a side (its account deleted with its history) has no Edit, only Delete. See
-// context/feature-specs/2.5-transfers.md, Transfer page.
+// A transfer that lost a side (its account deleted with its history) has no Edit, only Delete. Unit 2.7:
+// a Receipts card under the details (Question A), the same on an incomplete transfer. See
+// context/feature-specs/2.5-transfers.md, Transfer page, and 2.7-receipt-attachments.md.
 
 export interface TransferDetailsViewProps {
   transfer: TransferView;
   // The Edit form's accounts: active ones plus this transfer's archived or deleted ones.
   accounts: readonly AccountOption[];
   preferredCurrency: CurrencyCode;
+  // Unit 2.7: its finished receipts, oldest first.
+  receipts: readonly ReceiptItem[];
 }
 
 const buttonWidth = "w-full sm:w-auto";
@@ -56,7 +61,7 @@ function SideAccount({ side }: { side: TransferSide }) {
   );
 }
 
-export function TransferDetailsView({ transfer, accounts, preferredCurrency }: TransferDetailsViewProps) {
+export function TransferDetailsView({ transfer, accounts, preferredCurrency, receipts }: TransferDetailsViewProps) {
   const router = useRouter();
   const { message, messageKey, show } = useStatusMessage();
   const [editing, setEditing] = useState(false);
@@ -92,7 +97,12 @@ export function TransferDetailsView({ transfer, accounts, preferredCurrency }: T
               Edit
             </button>
           )}
-          <DeleteTransfer id={transfer.id} hasFee={transfer.fee !== null} incomplete={incomplete} />
+          <DeleteTransfer
+            id={transfer.id}
+            hasFee={transfer.fee !== null}
+            incomplete={incomplete}
+            hasReceipts={receipts.length > 0}
+          />
         </div>
       </div>
       <DetailCard>
@@ -125,6 +135,7 @@ export function TransferDetailsView({ transfer, accounts, preferredCurrency }: T
           <DetailItem label="Note">{transfer.note ?? <span className="text-ink-muted">None</span>}</DetailItem>
         </DetailList>
       </DetailCard>
+      <ReceiptsCard parent={{ kind: "transfer", id: transfer.id }} receipts={receipts} onStatus={show} />
       {incomplete ? null : (
         <Dialog open={editing} onOpenChange={setEditing}>
           <DialogContent

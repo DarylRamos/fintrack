@@ -17,6 +17,11 @@ vi.mock("@/app/(app)/transactions/transfers/actions", () => ({
   updateTransfer: vi.fn(),
   deleteTransfer: vi.fn(),
 }));
+vi.mock("@/app/(app)/transactions/attachments/actions", () => ({
+  startReceiptUpload: vi.fn(),
+  finishReceiptUpload: vi.fn(),
+  removeReceipt: vi.fn(),
+}));
 vi.mock("@/app/(app)/accounts/actions", () => ({
   createAccount: vi.fn(),
   updateAccount: vi.fn(),
@@ -42,7 +47,7 @@ function list(transfers: TransferView[]): string {
 }
 
 function page(transfer: TransferView): string {
-  return renderToStaticMarkup(<TransferDetailsView transfer={transfer} accounts={[]} preferredCurrency="SGD" />);
+  return renderToStaticMarkup(<TransferDetailsView transfer={transfer} accounts={[]} preferredCurrency="SGD" receipts={[]} />);
 }
 
 describe("the Transactions list with transfers (owner's answer G)", () => {

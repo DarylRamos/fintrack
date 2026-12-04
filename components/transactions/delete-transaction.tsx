@@ -19,8 +19,9 @@ import { cn } from "@/lib/utils";
 
 // Deleting a transaction (unit 2.2), from its own page since the owner's UI change of 2026-11-29: a
 // destructive outline Delete button that asks first. Delete is permanent; on success the action
-// redirects to the list, which says "Transaction deleted.". Errors show in the dialog.
-export function DeleteTransaction({ id }: { id: string }) {
+// redirects to the list, which says "Transaction deleted.". Errors show in the dialog. Unit 2.7: with
+// receipts, the text says they go too.
+export function DeleteTransaction({ id, hasReceipts = false }: { id: string; hasReceipts?: boolean }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -65,7 +66,11 @@ export function DeleteTransaction({ id }: { id: string }) {
         <DialogContent className="rounded-xl sm:max-w-sm">
           <DialogHeader className="pr-8">
             <DialogTitle>Delete this transaction?</DialogTitle>
-            <DialogDescription>It&apos;s removed for good. This can&apos;t be undone.</DialogDescription>
+            <DialogDescription>
+              {hasReceipts
+                ? "It's removed for good, with its receipts. This can't be undone."
+                : "It's removed for good. This can't be undone."}
+            </DialogDescription>
           </DialogHeader>
           <FormAlert message={error} />
           <DialogFooter className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

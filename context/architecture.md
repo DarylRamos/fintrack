@@ -75,7 +75,8 @@ Resend.
   `deleteTransaction`, unit 2.2) the only code that touches `transactions` and, since unit 2.3, its tag
   links in `transaction_tags`; `categories.ts` (`listCategories`, which seeds the starter set on a user's
   first read) the only code that touches `categories`; `tags.ts` (`listTagNames`, `resolveTags`,
-  `deleteUnusedTags`, `listTags`) the only code that touches `tags`. Helpers that run inside another module's database
+  `deleteUnusedTags`, `listTags`) the only code that touches `tags`; `attachments.ts` (unit 2.7) the only
+  code that touches `attachments`. Helpers that run inside another module's database
   transaction take its `TxClient` (`client.ts`). Unit 2.6: `history.ts` (`listHistory`) is a **read-only
   cross-table module**: one `$queryRaw` orders and pages transactions and transfer sides together and
   returns only kinds, IDs, sides and the total; the rows' views come from the owning modules
@@ -135,6 +136,31 @@ Resend.
   and the phone Back button need no change; `/transactions/transfers` alone is a 404) and the Server
   Actions (`actions.ts`: create, update, delete). Delete redirects to
   `/transactions?done=transfer-deleted`.
+- `app/(app)/transactions/attachments` — Receipts (unit 2.7). `actions.ts`: `startReceiptUpload` (checks
+  the session, the entry, the type, size and limit, creates a pending row and returns a signed upload URL),
+  `finishReceiptUpload` (checks the stored file's real size and first bytes, then attaches it or removes
+  it) and `removeReceipt`. `[id]/route.ts`, `GET /transactions/attachments/<id>`: the only way a receipt
+  opens. It checks the session (a signed-out one goes to `/sign-in`, one that owes its 2FA code to
+  `/two-factor`, both 303), then ownership, then answers `303` to a 60-second signed Storage URL, with
+  `Cache-Control: no-store` and `Referrer-Policy: no-referrer`; a missing or another user's receipt is a
+  plain `404`, and Storage refusing the link is a `502`. Files never pass through a Server Action: Vercel
+  refuses request bodies over 4.5 MB, so the browser `PUT`s the file straight to Storage.
+- `lib/storage` — `receipts.ts` (unit 2.7), server-only: the only code that calls Supabase Storage
+  (`receiptPath`, `createUploadUrl`, `readUploaded`, `createOpenUrl`, `removeFiles`). It uses the user's
+  own session (`createSupabaseServerClient()`), never a secret key, so Storage's policies check ownership a
+  second time. Errors are logged by name and status only, never paths, file names, URLs or tokens.
+- `lib/attachments` — `cleanup.ts` (unit 2.7), server-only: `removeLeftoverFiles(userId)` removes the
+  files of detached receipts and of uploads never finished after 3 hours, then forgets their rows. It never
+  throws; a failure leaves the rows for the next run. It runs in `after()` once a receipt, transaction,
+  transfer or account is deleted, and when an upload starts. There is no scheduled job, because a job has
+  no user session and the app has no secret key.
+- `components/attachments` — The Receipts card on an entry's page (`receipts-card.tsx`), the Add dialog's
+  Receipts field (`receipt-files-field.tsx`), the preview dialog (`receipt-preview-dialog.tsx`), the
+  browser's upload steps (`receipt-upload.ts`: check, start, `PUT`, finish) and the wording
+  (`receipt-text.ts`).
+- `supabase/` — SQL and scripts for Supabase's own schemas and the backups, run by the owner, never by the
+  app: `storage-receipts.sql` (the bucket's policies and their function), `row-counts.sql` (the drill's
+  row counts), `backup-receipts.sh` and `restore-drill.sh` (Backups).
 - `lib/history` — The history's address (`params.ts`: `historyHref`, `activeFilterCount`) and Date presets
   (`presets.ts`), unit 2.6. Pure. The address's parsing and the own-ID check are in
   `lib/validation/history.ts`. (Unit 2.5's `lib/activity/recent.ts` was removed by 2.6.)
@@ -166,8 +192,10 @@ Resend.
 - `prisma/` — Prisma schema and migrations, including hand-written RLS SQL. `prisma.config.ts`
   at the project root sets the schema path, migrations path and the CLI's connection.
 - `tests/unit` — Vitest unit tests. No database and no secrets.
-- `tests/db` — Vitest database tests. They run only on CI, against a throwaway Postgres 17 that the
-  workflow builds from every migration and then discards, never against either Supabase project.
+- `tests/db` — Vitest database tests. They run on CI, against a throwaway Postgres 17 that the
+  workflow builds from every migration and then discards, never against either Supabase project. Since
+  unit 2.7 they can also run locally against a throwaway server from the `pgsql` folder, which must run
+  in UTC (`-c timezone=UTC`): the `pg` adapter sends dates without their zone.
 - `tests/e2e` — Playwright tests, run against a production build in Chromium at desktop and phone width.
 - `.github/workflows/` — GitHub Actions CI: lint, type check, unit tests and build; migrations and
   database tests; Playwright. It uses no secrets, and the repository is public, so its logs are public.
@@ -208,12 +236,22 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
 
 - **Database (PostgreSQL)**: `profiles` (exists since unit 1.5), `transactions` (since unit 2.2),
   `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (since unit 2.5),
-  `attachments` (metadata only), `recurring_rules`,
+  `attachments` (since unit 2.7, metadata only), `recurring_rules`,
   `fx_rates`, `budgets`, `goals`, `goal_milestones`, `notifications`,
   `categorization_rules`, `investments`, `investment_transactions`, `debts`,
   `debt_payments`.
-- **File storage (private Supabase bucket)**: Receipt and invoice files, as images
-  or PDFs of up to 5 MB each, under a path that begins with the owner's user ID.
+- **File storage (private Supabase bucket `receipts`, unit 2.7)**: receipt files, JPEG, PNG, WebP or PDF,
+  up to 5 MB each, at `<user_id>/<attachment id>.<jpg|png|webp|pdf>`. The bucket is private, with a 5 MB
+  limit and those four types. `supabase/storage-receipts.sql` (run by the owner in each project's SQL
+  Editor; the `storage` schema is Supabase's, so it isn't a Prisma migration) adds three policies on
+  `storage.objects` for `authenticated`: select, insert and delete, each only inside the user's own folder
+  (`(storage.foldername(name))[1] = auth.uid()`) and only when `private.session_meets_2fa()` is true. No
+  update policy, so a stored file can't be overwritten or moved. `private.session_meets_2fa()` is a
+  `security definer` function in a `private` schema that no API exposes: true at `aal2`, or when the user
+  has no verified 2FA factor; it answers only about the caller. (Supabase's documented inline check reads
+  `auth.mfa_factors`, which `authenticated` can't read.) These policies are the one exception to "no
+  policies" (invariant 4), and they are on Supabase's own table, not the app's. Storage's S3 connection is
+  on in both projects, with one access key each, for the owner's backups only.
 - **Supabase `auth` schema**: Users, identities and 2FA factors. Supabase manages
   it and Prisma must not. `profiles.id` holds the auth user's ID without a database
   foreign key, and account deletion removes app data in application code.
@@ -244,7 +282,8 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   `currency`) → `accounts` (`id`, `user_id`, `currency`), `ON DELETE RESTRICT ON UPDATE RESTRICT`, so a
   transaction can only point at its own user's account in its own currency; index on (`user_id`,
   `account_id`). With two foreign keys, a P2003 is told apart by the constraint the `pg` adapter names
-  (`meta.driverAdapterError.cause.constraint.index`). Notes and receipts arrive in unit 2.7. Since unit
+  (`meta.driverAdapterError.cause.constraint.index`). Receipts arrived in unit 2.7 (`attachments`; there
+  are no notes on incomes and expenses, owner's decision). Since unit
   2.5: `transfer_id` (optional), set only on a transfer's fee, with the composite foreign key
   (`transfer_id`, `user_id`) → `transfers` (`id`, `user_id`), `Restrict` both ways, a unique
   (`transfer_id`, `user_id`) (one fee per transfer) and the check `transactions_transfer_fee_is_expense`.
@@ -286,7 +325,8 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   (its fees, its sides of transfers (set to null, or the transfer deleted when the other side is already
   gone), its transactions, the tags they leave unused, then the row). Either way no other account's
   balance changes. A deleted account is left out of every account read and write. Phase 12's account
-  deletion must remove fees and transactions, then transfers, then `accounts` (deleted ones included).
+  deletion must remove the user's receipt files (while still signed in) and `attachments` first, then fees
+  and transactions, then transfers, then `accounts` (deleted ones included).
 - **`categories` (unit 2.3):** each user's own categories, `type` (`transaction_type`) and `name`
   (`varchar(40)`, never blank: `categories_name_not_blank`), `created_at`, `updated_at`. Names are unique
   per user and type ignoring case through the hand-added expression index `categories_user_id_type_name_key`
@@ -303,6 +343,24 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
 - **`transaction_tags` (unit 2.3):** links, with their own `user_id`; primary key (`transaction_id`,
   `tag_id`); both foreign keys include `user_id` (→ `transactions` (`id`, `user_id`) and `tags` (`id`,
   `user_id`), `ON DELETE CASCADE`), so the database refuses a link between two users' rows.
+- **`attachments` (unit 2.7):** a receipt's metadata; the file is in the `receipts` bucket. Owned by
+  `user_id`; `transaction_id` or `transfer_id` (never both: `attachments_one_parent`), each with a composite
+  foreign key including `user_id` (→ `transactions` / `transfers` (`id`, `user_id`)), `Restrict` both ways,
+  so a receipt can only belong to its own user's entry. `name` (`varchar(100)`, the original file name, for
+  display only, never in the path: `attachments_name_not_blank`), `content_type` (the four types:
+  `attachments_content_type_allowed`), `size_bytes` (1 to 5,242,880: `attachments_size_bytes_range`),
+  `uploaded_at` (null until the server has checked the stored file), `created_at`. Indexes on (`user_id`,
+  `transaction_id`) and (`user_id`, `transfer_id`). RLS on, no policies. The path is worked out from
+  `user_id`, `id` and the type, never stored or taken from input. Up to 5 checked receipts per entry,
+  counted under a `FOR UPDATE` lock on the entry's row at start and again at finish. A fee can't have
+  receipts (the data layer refuses it; its transfer can). **A file is never lost track of:** deleting a
+  receipt, a transaction, a transfer or an account with its history first **detaches** the rows (both
+  parents set to null, in the same database transaction), and `removeLeftoverFiles` deletes the files
+  afterwards, then the rows. A detached row, or one never finished after 3 hours (the upload URL lasts 2),
+  is removable; `finishAttachment` refuses a pending row older than 3 hours. A transfer whose other side
+  stays keeps its receipts. Phase 12's account deletion must remove the user's Storage files while they are
+  still signed in, then `attachments` before `transactions` and `transfers`; full data download must
+  include the files.
 - **Exchange rates**: `fx_rates` is shared reference data keyed by date and currency
   pair. It has no owner, and only the daily job writes to it.
 
@@ -391,7 +449,9 @@ but no policies exist" on each table and the known leaked-password Warning.
 Supabase Free has no automatic backups (Supabase docs, checked 2026-11-16, and the production dashboard:
 "Free Plan does not include project backups"). The owner runs this routine by hand, from Git Bash
 (unit 0.7). It needs no Docker: `pg_dump`, `pg_restore` and `psql` 17.6 are in `C:\Users\ramos\pgsql\bin`,
-and `gpg` ships with Git Bash. Both projects run Postgres 17.11; the client's major version must not be
+and `gpg` ships with Git Bash. That folder also has the server (`postgres`, `initdb`, `pg_ctl`, 17.6;
+unit 0.7 recorded client tools only, corrected in unit 2.7), which the restore drill uses. The receipt
+routine also needs `rclone` (installed with `winget install Rclone.Rclone`, unit 2.7). Both projects run Postgres 17.11; the client's major version must not be
 older than the server's.
 
 **When:**
@@ -403,7 +463,7 @@ older than the server's.
 passed its checks.
 
 **Where:** `C:\Users\ramos\Documents\FinTrack-backups`, outside the project folder. There's no second
-copy yet (owner's decision); revisit in Phase 2, when real data starts. `.gitignore` ignores
+copy (owner's decisions of 2026-11-15 and 2026-12-03): losing this computer loses the backups. `.gitignore` ignores
 `fintrack-backup-*` as a second guard.
 
 **What each backup holds** (two files, made with the `postgres` role over the session pooler, user
@@ -414,7 +474,12 @@ copy yet (owner's decision); revisit in Phase 2, when real data starts. `.gitign
 | `fintrack-backup-prod-<YYYY-MM-DD-HHMM>-public.dump.gpg` | The `public` schema, structure and data, in custom format: every app table, `_prisma_migrations` and RLS settings. No owners or grants (`--no-owner --no-privileges`), so a restore is owned by whoever runs it, the `prisma` role. |
 | `fintrack-backup-prod-<YYYY-MM-DD-HHMM>-auth.sql.gpg` | `auth` rows only: users, identities and 2FA factors. Supabase owns the tables, so only rows are kept. Without this file, restored data would belong to user IDs that no longer exist. |
 
-Database dumps never include Storage files, so receipts need their own routine in Phase 2.
+Database dumps never include Storage files, so the receipts have their own routine (unit 2.7), run straight
+after this one in the same shell. It adds a third part:
+
+| Folder | Contents |
+| --- | --- |
+| `fintrack-backup-prod-<YYYY-MM-DD-HHMM>-receipts/` | Every file in the `receipts` bucket at its own path, `<user_id>/<id>.<ext>.gpg`, each encrypted on its own. Kept and deleted with its two database files. |
 
 **The routine:**
 
@@ -461,29 +526,115 @@ Expected results:
 2. The list shows `_prisma_migrations` with its `TABLE`, `TABLE DATA` and `ROW SECURITY` entries, and
    later every application table.
 3. The count equals the number of applied migrations in production's `migrate status`.
-4. The auth file starts with a `-- PostgreSQL database dump` header.
+4. The auth file starts with a `-- PostgreSQL database dump` header (its second line; the first is `--`).
+
+**The receipt routine** (unit 2.7): `supabase/backup-receipts.sh`, run straight after the database routine,
+in the same Git Bash window, so `$STAMP` is still set. It needs `rclone` and the project's S3 access key from
+the password manager ("FinTrack prod S3"):
+
+```bash
+bash "$HOME/Documents/FinTrack/fintrack/supabase/backup-receipts.sh" prod "$STAMP"
+```
+
+- It asks for the S3 endpoint, region, key ID and secret, and the backup passphrase, at prompts that don't
+  echo the key or the passphrase. They live only in the script's environment and are gone when it ends.
+- It refuses to run without that stamp's database files, or if that stamp's receipts folder already exists.
+- It lists the bucket first, so a wrong key fails instead of looking like an empty bucket. Then each file
+  streams from Storage through `gpg` to disk; no unencrypted copy is written. A failed file is deleted and
+  counted.
+- **The checks** are built in: the bucket's file count and bytes (`rclone size`) against the backup's
+  `.gpg` files and their decrypted bytes. Expected: `receipts failed: 0` and `receipt checks: PASS`.
+- The S3 key bypasses every Storage policy: it is as powerful as the database password. It is typed only at
+  the prompts. Never put it in an rclone config file (`rclone config` is never run), the repository or chat.
+  The app never uses it. The endpoint and region are on the dashboard's Storage → S3 Connection page; they
+  aren't secret.
+- Every backup downloads the whole bucket, so it uses Storage egress about equal to the bucket's size
+  (Free-Tier Constraints).
+- The scripts are run as files, not pasted: the development rehearsal showed that long multi-line pastes
+  into Git Bash can arrive garbled. `.gitattributes` keeps them with Unix line endings, which Git Bash needs.
+
+**Row counts for a drill:** when a backup will be drilled, run `supabase/row-counts.sql` in the backup's
+project's SQL Editor straight after the backup, and keep the numbers with the drill's notes (numbers only,
+no data).
+
+**The restore drill** (unit 2.7): `supabase/restore-drill.sh`. It proves a backup is complete and loads,
+without touching either project's tables. Run it after the first production backup that holds real
+receipts, then once a year and after any change to the routines. It needs the backup's project's session
+string (to read the `auth` schema's structure only), both projects' S3 keys and the passphrase:
+
+```bash
+bash "$HOME/Documents/FinTrack/fintrack/supabase/restore-drill.sh" prod <YYYY-MM-DD-HHMM>
+```
+
+What it does, in order:
+
+1. Refuses to start if `~/fintrack-drill` exists, a server answers on port 55432, or development's
+   `receipts/restore-drill/` folder isn't empty (each means an earlier drill wasn't torn down).
+2. Starts a throwaway Postgres server in `~/fintrack-drill`: `localhost` only, port 55432, in UTC.
+3. Loads the `auth` schema's structure from the backup's project (`pg_dump --schema-only`, no data), then
+   the backup's `auth` rows with `SET session_replication_role = replica`, then the `public` file with
+   `pg_restore --exit-on-error`. The auth rows go first, so a public foreign key to `auth.users` finds them.
+4. Decrypts each receipt into `rclone rcat` at its own path under development's `receipts/restore-drill/`.
+   A 6 MiB streaming cutoff uploads each receipt (at most 5 MB) in one piece, so its MD5 hash is kept for
+   check 5.5.
+5. The checks:
+   - 5.1 finished migrations against the repository's migration folders;
+   - 5.2 the row counts from `supabase/row-counts.sql`, for the owner to compare with the SQL Editor's;
+   - 5.3 rows whose user is missing from `auth.users`, per table;
+   - 5.4 finished, attached receipts without a file in the backup;
+   - 5.5 `rclone check` of the project's bucket against the restored copy (excluding `restore-drill/`),
+     falling back to `--download` if any hash can't be compared.
+6. The tear-down, whenever the script ends, also after a failure or Ctrl+C: purge `restore-drill/` (only
+   that exact path), stop the server, delete `~/fintrack-drill`, print the minutes taken.
+
+Expected results: `auth tables: 3 of 3` with `load errors: 0`, `auth rows: ok`, `public: ok`,
+`receipts restore failed: 0`, 5.1's two numbers equal, 5.2 matching the SQL Editor, 5.3 `0 in all … tables`,
+5.4 `0`, 5.5 `0 differences found`, `restore-drill files left: 0`, and `drill: PASS`. In the rehearsal
+(`dev`), the same development key reads the backup's bucket and writes the drill's copy, so the dev S3
+values are asked once.
+
+Record the date, the minutes and pass or fail for each check here and in the progress tracker: no data,
+counts by user or file names.
+
+Drill log:
+
+| Date | Backup | Minutes | Result |
+| --- | --- | --- | --- |
+| 2026-12-04 | development (rehearsal) | under 1 | PASS: every check; row counts matched |
+
+**Recovery outline** (not rehearsed; the drill proves the backup's parts load). If a project is lost,
+restore into a fresh Supabase project:
+
+1. Create the project (Postgres 17 or newer), then the `prisma` role and its grants, as in unit 0.3.
+2. As `postgres`, load the `auth` rows with `SET session_replication_role = replica` first.
+3. As `prisma`, `pg_restore --no-owner --no-privileges` the `public` file; check `migrate status` and the
+   check query; Data API off; Security Advisor.
+4. Create the `receipts` bucket and run `supabase/storage-receipts.sql`, then an S3 key, and decrypt each
+   receipt into `rclone rcat` at its own path (`receipts/<user_id>/<id>.<ext>`).
+5. Point Vercel's environment variables, Google sign-in and the auth settings at the new project, then
+   repeat the production checks.
 
 **Rules:**
 
-- Never write an unencrypted backup to disk.
+- Never write an unencrypted backup to disk. The drill's throwaway server is the one exception: it listens on
+  `localhost` only and its folder is deleted at the end.
 - Never put a backup in the project folder, GitHub, chat or an issue.
-- Never restore into production with this routine.
-- The agent never runs it against production.
+- Never restore into production with this routine, and never into either project's tables. The drill
+  restores receipts only into development's `restore-drill/` folder, which is purged at the end.
+- S3 keys exist only at the prompts and in the shell's environment; delete a key at once in the dashboard if
+  it is ever exposed, and create a new one.
+- The agent never runs these routines against production.
 
-**Not covered yet:**
-
-- A full restore drill, planned for Phase 2. Until then, the checks above prove each backup is complete
-  and readable, not that it restores. Supabase's restore guide sets `session_replication_role = replica`
-  before loading data.
-- Storage files (Phase 2).
-- An off-machine copy.
+An off-machine copy is not planned (owner's decision, 2026-12-03).
 
 ### Free-Tier Constraints
 
 - The free plan allows two active projects, and both were active at the same time (confirmed in
   unit 0.3). The development project has no daily job, so it may pause when unused and need
   restoring.
-- Supabase Free has limited storage, so receipts have a size limit.
+- Supabase Free has limited storage, so receipts have a size limit: 5 MB each and 5 per entry (unit
+  2.7). Every receipt backup downloads the whole bucket, so it uses Storage egress about equal to the
+  bucket's size; the drill uploads that much again into development and checks it.
 - Free projects pause when they don't get "sufficient user database activity over the past week".
   Supabase says "a few user requests to the database each day" is typically enough, but doesn't say
   whether a scheduled `SELECT 1` counts. Production's daily `heartbeat` started on 2026-11-16; on
@@ -603,7 +754,10 @@ Expected results:
   sign-in has one message for a wrong email or password.
 - **Public Supabase variables:** `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
   per project (development in `.env.local`, production in Vercel, Production only). Both are public by
-  design. The secret key (`sb_secret_…`) and the `service_role` key are not used.
+  design. The secret key (`sb_secret_…`) and the `service_role` key are not used. Since unit 2.7 each
+  project also has a Storage S3 access key, which bypasses every Storage policy: it is the owner's, for
+  backups only, typed at the backup scripts' prompts and never stored in a file, the repository, the app
+  or chat. If one is ever exposed, delete it in the dashboard at once and create a new one.
 - **Two-factor authentication (unit 1.4):** optional, authenticator apps (TOTP) only, turned on and off
   in Settings → Security. Supabase Auth's MFA, free on every plan, through the server client (no browser
   Supabase client).
@@ -654,8 +808,14 @@ Expected results:
 - Browser access to data is therefore blocked three ways: no Data API, no grants for `anon` and
   `authenticated`, and RLS with no public policies. Security Advisor's Info item "RLS enabled, but
   no policies exist" is expected on every table and is not a problem.
-- Receipts are served only through short-lived signed URLs, created after an
-  ownership check.
+- Receipts (unit 2.7) are served only through `GET /transactions/attachments/<id>`, which checks the
+  session, 2FA and ownership each time, then redirects to a Storage URL that lasts 60 seconds. The app
+  reaches Storage only with the user's own session, so the bucket's policies check the folder and 2FA a
+  second time: an `aal1` session of a user with 2FA can't upload, open or delete even in their own folder
+  (tested in `two-factor-flow.spec.ts`). Uploads go from the browser straight to Storage through a signed
+  upload URL (one path, 2 hours, no overwriting), made only after the server's checks; the server then
+  checks the stored file's real size and first bytes before the receipt counts. There is no Supabase
+  client in the browser bundle.
 - Scheduled routes require the `CRON_SECRET` bearer token, compared in constant time, and refuse
   every request when it isn't set.
 
@@ -678,7 +838,8 @@ Expected results:
    before any logic runs.
 6. If a user has 2FA enrolled, every sign-in method must complete it before data
    access (unit 1.4: `requireUser()` for pages, `getSignedInUser()` for data actions).
-7. Receipts stay in a private bucket, and the database holds only their metadata.
+7. Receipts stay in a private bucket, and the database holds only their metadata. A receipt's row
+   outlives its entry until its file is gone, so no file is ever lost track of (unit 2.7).
 8. Scheduled jobs are idempotent: a unique key on rule and date means a retry cannot
    double-post.
 9. Per-user data is not cached by default. If cached later, the user ID is an explicit
