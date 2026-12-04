@@ -147,6 +147,7 @@ describe("create, read, edit and delete", () => {
       fee: { transactionId: expect.any(String), amount: "1.00" },
       occurredOn: "2026-11-27",
       note: "Top-up",
+      attachmentCount: 0,
       createdAt: expect.any(String),
     });
     expect(await getTransfer(userId, created.id)).toEqual(created);

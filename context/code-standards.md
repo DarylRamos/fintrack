@@ -55,8 +55,13 @@
   such as exchange rates may be cached.
 - Use Server Actions for app mutations. Treat each as a public endpoint, checking auth,
   ownership and input every time.
-- Keep Route Handlers focused on a single responsibility: scheduled jobs, file exports and auth
-  callbacks (`app/auth/*`, such as the email link handler `app/auth/confirm`).
+- Keep Route Handlers focused on a single responsibility: scheduled jobs, file exports, auth
+  callbacks (`app/auth/*`, such as the email link handler `app/auth/confirm`), and opening a stored file
+  (unit 2.7: `GET /transactions/attachments/<id>` checks the session, 2FA and ownership, then answers `303`
+  to a short-lived signed URL with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`).
+- Never send a file through a Server Action or a Route Handler: Vercel refuses request bodies over 4.5 MB.
+  The browser uploads straight to Storage through a signed upload URL that a Server Action makes after its
+  checks, and a second action checks the stored file before it counts (unit 2.7).
 - Protect pages through `proxy.ts` for redirects, but authorize in the server code that
   reads or changes data.
 
@@ -238,7 +243,17 @@
 
 - Relational data and file metadata belong in the database.
 - Receipt files belong in the private storage bucket, never in the database.
-- Check file type and size on the server: images or PDFs, up to 5 MB.
+- Only `lib/storage` calls Supabase Storage, and only with the user's own session
+  (`createSupabaseServerClient()`), so the bucket's policies apply; only `lib/db/attachments.ts` touches
+  `attachments`. A file's path is worked out from the user ID, the row's ID and its type, never taken
+  from input or a file name.
+- Check files on the server from what was stored, not from what the browser said: the real size, and the
+  type from the first bytes (`sniffReceiptType`), never the name or the declared type. JPEG, PNG, WebP or
+  PDF, up to 5 MB, 5 per entry (`lib/validation/attachment.ts`). The browser checks the same rules first,
+  only to answer sooner.
+- Never log file names, Storage paths, signed URLs or upload tokens; log an error's name and status only.
+- Delete a stored file's row only after the file is gone: detach first, remove the file, then forget the
+  row (`lib/attachments/cleanup.ts`). A Storage failure never fails the delete that caused it.
 - Store a transaction's original amount and currency. Do not store converted totals.
 - Secrets stay in server-only environment variables, are never committed, and never use the
   `NEXT_PUBLIC_` prefix. This includes `DATABASE_URL`, `DIRECT_URL` and `CRON_SECRET`.
@@ -268,16 +283,20 @@
   Element IDs must stay unique across pages that can be kept together (owner's UI change of 2026-11-29).
 - Signed-in Playwright tests that need accounts use `tests/e2e/accounts-helpers.ts`; each spec file names
   its accounts with its own prefix ("E2E", "E2A", "E2N" in `navigation.spec.ts`, "E2X" for transfers, "E2H"
-  for the history), because files run in
+  for the history, "E2R" for receipts), because files run in
   parallel on the one test account and a clean-up must never touch another file's data (unit 2.4).
 - In Playwright, `page.goBack()` stands in for the phone's back gesture. A test that saves runs in the
   desktop project and can resize to a phone (`page.setViewportSize`) to check phone-only parts such as the
   Back button (`navigation.spec.ts`).
-- Database tests run only on CI's throwaway Postgres. There is no local test env file, and
-  `tests/db/setup.ts` refuses any Supabase host. They may create data freely, since the database is
+- Database tests run on CI's throwaway Postgres, or locally on a throwaway server from the `pgsql`
+  folder started with `-c timezone=UTC` (the `pg` adapter sends dates without their zone, unit 2.7). There
+  is no local test env file, and `tests/db/setup.ts` refuses any Supabase host. They may create data freely, since the database is
   discarded after each run.
 - Tests don't import Prisma Client directly. The RLS test uses `pg` against the system catalogs.
-- CI logs are public, so tests never print connection details or personal data.
+- CI logs are public, so tests never print connection details or personal data. Tests that touch
+  Storage (`receipts.spec.ts`) record no trace, screenshot or video, never print file names, paths or
+  signed URLs, and wait at clean-up until their files are gone from the bucket. `storage-session.ts`
+  builds a Storage client from the browser's own session cookie, to prove what Storage itself refuses.
 - Tests import `describe`, `test` and `expect` from `vitest` explicitly, with no globals.
 - CI must pass before merging into `main`.
 
@@ -313,6 +332,13 @@
   and IDs not in the user's own lists are dropped before any query.
 - `lib/categories/` — The starter categories and their order (`starter.ts`, unit 2.3).
 - `lib/accounts/` — The account kinds, their labels and icons (`kinds.ts`, unit 2.4).
+- `components/attachments/` — Receipts (unit 2.7): the entry page's card, the Add dialog's field, the
+  preview dialog, the browser's upload steps and the wording.
+- `lib/storage/` — The only code that calls Supabase Storage (`receipts.ts`, unit 2.7). Server-only.
+- `lib/attachments/` — Removing leftover receipt files (`cleanup.ts`, unit 2.7). Server-only.
+- `supabase/` — SQL and scripts the owner runs against Supabase's own schemas and for backups
+  (`storage-receipts.sql`, `row-counts.sql`, `backup-receipts.sh`, `restore-drill.sh`). Never run by the
+  app. Shell scripts keep Unix line endings (`.gitattributes`) and are run with `bash`, not pasted.
 - `components/accounts/` — The Accounts page's list, row, wording and dialogs, and the account's page
   (`account-details.tsx`, `account-details-view.tsx`); the add and edit dialog is shared with the
   transaction form's New account (unit 2.4, owner's UI change of 2026-11-29).
@@ -336,7 +362,8 @@
   `requireUser`, `getSignedInUser`, `getTwoFactorStatus`), the session state (`assurance.ts`), auth error
   mapping, the redirect allowlist and return path checks, and the proxy's route rules.
 - `lib/validation/` — Zod schemas shared by forms and Server Actions (`auth.ts`, `profile.ts`, `money.ts`,
-  `transaction.ts`, which also holds the category and tag rules, `account.ts`, `transfer.ts`).
+  `transaction.ts`, which also holds the category and tag rules, `account.ts`, `transfer.ts`,
+  `attachment.ts`).
 - `prisma/` — Prisma schema and migrations.
 - `prisma.config.ts` — Prisma CLI config: schema and migrations paths, and the migration connection.
 - `.env.example` — The required environment variables, with placeholder values only.
@@ -347,7 +374,8 @@
   checks; each test uses fresh random user IDs. `profiles.test.ts` (unit 1.5) holds the first cross-user
   test, `transactions.test.ts` (unit 2.2) the second, `categories-tags.test.ts` (unit 2.3) the third,
   which also checks the composite foreign keys in raw SQL, `accounts.test.ts` (unit 2.4) the fourth,
-  `transfers.test.ts` (unit 2.5) the fifth.
+  `transfers.test.ts` (unit 2.5) the fifth, `history.test.ts` (unit 2.6) the sixth, `attachments.test.ts`
+  (unit 2.7) the seventh.
   `fixtures.ts` gives each test user an account per currency, since every transaction needs one.
 - `tests/e2e/` — Playwright tests. Signed-in tests use the session saved by `auth.setup.ts` (in the
   git-ignored `tests/e2e/.auth/`) and skip when `E2E_USER_EMAIL` and `E2E_USER_PASSWORD` aren't set,

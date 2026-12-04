@@ -3,6 +3,7 @@ import "server-only";
 import { currencyDecimals, isSupportedCurrency } from "@/lib/money/currencies";
 import type { TransactionType, TransactionValues } from "@/lib/validation/transaction";
 
+import { checkedAttachmentCount, detachAccountTransactionAttachments, detachTransactionAttachments } from "./attachments";
 import { db, type TxClient } from "./client";
 import type { Prisma } from "./generated/prisma/client";
 import { deleteUnusedTags, resolveTags } from "./tags";
@@ -39,6 +40,8 @@ export interface TransactionView {
   account: { id: string; name: string; archived: boolean; deleted: boolean };
   // Unit 2.5: set only on a transfer's fee, which is changed only through its transfer (C2).
   transferId: string | null;
+  // Unit 2.7: its finished receipts (always 0 on a fee), for the history's paperclip.
+  attachmentCount: number;
   // When the row was entered (ISO), never shown: orders entries within a day (lib/db/history.ts).
   createdAt: string;
 }
@@ -114,6 +117,7 @@ const viewFields = {
   account: { select: { id: true, name: true, archivedAt: true, deletedAt: true } },
   transferId: true,
   createdAt: true,
+  _count: checkedAttachmentCount,
 } as const satisfies Prisma.TransactionSelect;
 
 type TransactionRow = Prisma.TransactionGetPayload<{ select: typeof viewFields }>;
@@ -141,6 +145,7 @@ function toView(row: TransactionRow): TransactionView {
       deleted: row.account.deletedAt !== null,
     },
     transferId: row.transferId,
+    attachmentCount: row._count.attachments,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -242,10 +247,11 @@ export async function updateTransaction(
 }
 
 // Deletes one of the user's transactions (its tag links go with it, by cascade) and any tags it leaves
-// unused. False when it is missing or someone else's, or a transfer's fee (deleted only with its
-// transfer, unit 2.5).
+// unused. Its receipts are detached first (unit 2.7), so their files are removed next. False when it is
+// missing or someone else's, or a transfer's fee (deleted only with its transfer, unit 2.5).
 export async function deleteTransaction(userId: string, id: string): Promise<boolean> {
   return db.$transaction(async (tx) => {
+    await detachTransactionAttachments(tx, userId, [id]);
     const { count } = await tx.transaction.deleteMany({ where: { id, userId, transferId: null } });
     if (count === 0) {
       return false;
@@ -258,8 +264,9 @@ export async function deleteTransaction(userId: string, id: string): Promise<boo
 // Deletes every transaction on one of the user's accounts, transfer fees included (their tag links go
 // with them, by cascade), inside the caller's database transaction. Only lib/db/accounts.ts's
 // deleteAccount uses it, for an archived account deleted with its history (unit 2.4, Question E2; unit
-// 2.5, F2); the caller then removes unused tags.
+// 2.5, F2); the caller then removes unused tags. Their receipts are detached first (unit 2.7).
 export async function deleteAccountTransactions(tx: TxClient, userId: string, accountId: string): Promise<number> {
+  await detachAccountTransactionAttachments(tx, userId, accountId);
   const { count } = await tx.transaction.deleteMany({ where: { userId, accountId } });
   return count;
 }

@@ -62,8 +62,18 @@ export function isIncomplete(transfer: Pick<TransferView, "sent" | "received">):
 // The delete dialog's text (unit 2.5, owner's answer H): the transfer goes whole, its sent side,
 // received side and fee together, and the balances move back. With one side already gone, only the
 // remaining account's balance changes.
-export function deleteTransferText({ hasFee, incomplete }: { hasFee: boolean; incomplete: boolean }): string {
-  const what = hasFee ? "It's removed for good, with its fee," : "It's removed for good,";
+// Unit 2.7: its receipts go with it too.
+export function deleteTransferText({
+  hasFee,
+  incomplete,
+  hasReceipts = false,
+}: {
+  hasFee: boolean;
+  incomplete: boolean;
+  hasReceipts?: boolean;
+}): string {
+  const parts = [hasFee ? "its fee" : null, hasReceipts ? "its receipts" : null].filter(Boolean);
+  const what = parts.length > 0 ? `It's removed for good, with ${parts.join(" and ")},` : "It's removed for good,";
   const balances = incomplete ? "the remaining account's balance changes" : "both accounts' balances change";
   return `${what} and ${balances}. This can't be undone.`;
 }

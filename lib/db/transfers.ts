@@ -3,6 +3,7 @@ import "server-only";
 import { currencyDecimals, isSupportedCurrency } from "@/lib/money/currencies";
 import type { TransferValues } from "@/lib/validation/transfer";
 
+import { checkedAttachmentCount, detachTransferAttachments } from "./attachments";
 import { db, type TxClient } from "./client";
 import type { Prisma } from "./generated/prisma/client";
 import {
@@ -46,6 +47,8 @@ export interface TransferView {
   // The calendar date, YYYY-MM-DD.
   occurredOn: string;
   note: string | null;
+  // Unit 2.7: its finished receipts, for the history's paperclip on both rows.
+  attachmentCount: number;
   // When the row was entered (ISO), never shown: orders entries within a day.
   createdAt: string;
 }
@@ -120,6 +123,7 @@ const viewFields = {
   fromAccount: accountFields,
   toAccount: accountFields,
   fee: { select: { id: true, amount: true } },
+  _count: checkedAttachmentCount,
 } as const satisfies Prisma.TransferSelect;
 
 type TransferRow = Prisma.TransferGetPayload<{ select: typeof viewFields }>;
@@ -151,6 +155,7 @@ function toView(row: TransferRow): TransferView {
     fee: row.fee ? { transactionId: row.fee.id, amount: row.fee.amount.toFixed(decimalsFor(row.fromCurrency)) } : null,
     occurredOn: row.occurredOn.toISOString().slice(0, 10),
     note: row.note,
+    attachmentCount: row._count.attachments,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -248,9 +253,11 @@ export async function updateTransfer(
 
 // Deletes one of the user's transfers whole: its fee, then the row holding both sides, in one database
 // transaction (owner's answer H). Balances are computed, so both accounts revert with no other write.
-// False when it is missing or someone else's.
+// Its receipts are detached first (unit 2.7), so their files are removed next. False when it is missing
+// or someone else's.
 export async function deleteTransfer(userId: string, id: string): Promise<boolean> {
   return db.$transaction(async (tx) => {
+    await detachTransferAttachments(tx, userId, [id]);
     await deleteTransferFee(tx, userId, id);
     const { count } = await tx.transfer.deleteMany({ where: { id, userId } });
     return count > 0;
@@ -261,7 +268,8 @@ export async function deleteTransfer(userId: string, id: string): Promise<boolea
 // lib/db/accounts.ts's deleteAccount uses it, for an account deleted with its history (owner's answer
 // F2). The other account's side stays, with its amount, date and note, so no other balance moves:
 // 1. the account's fees (they're its own expenses; the caller deletes its other transactions after);
-// 2. the transfers whose other side is already gone, with any fee left on them;
+// 2. the transfers whose other side is already gone, with any fee left on them, after detaching their
+//    receipts (unit 2.7); a transfer that keeps its other side keeps its receipts;
 // 3. the account's sides: from_account_id or to_account_id becomes null.
 export async function removeAccountSides(tx: TxClient, userId: string, accountId: string): Promise<void> {
   await deleteAccountFees(tx, userId, accountId);
@@ -277,6 +285,7 @@ export async function removeAccountSides(tx: TxClient, userId: string, accountId
   });
   const emptiedIds = emptied.map((row) => row.id);
   if (emptiedIds.length > 0) {
+    await detachTransferAttachments(tx, userId, emptiedIds);
     await deleteTransferFees(tx, userId, emptiedIds);
     await tx.transfer.deleteMany({ where: { userId, id: { in: emptiedIds } } });
   }

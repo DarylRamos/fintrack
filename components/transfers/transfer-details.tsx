@@ -6,6 +6,7 @@ import { DetailSkeleton } from "@/components/details/detail-parts";
 import type { AccountOption } from "@/components/transactions/entry-draft";
 import { requireUser } from "@/lib/auth/session";
 import { listAccounts } from "@/lib/db/accounts";
+import { listAttachments } from "@/lib/db/attachments";
 import { getProfile } from "@/lib/db/profiles";
 import { getTransfer, type TransferView } from "@/lib/db/transfers";
 import { transferIdSchema } from "@/lib/validation/transfer";
@@ -38,10 +39,12 @@ async function TransferDetailsContent({ id }: { id: string }) {
   if (!parsedId.success) {
     notFound();
   }
-  const [transfer, allAccounts, { preferredCurrency }] = await Promise.all([
+  const [transfer, allAccounts, { preferredCurrency }, receipts] = await Promise.all([
     getTransfer(user.userId, parsedId.data),
     listAccounts(user.userId),
     getProfile(user.userId),
+    // Unit 2.7: its receipts (none for a missing or another user's transfer).
+    listAttachments(user.userId, { kind: "transfer", id: parsedId.data }),
   ]);
   if (!transfer) {
     notFound();
@@ -53,6 +56,7 @@ async function TransferDetailsContent({ id }: { id: string }) {
         transfer={transfer}
         accounts={editAccounts(allAccounts, transfer)}
         preferredCurrency={preferredCurrency}
+        receipts={receipts}
       />
     </>
   );

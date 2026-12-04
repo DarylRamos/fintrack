@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { DetailSkeleton } from "@/components/details/detail-parts";
 import { requireUser } from "@/lib/auth/session";
 import { listAccounts } from "@/lib/db/accounts";
+import { listAttachments } from "@/lib/db/attachments";
 import { listCategories } from "@/lib/db/categories";
 import { getProfile } from "@/lib/db/profiles";
 import { listTagNames } from "@/lib/db/tags";
@@ -28,12 +29,14 @@ async function TransactionDetailsContent({ id }: { id: string }) {
   if (!parsedId.success) {
     notFound();
   }
-  const [transaction, categories, tagSuggestions, allAccounts, { preferredCurrency }] = await Promise.all([
+  const [transaction, categories, tagSuggestions, allAccounts, { preferredCurrency }, receipts] = await Promise.all([
     getTransaction(user.userId, parsedId.data),
     listCategories(user.userId),
     listTagNames(user.userId),
     listAccounts(user.userId),
     getProfile(user.userId),
+    // Unit 2.7: its receipts (none for a fee, or a missing or another user's transaction).
+    listAttachments(user.userId, { kind: "transaction", id: parsedId.data }),
   ]);
   if (!transaction) {
     notFound();
@@ -55,6 +58,7 @@ async function TransactionDetailsContent({ id }: { id: string }) {
         tagSuggestions={tagSuggestions}
         accounts={accounts}
         preferredCurrency={preferredCurrency}
+        receipts={receipts}
       />
     </>
   );

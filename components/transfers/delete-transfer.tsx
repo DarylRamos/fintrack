@@ -21,7 +21,17 @@ import { deleteTransferText } from "./transfer-text";
 
 // Deleting a transfer from its page (unit 2.5): a destructive outline Delete button that asks first. On
 // success the action redirects to the list, which says "Transfer deleted.". Errors show in the dialog.
-export function DeleteTransfer({ id, hasFee, incomplete }: { id: string; hasFee: boolean; incomplete: boolean }) {
+export function DeleteTransfer({
+  id,
+  hasFee,
+  incomplete,
+  hasReceipts = false,
+}: {
+  id: string;
+  hasFee: boolean;
+  incomplete: boolean;
+  hasReceipts?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -66,7 +76,7 @@ export function DeleteTransfer({ id, hasFee, incomplete }: { id: string; hasFee:
         <DialogContent className="rounded-xl sm:max-w-sm">
           <DialogHeader className="pr-8">
             <DialogTitle>Delete this transfer?</DialogTitle>
-            <DialogDescription>{deleteTransferText({ hasFee, incomplete })}</DialogDescription>
+            <DialogDescription>{deleteTransferText({ hasFee, incomplete, hasReceipts })}</DialogDescription>
           </DialogHeader>
           <FormAlert message={error} />
           <DialogFooter className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

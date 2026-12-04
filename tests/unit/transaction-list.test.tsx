@@ -17,6 +17,11 @@ vi.mock("@/app/(app)/transactions/transfers/actions", () => ({
   updateTransfer: vi.fn(),
   deleteTransfer: vi.fn(),
 }));
+vi.mock("@/app/(app)/transactions/attachments/actions", () => ({
+  startReceiptUpload: vi.fn(),
+  finishReceiptUpload: vi.fn(),
+  removeReceipt: vi.fn(),
+}));
 vi.mock("@/app/(app)/accounts/actions", () => ({
   createAccount: vi.fn(),
   updateAccount: vi.fn(),
@@ -51,6 +56,7 @@ const expense: TransactionView = {
   tags: [],
   account: { id: "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c", name: "Cash", archived: false, deleted: false },
   transferId: null,
+  attachmentCount: 0,
   createdAt: "2026-11-27T10:00:00.000Z",
 };
 
@@ -65,6 +71,7 @@ const income: TransactionView = {
   tags: [],
   account: { id: "5b1d0a3c-2e4f-4a6b-8c9d-0e1f2a3b4c5d", name: "Bank (JPY)", archived: false, deleted: false },
   transferId: null,
+  attachmentCount: 0,
   createdAt: "2026-11-02T10:00:00.000Z",
 };
 
@@ -176,6 +183,7 @@ describe("TransactionDetailsView (owner's UI change of 2026-11-29)", () => {
         categories={[]}
         tagSuggestions={[]}
         accounts={[]}
+        receipts={[]}
         preferredCurrency="SGD"
       />,
     );

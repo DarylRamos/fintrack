@@ -4,6 +4,8 @@ import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useRef, useState, useTransition } from "react";
 
+import { NO_RECEIPTS, ReceiptFilesField, type ChosenReceipts } from "@/components/attachments/receipt-files-field";
+import { failureLine, uploadReceipt } from "@/components/attachments/receipt-upload";
 import { settingsPrimaryButtonClass } from "@/components/settings/styles";
 import { useCloseOnBack } from "@/components/app-shell/navigation-history";
 import { StatusToast, useDoneParam, useStatusMessage } from "@/components/status/status-message";
@@ -11,6 +13,7 @@ import { TransferForm } from "@/components/transfers/transfer-form";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { CurrencyCode } from "@/lib/money/currencies";
 import { cn } from "@/lib/utils";
+import type { ReceiptParentKind } from "@/lib/validation/attachment";
 
 import type { AccountOption, EntryFormHandle, TransactionFormHandle } from "./entry-draft";
 import { keepDialogOpenForOpenList, TransactionForm, type TransactionFormLists } from "./transaction-form";
@@ -32,6 +35,12 @@ import { type EntryType, TypeControl } from "./type-control";
 // mounted while the dialog is open and the other tab's form is hidden, so each keeps its own fields;
 // switching carries the shared ones (Account ↔ From, Amount, Date) across (entry-draft.ts). An account
 // made with New account in either form joins the other's list too.
+//
+// Unit 2.7 (Question B): Receipts (optional), last in both forms. The chosen files belong to the dialog,
+// so they stay when the tab changes and go with whichever entry is added. Saving comes first; then the
+// files upload one at a time ("Uploading 1 of 2…"), and the dialog can't close meanwhile. A failed upload
+// never undoes the save: the message says how many to add again from the entry's page. Saving is never
+// retried, so nothing is added twice.
 
 export const DONE_MESSAGES: Readonly<Record<string, string>> = {
   deleted: "Transaction deleted.",
@@ -84,12 +93,20 @@ export function AddTransactionArea({ lists, children }: { lists: TransactionForm
   const transactionForm = useRef<TransactionFormHandle>(null);
   const transferForm = useRef<EntryFormHandle>(null);
   const [, startTransition] = useTransition();
-  // The phone's back gesture closes the dialog (owner's UI change of 2026-12-01).
-  useCloseOnBack(open, () => setOpen(false));
+  const [receipts, setReceipts] = useState<ChosenReceipts>(NO_RECEIPTS);
+  const [uploadLabel, setUploadLabel] = useState<string | null>(null);
+  const uploading = uploadLabel !== null;
+  // The phone's back gesture closes the dialog (owner's UI change of 2026-12-01), except mid-upload.
+  useCloseOnBack(open, () => {
+    if (!uploading) {
+      setOpen(false);
+    }
+  });
 
   function openAdd() {
     show(null);
     setTab("expense");
+    setReceipts(NO_RECEIPTS);
     setOpen(true);
   }
 
@@ -114,11 +131,40 @@ export function AddTransactionArea({ lists, children }: { lists: TransactionForm
 
   function saved(message: string) {
     setOpen(false);
+    setUploadLabel(null);
     startTransition(() => {
       show(message);
       router.refresh();
     });
   }
+
+  // After the entry is saved: its receipts, one at a time. Each failure is reported; none undoes the save.
+  async function savedWithReceipts(kind: ReceiptParentKind, id: string) {
+    const label = kind === "transaction" ? "Transaction added." : "Transfer added.";
+    const files = receipts.files;
+    if (files.length === 0) {
+      saved(label);
+      return;
+    }
+    const failed: string[] = [];
+    for (const [index, file] of files.entries()) {
+      setUploadLabel(`Uploading ${index + 1} of ${files.length}…`);
+      const outcome = await uploadReceipt({ kind, id }, file);
+      if ("error" in outcome) {
+        failed.push(failureLine(file.name, outcome.error));
+      }
+    }
+    if (failed.length === 0) {
+      saved(label);
+      return;
+    }
+    const count = failed.length === 1 ? "1 receipt wasn't" : `${failed.length} receipts weren't`;
+    saved(`${label.slice(0, -1)}, but ${count} uploaded. Add ${failed.length === 1 ? "it" : "them"} from the ${kind}'s page.`);
+  }
+
+  const receiptsField = (idPrefix: string) => (
+    <ReceiptFilesField idPrefix={idPrefix} value={receipts} onChange={setReceipts} disabled={uploading} />
+  );
 
   function accountCreated(account: AccountOption, other: EntryFormHandle | null) {
     other?.addAccount(account);
@@ -128,7 +174,14 @@ export function AddTransactionArea({ lists, children }: { lists: TransactionForm
   return (
     <OpenAddContext value={openAdd}>
       {children}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!uploading) {
+            setOpen(next);
+          }
+        }}
+      >
         <DialogContent
           onEscapeKeyDown={keepDialogOpenForOpenList}
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-4 sm:max-w-xl md:p-6"
@@ -147,7 +200,9 @@ export function AddTransactionArea({ lists, children }: { lists: TransactionForm
               showType={false}
               {...lists}
               initial={initialValues(lists)}
-              onSaved={() => saved("Transaction added.")}
+              onSaved={(id) => savedWithReceipts("transaction", id)}
+              extraFields={receiptsField("transaction")}
+              busyLabel={uploadLabel}
               onCancel={() => setOpen(false)}
               onAccountCreated={(account) => accountCreated(account, transferForm.current)}
             />
@@ -159,7 +214,9 @@ export function AddTransactionArea({ lists, children }: { lists: TransactionForm
               accounts={lists.accounts}
               preferredCurrency={lists.preferredCurrency}
               initial={initialTransfer(lists)}
-              onSaved={() => saved("Transfer added.")}
+              onSaved={(id) => savedWithReceipts("transfer", id)}
+              extraFields={receiptsField("transfer")}
+              busyLabel={uploadLabel}
               onCancel={() => setOpen(false)}
               onAccountCreated={(account) => accountCreated(account, transactionForm.current)}
             />

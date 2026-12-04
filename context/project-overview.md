@@ -29,7 +29,7 @@ Source documents: `Functional Design.docx`, `High-level Requirements.docx` and
 1. The user signs up or logs in with email or Google, and can enable
    two-factor authentication.
 2. The user sets a preferred currency in their profile.
-3. The user adds income and expenses, with categories, tags, notes and receipts,
+3. The user adds income and expenses, with categories, tags and receipts,
    and schedules any recurring ones.
 4. The dashboard shows the user's financial summary, charts, budget usage and
    goal progress.
@@ -59,7 +59,7 @@ Source documents: `Functional Design.docx`, `High-level Requirements.docx` and
 
 - Add, edit and delete transactions with categories such as salary, rent and
   groceries.
-- Notes and receipt or invoice attachments.
+- Receipt or invoice attachments. A transaction's description serves as its note.
 - Recurring income and expenses with automated scheduling.
 - History filters by date, category and tag.
 

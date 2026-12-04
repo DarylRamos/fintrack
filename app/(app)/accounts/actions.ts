@@ -1,9 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { type ActionResult, failure, type FieldErrors, logActionError } from "@/lib/actions/result";
+import { removeLeftoverFiles } from "@/lib/attachments/cleanup";
 import { getSignedInUser } from "@/lib/auth/session";
 import * as accounts from "@/lib/db/accounts";
 import type { AccountView } from "@/lib/db/accounts";
@@ -155,6 +157,8 @@ export async function deleteAccount(id: unknown, options: unknown): Promise<Acco
   }
   switch (result) {
     case "deleted":
+      // Receipts of entries deleted with it were detached; their files go after the response (unit 2.7).
+      after(() => removeLeftoverFiles(user.userId));
       // The box is only offered for an archived account with history, which went with it when checked.
       redirect(parsedOptions.data.deleteHistory ? "/accounts?done=deleted-all" : "/accounts?done=deleted");
     case "missing":

@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { type Ref, useEffect, useImperativeHandle, useState, useSyncExternalStore } from "react";
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useWatch } from "react-hook-form";
 
@@ -64,7 +64,9 @@ export function keepDialogOpenForOpenList(event: KeyboardEvent): void {
 }
 
 interface DialogHandlers {
-  onSaved: () => void;
+  // Gets the saved entry's ID. The Add dialog uploads its receipts here (unit 2.7): the form stays busy
+  // until it settles, and `busyLabel` says what is under way ("Uploading 1 of 2…").
+  onSaved: (id: string) => void | Promise<void>;
   onCancel: () => void;
   onAccountCreated?: (account: AccountView) => void;
 }
@@ -81,6 +83,9 @@ export type TransactionFormProps = (
 ) & {
   // The Add dialog's handle (new transactions only).
   ref?: Ref<TransactionFormHandle>;
+  // The Add dialog's Receipts field (unit 2.7), shown last, before the buttons.
+  extraFields?: ReactNode;
+  busyLabel?: string | null;
 };
 
 const buttonWidth = "w-full sm:w-auto";
@@ -94,7 +99,7 @@ function serverToday(): string | null {
   return null;
 }
 
-export function TransactionForm({ ref, ...props }: TransactionFormProps) {
+export function TransactionForm({ ref, extraFields, busyLabel, ...props }: TransactionFormProps) {
   const isNew = props.mode === "new";
   // The Edit dialog's fields get their own IDs: the Add dialog's form may be in the document too (on a
   // page Cache Components keep mounted, hidden), and a label finds the first matching ID.
@@ -106,7 +111,7 @@ export function TransactionForm({ ref, ...props }: TransactionFormProps) {
       if ("error" in result) {
         return result;
       }
-      props.onSaved();
+      await props.onSaved(result.data.id);
       return undefined;
     },
     props.initial,
@@ -192,7 +197,7 @@ export function TransactionForm({ ref, ...props }: TransactionFormProps) {
       {pending ? (
         <>
           <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          Saving…
+          {busyLabel ?? "Saving…"}
         </>
       ) : isNew ? (
         "Add transaction"
@@ -275,6 +280,7 @@ export function TransactionForm({ ref, ...props }: TransactionFormProps) {
         error={errors.tags?.message ?? errors.tags?.root?.message}
         idPrefix={idPrefix}
       />
+      {extraFields}
       {/* As the app's other dialogs: Cancel, then the primary button on the right; primary on top on phones. */}
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <button
