@@ -26,6 +26,14 @@
   (`lib/money/amount.ts`, unit 2.4): an optional leading `-`, then `parseAmountInput`'s rules, zero
   allowed, never `"-0.00"`.
 - Currency rules use `currencySchema` from `lib/validation/money.ts`, the one currency check.
+- Exchange rates are exact decimal strings (`RateString` in `lib/fx/provider.ts`: positive, at most 18
+  digits before the point and 10 after, the provider's own digits kept), never a `number` (unit 3.1).
+  Provider JSON is read with `parseJsonExactNumbers` (`lib/fx/exact-json.ts`), never plain `JSON.parse`,
+  so a rate never passes through a float. An answer that breaks a rule is refused (`invalid`), never
+  rounded or repaired.
+- Exchange rates come only through `ExchangeRateProvider` from `getExchangeRateProvider()`
+  (`lib/fx/index.ts`); nothing else calls a rate provider. Provider errors are `FxProviderError`; log only
+  its `kind` and `status`, never a provider's body or a request URL.
 - Use calendar `date` values for a transaction's date, not timestamps, so totals don't
   shift across time zones.
 
@@ -298,6 +306,9 @@
   signed URLs, and wait at clean-up until their files are gone from the bucket. `storage-session.ts`
   builds a Storage client from the browser's own session cookie, to prove what Storage itself refuses.
 - Tests import `describe`, `test` and `expect` from `vitest` explicitly, with no globals.
+- No test in the repository calls a real external provider (unit 3.1, Question E). Provider tests replay
+  recorded answers (`tests/unit/fixtures/frankfurter/`, public reference rates) through an injected
+  `fetch` (`createFrankfurterProvider({ fetch })`).
 - CI must pass before merging into `main`.
 
 ## File Organization
@@ -358,6 +369,8 @@
 - `lib/utils.ts` — Generated `cn()` helper. Not hand-edited.
 - `lib/` — Server and shared logic: `db`, `auth`, `cron`, `money`, `fx`, `notifications`.
 - `lib/cron/` — The `CRON_SECRET` check for scheduled routes.
+- `lib/fx/` — The exchange rate provider interface, the exact-number JSON reader and the Frankfurter
+  adapter (`provider.ts`, `exact-json.ts`, `frankfurter.ts`, `index.ts`, unit 3.1).
 - `lib/auth/` — Supabase clients, session helpers (`getCurrentClaims`, `getSessionStatus`,
   `requireUser`, `getSignedInUser`, `getTwoFactorStatus`), the session state (`assurance.ts`), auth error
   mapping, the redirect allowlist and return path checks, and the proxy's route rules.

@@ -4,8 +4,8 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 2 (Transactions) is in progress, since 2026-11-27. Phases 0 (Foundation, go signal 2026-11-06)
-  and 1 (Auth and profiles, 2026-11-27) are complete.
+- Phase 2 (Transactions) is complete (2026-12-04), as are Phases 0 (Foundation, go signal 2026-11-06)
+  and 1 (Auth and profiles, 2026-11-27). Phase 3 (Multi-currency) is next; not started.
 
 ## Current Goal
 
@@ -18,19 +18,14 @@ Update this file after every meaningful implementation change.
   button and back gesture). Unit 2.5, transfers (`context/feature-specs/2.5-transfers.md`), is complete
   and in production (pull request #13, `43ad0f2`, 2026-12-01; production checks passed). Unit 2.6,
   transaction history with filters (`context/feature-specs/2.6-transaction-history-filters.md`), is
-  complete and in production (pull request #14, `89d5f02`, 2026-12-02; production checks passed). Next is
-  unit 2.7, receipt attachments, receipt backups and the restore drill: spec drafted on 2026-12-03
-  (`context/feature-specs/2.7-receipt-attachments.md`; notes dropped and Questions A to G answered the same
-  day; H to J as recommended), approved on 2026-12-03 and in progress: the migration is applied to
-  development and the server code, pages, Add dialog and unit and database tests are built (all passing).
-  The development `receipts` bucket and its policies are set up (Manual Task 2), step 1's Storage checks
-  pass, and `tests/e2e/receipts.spec.ts` and the 2FA flow's Storage check pass with the full Playwright
-  suite. Security Advisor shows nothing new. The UI review is done (one fix). The receipt backup routine,
-  the restore drill and the recovery outline are written into `architecture.md`; the routine and the drill
-  are now scripts (`supabase/backup-receipts.sh`, `supabase/restore-drill.sh`) after pasted blocks arrived
-  garbled. The rehearsal on development passed (Manual Task 5, 2026-12-04), every development hand check
-  passed (2026-12-04), and the docs are updated (step 10). Next, by the owner: commit, CI, the production
-  tasks (Manual Tasks 6 and 7) and the production checks. Details in the spec's Implementation Notes.
+  complete and in production (pull request #14, `89d5f02`, 2026-12-02; production checks passed). Unit
+  2.7, receipt attachments, receipt backups and the restore drill
+  (`context/feature-specs/2.7-receipt-attachments.md`), is complete and in production (pull request #15,
+  `19506fa`, 2026-12-04; production checks passed; the first production backup with receipts and the
+  production restore drill passed, row counts matched). This completes Phase 2. Next: Phase 3,
+  Multi-currency. Unit 3.1, the exchange rate provider interface and Frankfurter adapter
+  (`context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`), was approved with every recommendation
+  and built on 2026-12-05; it waits for the owner's go to commit and CI.
 
 ## Completed
 
@@ -219,6 +214,23 @@ Update this file after every meaningful implementation change.
     identity in Supabase, but email and password sign-in works.
 
 ## In Progress
+
+- **Unit 3.1: exchange rate provider interface and Frankfurter adapter**
+  (`context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`; approved with the recommended answers
+  to Questions A to E, and the go given, on 2026-12-05). Done:
+  - Step 1 (live, 2026-12-05): v2 with `providers=ecb` gives the same 30 currencies; dates before 1999, in
+    the future, or an empty range answer `200` with `[]` (not `404`, as v1 did), handled as `no-rates`;
+    25 December 2025 answers 24 December; Node 24 passes the reviver's source text.
+  - `lib/fx/provider.ts`, `exact-json.ts`, `frankfurter.ts`, `index.ts`; the comment in
+    `lib/money/currencies.ts`. No table, route, schedule, env variable or dependency.
+  - Found while testing: the first exact-number reader turned numbers into strings, so a rate sent as a
+    JSON string would have passed; numbers now come back as `ExactNumber`, and the schema requires one.
+  - Tests: `fx-provider`, `fx-exact-json`, `fx-frankfurter` (83 new, with recorded answers in
+    `tests/unit/fixtures/frankfurter/`). `npm test` 1,180 passed; lint, typecheck and build pass. A one-off
+    live check of the real adapter (a temporary test file, deleted) fetched 29 rates.
+  - Docs: `architecture.md`, `code-standards.md`, the spec's Implementation Notes.
+  - Next: the owner's go to commit; CI on `development`. No production step: nothing calls the adapter
+    until 3.2.
 
 - **Unit 2.6: transaction history with filters** (`context/feature-specs/2.6-transaction-history-filters.md`;
   approved with all recommended answers, A to I, and the go given on 2026-12-02). Done:
@@ -583,14 +595,16 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - [x] Transaction history with date, category, tag and account filters, showing transfers (unit 2.6,
       `context/feature-specs/2.6-transaction-history-filters.md`: complete 2026-12-02, in
       production)
-- [ ] Receipt attachments in private storage, on incomes, expenses and transfers, with receipt backups
+- [x] Receipt attachments in private storage, on incomes, expenses and transfers, with receipt backups
       and a full restore drill (unit 2.7, notes dropped 2026-12-03;
-      `context/feature-specs/2.7-receipt-attachments.md`: built and checked on development 2026-12-04;
-      production steps next)
+      `context/feature-specs/2.7-receipt-attachments.md`: complete 2026-12-04, in
+      production; production drill passed)
 
 **Phase 3: Multi-currency**
 
-- [ ] Exchange rate provider interface and Frankfurter adapter
+- [ ] Exchange rate provider interface and Frankfurter adapter (unit 3.1,
+      `context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`: built 2026-12-05, waiting for the
+      commit and CI)
 - [ ] Daily rate sync into `fx_rates`
 - [ ] Conversion and consolidated totals, with the rate date in the UI
 
@@ -679,6 +693,10 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - Phase 3: Which decimal library does conversion use? Proposed: `decimal.js` (unit 2.1, Question B).
 - Phase 3: Which rate applies to dates with no published rate? Proposed: the most recent
   earlier rate.
+- Phase 3, unit 3.2 (from unit 3.1): `fx_rates` stores EUR-based ECB rates only (decided, 3.1 Question B).
+  Still open: the schedule's time (after about 16:00 CET; 00:30 `Asia/Singapore` or later), how far back
+  to backfill (the user's earliest transaction, or 2000-01-01), and what to record when a quote is
+  missing.
 - Phase 4: Which frequencies do recurring rules support? Proposed: weekly, every two weeks,
   monthly and yearly.
 - Phase 6: Which budget periods are supported? Proposed: monthly.
@@ -916,6 +934,11 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   preview inside the dialog and PDFs open in a new tab; `rclone` with S3 keys, each file through `gpg`;
   the drill restores into a throwaway local Postgres 17 server and a temporary development bucket folder,
   then yearly. Spec approved and the go to build given the same day.
+
+- **Unit 3.1's Questions A to E:** owner's answers on 2026-12-05, every recommendation. A: Frankfurter v2,
+  ECB only (v1 is deprecated; v2's blended rates are rounded and revised). B: 3.2 stores EUR-based rates;
+  3.3 crosses them. C: exact digits through the JSON reviver's source text, never a float. D: no retry in
+  the adapter; the daily job catches up. E: no test calls the real API; recorded answers only.
 
 ## Session Notes
 

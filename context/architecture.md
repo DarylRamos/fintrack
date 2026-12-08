@@ -14,7 +14,7 @@
 | Validation, forms  | Zod + React Hook Form                      | Shared validation schemas and form state               |
 | Charts             | Recharts (through shadcn charts)           | Dashboard and report charts                            |
 | Tables             | TanStack Table (not yet added)             | Phase 8's reports, if a sortable table is needed; unit 2.6's history keeps plain rows (Question A) |
-| Exchange rates     | Frankfurter (behind a provider interface)  | Current and historical daily rates; no API key         |
+| Exchange rates     | Frankfurter v2, ECB only (behind a provider interface, unit 3.1) | Current and historical daily rates; no API key |
 | Scheduled jobs     | Vercel Schedules (path targets)            | Daily heartbeat, rate sync and recurring posting       |
 | Notifications      | In-app; Web Push in Release 2              | Budget and significant-transaction alerts              |
 | Exports            | Papa Parse, ExcelJS, react-pdf             | CSV, Excel and PDF generation                          |
@@ -187,7 +187,17 @@ Resend.
   successful delete redirects to `/accounts?done=deleted|deleted-all`.
 - `components/money` — The Amount and Currency fields (`money-fields.tsx`, unit 2.1) for any form whose
   schema uses `moneyShape` from `lib/validation/money.ts`.
-- `lib/fx` — Exchange rate provider interface, Frankfurter adapter and rate lookup.
+- `lib/fx` — Exchange rate provider interface, Frankfurter adapter and rate lookup. Since unit 3.1:
+  `provider.ts` (the `ExchangeRateProvider` interface: `latest`, `onDate`, `between`; `DailyRates`, the
+  `RateString` rule, `FxProviderError` with a `kind` of `network`, `timeout`, `http`, `no-rates` or
+  `invalid`, and the argument checks; pure, not server-only); `exact-json.ts` (`parseJsonExactNumbers`:
+  each JSON number as an `ExactNumber` holding its source text, from `JSON.parse`'s reviver `context`);
+  `frankfurter.ts` (server-only: `GET https://api.frankfurter.dev/v2/rates` with `providers=ecb`, the
+  base and the other 29 codes as `quotes`, `cache: "no-store"`, `redirect: "error"`, a 10-second timeout,
+  no retry, a 2 MB cap, every answer checked with Zod and grouped into publications by the publication's
+  own date); `index.ts` (server-only: `getExchangeRateProvider()`, the one place that picks the
+  provider). Nothing in the app calls it until unit 3.2's daily sync. Requests hold only dates and
+  currency codes.
 - `lib/notifications` — Alert creation and delivery.
 - `prisma/` — Prisma schema and migrations, including hand-written RLS SQL. `prisma.config.ts`
   at the project root sets the schema path, migrations path and the CLI's connection.
@@ -601,6 +611,7 @@ Drill log:
 | Date | Backup | Minutes | Result |
 | --- | --- | --- | --- |
 | 2026-12-04 | development (rehearsal) | under 1 | PASS: every check; row counts matched |
+| 2026-12-04 | production (first, with receipts) | under 1 | PASS: every check; row counts matched |
 
 **Recovery outline** (not rehearsed; the drill proves the backup's parts load). If a project is lost,
 restore into a fresh Supabase project:
@@ -649,6 +660,16 @@ An off-machine copy is not planned (owner's decision, 2026-12-03).
   idempotent and catch up on the next run. Alerts fire when a transaction is saved, not from a schedule.
 - Frankfurter publishes 30 currencies (checked 2026-11-25; BGN was dropped after Bulgaria joined the
   euro). FinTrack offers exactly those, so every code can be converted in Phase 3.
+- **Frankfurter (unit 3.1, checked 2026-12-05):** v1 is deprecated (no shutdown date); FinTrack uses v2
+  with `providers=ecb`, the European Central Bank's reference rates only: the same 30 currencies, the
+  ECB's published digits (at most 6 decimals seen), one date per publication, weekdays only (no rates on
+  ECB holidays such as 25 December or 1 May), never revised. v2's default blends about 112 sources and
+  rounds, and is not used. No API key or quota ("rate-limited to prevent abuse"), no SLA, storing rates is
+  allowed, attribution appreciated but not required. The ECB publishes around 16:00 CET (23:00
+  `Asia/Singapore` in winter); answers are cached by Cloudflare for hours. A date with no publication
+  answers with the latest one within 14 days, under its own date; a date before 1999-01-04 or in the
+  future, or an empty range, answers `200` with `[]`; an unknown currency or a bad date answers `422`
+  (`{"status":422,"message":"…"}`). 1999-01-04 has 25 of the 29 quotes. A 366-day range is about 470 KB.
 - Supabase's built-in auth email reaches only the Supabase team, at about 2 per
   hour. That suits a single owner; other email sign-ups would need custom SMTP.
 
