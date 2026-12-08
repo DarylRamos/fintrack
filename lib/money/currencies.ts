@@ -1,7 +1,8 @@
-// The currencies FinTrack offers: the ones Frankfurter publishes daily rates for (the provider Phase 3
-// uses), so every code can be converted. Checked against https://api.frankfurter.dev/v1/currencies on
-// 2026-11-25 (30 codes; BGN was dropped when Bulgaria joined the euro). The app never calls
-// Frankfurter before Phase 3. See context/feature-specs/1.5-profile-and-preferred-currency.md.
+// The currencies FinTrack offers: the ones the European Central Bank publishes daily reference rates
+// for, through Frankfurter (lib/fx, unit 3.1), so every code can be converted. Checked against
+// https://api.frankfurter.dev/v1/currencies on 2026-11-25 (30 codes; BGN was dropped when Bulgaria
+// joined the euro), and against v2's ECB rates (`providers=ecb`) on 2026-12-05: the same 30. See
+// context/feature-specs/1.5-profile-and-preferred-currency.md and 3.1-fx-provider-frankfurter-adapter.md.
 // Holds no secrets and no database code, so forms and the server share it.
 
 export const SUPPORTED_CURRENCIES = [
