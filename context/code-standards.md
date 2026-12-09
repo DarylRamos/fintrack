@@ -31,6 +31,10 @@
   Provider JSON is read with `parseJsonExactNumbers` (`lib/fx/exact-json.ts`), never plain `JSON.parse`,
   so a rate never passes through a float. An answer that breaks a rule is refused (`invalid`), never
   rounded or repaired.
+- `fx_rates` is written only by the daily sync (`syncRates` in `lib/fx/sync.ts`, through `saveRates` in
+  `lib/db/fx-rates.ts`), and only by insert with `skipDuplicates`: a stored rate is never updated or
+  deleted (unit 3.2). Rates go into `numeric` as their `RateString` text. `syncRates` takes its provider,
+  store and clock as arguments, so its tests use fakes and it imports no server code.
 - Exchange rates come only through `ExchangeRateProvider` from `getExchangeRateProvider()`
   (`lib/fx/index.ts`); nothing else calls a rate provider. Provider errors are `FxProviderError`; log only
   its `kind` and `status`, never a provider's body or a request URL.
@@ -99,6 +103,9 @@
     user's ID, with no default.
   - Every user-owned table has `userId String @map("user_id") @db.Uuid`, indexed (`profiles` uses its
     `id`).
+  - Shared reference tables (unit 3.2's `fx_rates`) have no `userId`, and their data-layer functions take
+    none. Such a table may use its natural key as a composite `@@id` instead of a UUID `id` (3.2,
+    Question E): its rows are found by what they are, and a second insert of the same key is a conflict.
   - Timestamps: `createdAt` (`@default(now())`) and `updatedAt` (`@updatedAt`), both
     `@db.Timestamptz(3)`. Calendar dates are `@db.Date`.
   - Currency codes are `@db.Char(3)`, ISO 4217, upper case, from `lib/money/currencies.ts`.
@@ -200,7 +207,9 @@
   `vercel.json`. They export only `POST` (Schedules' default, never cached), call `authorizeCron` from
   `lib/cron/authorize.ts` before any work, fail closed when `CRON_SECRET` is unset, set
   `Cache-Control: no-store`, and never log secrets or error messages, only an error's name.
-- Every step a scheduled route runs is idempotent, since a run can be repeated or skipped.
+- Every step a scheduled route runs is idempotent, since a run can be repeated or skipped. A job that
+  can't finish in one run (unit 3.2's backfill) caps its own work per run (requests and time, under the
+  route's `maxDuration`) and continues from what is stored on the next run.
 - `proxy.ts` must not run on, or redirect, `/api/cron/*`; the route's secret check is its authorization.
   Its matcher excludes it.
 
@@ -370,7 +379,8 @@
 - `lib/` — Server and shared logic: `db`, `auth`, `cron`, `money`, `fx`, `notifications`.
 - `lib/cron/` — The `CRON_SECRET` check for scheduled routes.
 - `lib/fx/` — The exchange rate provider interface, the exact-number JSON reader and the Frankfurter
-  adapter (`provider.ts`, `exact-json.ts`, `frankfurter.ts`, `index.ts`, unit 3.1).
+  adapter (`provider.ts`, `exact-json.ts`, `frankfurter.ts`, `index.ts`, unit 3.1); the daily sync
+  (`sync.ts`, unit 3.2).
 - `lib/auth/` — Supabase clients, session helpers (`getCurrentClaims`, `getSessionStatus`,
   `requireUser`, `getSignedInUser`, `getTwoFactorStatus`), the session state (`assurance.ts`), auth error
   mapping, the redirect allowlist and return path checks, and the proxy's route rules.
@@ -388,7 +398,8 @@
   test, `transactions.test.ts` (unit 2.2) the second, `categories-tags.test.ts` (unit 2.3) the third,
   which also checks the composite foreign keys in raw SQL, `accounts.test.ts` (unit 2.4) the fourth,
   `transfers.test.ts` (unit 2.5) the fifth, `history.test.ts` (unit 2.6) the sixth, `attachments.test.ts`
-  (unit 2.7) the seventh.
+  (unit 2.7) the seventh. `fx-rates.test.ts` (unit 3.2) has no cross-user test (the table has no owner);
+  each test uses its own made-up base code (`Q..`), so tests never see each other's rows.
   `fixtures.ts` gives each test user an account per currency, since every transaction needs one.
 - `tests/e2e/` — Playwright tests. Signed-in tests use the session saved by `auth.setup.ts` (in the
   git-ignored `tests/e2e/.auth/`) and skip when `E2E_USER_EMAIL` and `E2E_USER_PASSWORD` aren't set,

@@ -242,3 +242,22 @@ model Attachment {
   @@index([userId, transferId])
   @@map("attachments")
 }
+
+// The European Central Bank's daily reference rates (unit 3.2): "1 <base> = <rate> <quote>", EUR-based
+// only (unit 3.1, Question B). Shared reference data: no owner and no user_id. Only the daily sync
+// (lib/fx/sync.ts, through lib/db/fx-rates.ts) writes to it, and it only inserts; a stored rate is never
+// changed (invariant 2). `rateDate` is the publication's own date. The natural key is the primary key
+// (Question E). Hand-added in the migration: fx_rates_rate_positive, fx_rates_base_format,
+// fx_rates_quote_format, fx_rates_quote_differs, fx_rates_source_not_blank, and RLS.
+// See context/feature-specs/3.2-daily-fx-rate-sync.md.
+model FxRate {
+  base      String   @db.Char(3)
+  quote     String   @db.Char(3)
+  rateDate  DateTime @map("rate_date") @db.Date
+  rate      Decimal  @db.Decimal(28, 10)
+  source    String   @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([base, quote, rateDate])
+  @@map("fx_rates")
+}

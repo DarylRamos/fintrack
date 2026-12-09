@@ -196,8 +196,20 @@ Resend.
   base and the other 29 codes as `quotes`, `cache: "no-store"`, `redirect: "error"`, a 10-second timeout,
   no retry, a 2 MB cap, every answer checked with Zod and grouped into publications by the publication's
   own date); `index.ts` (server-only: `getExchangeRateProvider()`, the one place that picks the
-  provider). Nothing in the app calls it until unit 3.2's daily sync. Requests hold only dates and
-  currency codes.
+  provider). Requests hold only dates and currency codes. Since unit 3.2: `sync.ts` (`syncRates`, the daily
+  sync's plan, with its provider, store and clock passed in, so it holds no server code). It catches up
+  forwards from the latest stored date to today (the last 366 days first on an empty table), then backfills
+  backwards, newest first, to `FX_HISTORY_START` (2025-01-01), in ranges of at most 366 days. A run makes
+  at most 10 requests and starts none after 40 seconds; the first failure stops it as an `FxSyncError`
+  (`provider`, `database` or `unexpected`), and the rows saved before it stay.
+- `lib/db/fx-rates.ts` (unit 3.2) — The only code that touches `fx_rates`: `getRateCoverage(base)` and
+  `saveRates(publications, source)` (`createMany` with `skipDuplicates`). No `userId`: the table has no
+  owner. Unit 3.3 adds the lookups.
+- `app/api/cron/fx-rates` (unit 3.2) — `POST`, run by the `fx-rates` schedule. It answers `200` with
+  `{ inserted, requests, missingQuotes, earliest, latest, backfillComplete }`. A provider failure is
+  `502 FX_PROVIDER_FAILED`, a database failure `503 DATABASE_UNAVAILABLE`, anything else
+  `500 FX_SYNC_FAILED`. It logs one line per run: counts and dates, or the error's name (plus an
+  `FxProviderError`'s kind and status). `maxDuration` is 60.
 - `lib/notifications` — Alert creation and delivery.
 - `prisma/` — Prisma schema and migrations, including hand-written RLS SQL. `prisma.config.ts`
   at the project root sets the schema path, migrations path and the CLI's connection.
@@ -246,8 +258,8 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
 
 - **Database (PostgreSQL)**: `profiles` (exists since unit 1.5), `transactions` (since unit 2.2),
   `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (since unit 2.5),
-  `attachments` (since unit 2.7, metadata only), `recurring_rules`,
-  `fx_rates`, `budgets`, `goals`, `goal_milestones`, `notifications`,
+  `attachments` (since unit 2.7, metadata only), `fx_rates` (since unit 3.2, shared reference data),
+  `recurring_rules`, `budgets`, `goals`, `goal_milestones`, `notifications`,
   `categorization_rules`, `investments`, `investment_transactions`, `debts`,
   `debt_payments`.
 - **File storage (private Supabase bucket `receipts`, unit 2.7)**: receipt files, JPEG, PNG, WebP or PDF,
@@ -371,8 +383,23 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   stays keeps its receipts. Phase 12's account deletion must remove the user's Storage files while they are
   still signed in, then `attachments` before `transactions` and `transfers`; full data download must
   include the files.
-- **Exchange rates**: `fx_rates` is shared reference data keyed by date and currency
-  pair. It has no owner, and only the daily job writes to it.
+- **`fx_rates` (unit 3.2):** shared reference data with no owner and no `user_id`. These are the European
+  Central Bank's daily reference rates, "1 `base` = `rate` `quote`", EUR-based only.
+  - **Columns:** `base` and `quote` (`char(3)`), `rate_date` (`date`, the publication's own date), `rate`
+    (`numeric(28, 10)`, the provider's exact digits), `source` (`varchar(40)`, `frankfurter-ecb`) and
+    `created_at`.
+  - **Key:** the primary key is the natural key (`base`, `quote`, `rate_date`), with no UUID `id`. That
+    order serves 3.3's lookup of "the latest rate on or before a date".
+  - **Checks:** `fx_rates_rate_positive`, `fx_rates_base_format`, `fx_rates_quote_format`,
+    `fx_rates_quote_differs`, `fx_rates_source_not_blank`. RLS is on, with no policies.
+  - **Writes:** only the daily sync writes to it, through `lib/db/fx-rates.ts`, and it only inserts
+    (`ON CONFLICT DO NOTHING`). A stored rate is never changed or deleted.
+  - **What it holds:** rows only for days the ECB published, so none for weekends, holidays or a missing
+    quote. History starts at 2025-01-01 (owner's decision, 3.2 Question A); the first row is 2024-12-31,
+    the publication before that holiday. Entries dated earlier have no rate.
+  - **Size:** about 7,400 rows a year. Development held 14,384 rows in 1.7 MB on 2026-12-09.
+  - The restore drill's check 5.3 skips it (no `user_id`), and `supabase/row-counts.sql` lists it with every
+    other table.
 
 ### Environments
 
@@ -670,6 +697,15 @@ An off-machine copy is not planned (owner's decision, 2026-12-03).
   answers with the latest one within 14 days, under its own date; a date before 1999-01-04 or in the
   future, or an empty range, answers `200` with `[]`; an unknown currency or a bad date answers `422`
   (`{"status":422,"message":"…"}`). 1999-01-04 has 25 of the 29 quotes. A 366-day range is about 470 KB.
+- **Frankfurter, checked again for unit 3.2 (2026-12-09):**
+  - Every publication from 2024-12-31 to 2026-12-08 has all 29 quotes. A range from 2025-01-01 (an ECB
+    holiday) starts with 2024-12-31.
+  - Range answers carry `Cache-Control: public, max-age=86400`, and Frankfurter doesn't document when it
+    takes in the ECB's rates. So a range asked for before the day's publication may stay cached without it
+    for up to a day; the next run's catch-up picks it up.
+  - Vercel (2026-12-09): Schedules are still in beta. Path targets send `Authorization: Bearer
+    <CRON_SECRET>` and are never retried. A run can be delivered twice or skipped. Hobby functions may run
+    for up to 300 seconds. Private function targets are beta and have no documented Next.js support.
 - Supabase's built-in auth email reaches only the Supabase team, at about 2 per
   hour. That suits a single owner; other email sign-ups would need custom SMTP.
 
@@ -691,7 +727,9 @@ An off-machine copy is not planned (owner's decision, 2026-12-03).
   placeholder Supabase values (`http://127.0.0.1:54321`, `sb_publishable_placeholder`) that nothing
   listens on, so CI never reaches a real Supabase project.
 - Schedules: `heartbeat` calls `POST /api/cron/heartbeat` at 03:00 `Asia/Singapore` and runs a
-  read-only `SELECT 1`. Later jobs add their own schedule and route.
+  read-only `SELECT 1`. `fx-rates` (unit 3.2) calls `POST /api/cron/fx-rates` at 06:00 `Asia/Singapore`
+  (22:00 UTC the day before, 7 to 8 hours after the ECB publishes). Both are path targets with
+  `CRON_SECRET` (3.2 Question D). Later jobs add their own schedule and route.
 - A deployment keeps the `CRON_SECRET` it was built with. To rotate it, change it in Vercel, redeploy,
   and check the next run.
 

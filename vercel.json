@@ -6,6 +6,11 @@
       "schedule": "0 3 * * *",
       "timezone": "Asia/Singapore",
       "path": "/api/cron/heartbeat"
+    },
+    "fx-rates": {
+      "schedule": "0 6 * * *",
+      "timezone": "Asia/Singapore",
+      "path": "/api/cron/fx-rates"
     }
   },
   "git": {
