@@ -4,8 +4,9 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 2 (Transactions) is complete (2026-12-04), as are Phases 0 (Foundation, go signal 2026-11-06)
-  and 1 (Auth and profiles, 2026-11-27). Phase 3 (Multi-currency) is next; not started.
+- Phase 3 (Multi-currency) is in progress: unit 3.1 is complete (2026-12-08); unit 3.2 is built
+  (2026-12-09) and waits for the owner's go to commit. Phases 0 (Foundation, go
+  signal 2026-11-06), 1 (Auth and profiles, 2026-11-27) and 2 (Transactions, 2026-12-04) are complete.
 
 ## Current Goal
 
@@ -24,8 +25,11 @@ Update this file after every meaningful implementation change.
   `19506fa`, 2026-12-04; production checks passed; the first production backup with receipts and the
   production restore drill passed, row counts matched). This completes Phase 2. Next: Phase 3,
   Multi-currency. Unit 3.1, the exchange rate provider interface and Frankfurter adapter
-  (`context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`), was approved with every recommendation
-  and built on 2026-12-05; it waits for the owner's go to commit and CI.
+  (`context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`), is complete (`7dc83bb` on `development`,
+  CI passed, 2026-12-08). Next: unit 3.2, the daily rate sync into `fx_rates`
+  (`context/feature-specs/3.2-daily-fx-rate-sync.md`): approved on 2026-12-09 (A: from 2025-01-01; B to F
+  as recommended) and built the same day; it waits for the owner's go to commit, then CI, then the
+  production migration and the merge (with 3.1).
 
 ## Completed
 
@@ -215,6 +219,35 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
+- **Unit 3.2: daily exchange rate sync into `fx_rates`** (`context/feature-specs/3.2-daily-fx-rate-sync.md`;
+  approved 2026-12-09: A, rates from 2025-01-01; B to F as recommended; the go to build the same day). Done:
+  - Step 1 (2026-12-09):
+    - Every ECB publication since 2024-12-31 has all 29 quotes, and a range from 2025-01-01 (a holiday)
+      starts with 2024-12-31.
+    - Range answers are cached for up to a day (`max-age=86400`), and Frankfurter doesn't document when it
+      takes in the ECB's rates. The catch-up covers both.
+    - Vercel Schedules are still in beta; path targets send the Bearer secret and aren't retried; Hobby
+      allows 300 seconds. Next.js 16 allows `maxDuration` with Cache Components.
+  - Migration `20261209041458_fx_rates` (natural primary key, five checks, RLS), applied to development
+    with `migrate dev` (`prisma generate` run by hand). A `--create-only` drift check came out empty and was
+    removed. Development check: owner `prisma`, RLS on and not forced, grants for `prisma` only, no
+    policies, the six constraints.
+  - `lib/db/fx-rates.ts`, `lib/fx/sync.ts`, `app/api/cron/fx-rates/route.ts`; the `fx-rates` schedule
+    (06:00 `Asia/Singapore`) in `vercel.json`. No new env variable or dependency.
+  - Tests:
+    - `npm test` 1,209 passed (29 new: `fx-sync`, `cron-fx-rates-route`); lint, typecheck and build pass
+      (`/api/cron/fx-rates` dynamic).
+    - The database tests (117, including the new `fx-rates.test.ts` and the RLS check) pass on a
+      throwaway local Postgres 17 in the scratchpad (UTC, since deleted).
+  - Local end-to-end on development (Question F), with a throwaway secret:
+    - 401 without the secret, 405 for `GET`.
+    - The first run inserted 14,384 rows (2024-12-31 to 2026-12-08) in 2 requests and 11 seconds, and the
+      backfill was complete. The second run inserted 0.
+    - Development's `fx_rates` is 1.7 MB.
+  - Docs: `architecture.md`, `code-standards.md`, the spec's Implementation Notes.
+  - Next: the owner's go to commit, then CI. Before the merge: the production backup and `migrate deploy`
+    (Manual Task 2). After it: Run Schedule and the production checks.
+
 - **Unit 3.1: exchange rate provider interface and Frankfurter adapter**
   (`context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`; approved with the recommended answers
   to Questions A to E, and the go given, on 2026-12-05). Done:
@@ -229,8 +262,8 @@ Update this file after every meaningful implementation change.
     `tests/unit/fixtures/frankfurter/`). `npm test` 1,180 passed; lint, typecheck and build pass. A one-off
     live check of the real adapter (a temporary test file, deleted) fetched 29 rates.
   - Docs: `architecture.md`, `code-standards.md`, the spec's Implementation Notes.
-  - Next: the owner's go to commit; CI on `development`. No production step: nothing calls the adapter
-    until 3.2.
+  - Committed as `7dc83bb` and pushed to `development`; CI passed (owner, 2026-12-08). No production step:
+    nothing calls the adapter until 3.2. It reaches `main` with a later pull request. Complete.
 
 - **Unit 2.6: transaction history with filters** (`context/feature-specs/2.6-transaction-history-filters.md`;
   approved with all recommended answers, A to I, and the go given on 2026-12-02). Done:
@@ -602,10 +635,11 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 
 **Phase 3: Multi-currency**
 
-- [ ] Exchange rate provider interface and Frankfurter adapter (unit 3.1,
-      `context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`: built 2026-12-05, waiting for the
-      commit and CI)
-- [ ] Daily rate sync into `fx_rates`
+- [x] Exchange rate provider interface and Frankfurter adapter (unit 3.1,
+      `context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`: complete 2026-12-08, on
+      `development`)
+- [ ] Daily rate sync into `fx_rates` (unit 3.2, `context/feature-specs/3.2-daily-fx-rate-sync.md`: built
+      2026-12-09, waiting for the commit, CI and production)
 - [ ] Conversion and consolidated totals, with the rate date in the UI
 
 **Phase 4: Recurring transactions**
@@ -696,7 +730,11 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - Phase 3, unit 3.2 (from unit 3.1): `fx_rates` stores EUR-based ECB rates only (decided, 3.1 Question B).
   Still open: the schedule's time (after about 16:00 CET; 00:30 `Asia/Singapore` or later), how far back
   to backfill (the user's earliest transaction, or 2000-01-01), and what to record when a quote is
-  missing.
+  missing. **Answered 2026-12-09 (3.2 spec):** rates from 2025-01-01 (the owner's choice over 2000);
+  daily at 06:00 `Asia/Singapore`; nothing recorded for a missing quote. Closed.
+- Phase 3, unit 3.3 (from unit 3.2): how entries dated before 2025-01-01 show (they have no rate); the
+  rule for a date with no publication (proposed: the most recent earlier rate); the oldest fallback rate
+  allowed, so a long gap never silently uses a stale rate.
 - Phase 4: Which frequencies do recurring rules support? Proposed: weekly, every two weeks,
   monthly and yearly.
 - Phase 6: Which budget periods are supported? Proposed: monthly.
@@ -939,6 +977,11 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   ECB only (v1 is deprecated; v2's blended rates are rounded and revised). B: 3.2 stores EUR-based rates;
   3.3 crosses them. C: exact digits through the JSON reviver's source text, never a float. D: no retry in
   the adapter; the daily job catches up. E: no test calls the real API; recorded answers only.
+
+- **Unit 3.2's Questions A to F:** owner's answers on 2026-12-09. A: rates from **2025-01-01** (a fixed
+  recent floor, not 2000-01-01); entries dated earlier have no rate. B to F as recommended: daily at 06:00
+  `Asia/Singapore`; nothing recorded for a missing quote; a path target with `CRON_SECRET`; the natural
+  primary key (`base`, `quote`, `rate_date`); the agent fills development's rates.
 
 ## Session Notes
 
