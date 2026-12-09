@@ -4,8 +4,8 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 3 (Multi-currency) is in progress: unit 3.1 is complete (2026-12-08); unit 3.2 is built
-  (2026-12-09) and waits for the owner's go to commit. Phases 0 (Foundation, go
+- Phase 3 (Multi-currency) is in progress: unit 3.1 is complete (2026-12-08); unit 3.2 is complete
+  and in production (2026-12-09). Next: unit 3.3. Phases 0 (Foundation, go
   signal 2026-11-06), 1 (Auth and profiles, 2026-11-27) and 2 (Transactions, 2026-12-04) are complete.
 
 ## Current Goal
@@ -26,10 +26,10 @@ Update this file after every meaningful implementation change.
   production restore drill passed, row counts matched). This completes Phase 2. Next: Phase 3,
   Multi-currency. Unit 3.1, the exchange rate provider interface and Frankfurter adapter
   (`context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`), is complete (`7dc83bb` on `development`,
-  CI passed, 2026-12-08). Next: unit 3.2, the daily rate sync into `fx_rates`
-  (`context/feature-specs/3.2-daily-fx-rate-sync.md`): approved on 2026-12-09 (A: from 2025-01-01; B to F
-  as recommended) and built the same day; it waits for the owner's go to commit, then CI, then the
-  production migration and the merge (with 3.1).
+  CI passed, 2026-12-08). Unit 3.2, the daily rate sync into `fx_rates`
+  (`context/feature-specs/3.2-daily-fx-rate-sync.md`), is complete and in production (`b3aa82c`, CI
+  passed, migrated and merged into `main` with 3.1, 2026-12-09; the first production run inserted 14,384
+  rates from 2024-12-31 and completed the backfill). Next: unit 3.3, conversion and consolidated totals.
 
 ## Completed
 
@@ -245,8 +245,12 @@ Update this file after every meaningful implementation change.
       backfill was complete. The second run inserted 0.
     - Development's `fx_rates` is 1.7 MB.
   - Docs: `architecture.md`, `code-standards.md`, the spec's Implementation Notes.
-  - Next: the owner's go to commit, then CI. Before the merge: the production backup and `migrate deploy`
-    (Manual Task 2). After it: Run Schedule and the production checks.
+  - Committed as `b3aa82c` on `development`; CI passed. The owner took the production backup, applied the
+    migration with `migrate deploy` (check query and Security Advisor as expected) and merged into `main`
+    with 3.1 (2026-12-09).
+  - Production: the route answers 401 without the secret (`Cache-Control: no-store`, 2026-12-09).
+  - Run Schedule (2026-12-09 07:13 UTC): 200 in 10.9 s; `inserted 14384, requests 2, missing quotes 0,
+    latest 2026-12-08, backfill done`. Complete.
 
 - **Unit 3.1: exchange rate provider interface and Frankfurter adapter**
   (`context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`; approved with the recommended answers
@@ -638,8 +642,8 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - [x] Exchange rate provider interface and Frankfurter adapter (unit 3.1,
       `context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`: complete 2026-12-08, on
       `development`)
-- [ ] Daily rate sync into `fx_rates` (unit 3.2, `context/feature-specs/3.2-daily-fx-rate-sync.md`: built
-      2026-12-09, waiting for the commit, CI and production)
+- [x] Daily rate sync into `fx_rates` (unit 3.2, `context/feature-specs/3.2-daily-fx-rate-sync.md`:
+      complete and in production 2026-12-09)
 - [ ] Conversion and consolidated totals, with the rate date in the UI
 
 **Phase 4: Recurring transactions**
