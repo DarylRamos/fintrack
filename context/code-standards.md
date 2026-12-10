@@ -38,6 +38,12 @@
 - Exchange rates come only through `ExchangeRateProvider` from `getExchangeRateProvider()`
   (`lib/fx/index.ts`); nothing else calls a rate provider. Provider errors are `FxProviderError`; log only
   its `kind` and `status`, never a provider's body or a request URL.
+- Converted figures (unit 3.3): arithmetic only through `lib/money/convert.ts` (`decimal.js`, never a
+  `number`, `parseFloat` or `toNumber()`); exact until one rounding at the end, half away from zero, to the
+  target's decimal places, so a total is never a sum of rounded parts. Which rate a figure uses comes only
+  from `lib/fx/rates.ts`; pages and components never pick one. A figure with no usable rate says so (and a
+  total counts what it left out); it is never guessed or filled with an older rate. Stored amounts are never
+  converted or rewritten: conversion happens only when a page is shown.
 - Use calendar `date` values for a transaction's date, not timestamps, so totals don't
   shift across time zones.
 
@@ -315,6 +321,10 @@
   signed URLs, and wait at clean-up until their files are gone from the bucket. `storage-session.ts`
   builds a Storage client from the browser's own session cookie, to prove what Storage itself refuses.
 - Tests import `describe`, `test` and `expect` from `vitest` explicitly, with no globals.
+- Conversion tests use `tests/unit/fx-rate-lookup-fake.ts`, an in-memory `RateLookup` (unit 3.3). The
+  Playwright test that changes the preferred currency (`conversion-currency.spec.ts`) runs in its own
+  project after the desktop and phone runs, and the 2FA flow after it: every spec shares the test account's
+  preferred currency. Other specs that need a foreign currency use one `profile.spec.ts` never picks.
 - No test in the repository calls a real external provider (unit 3.1, Question E). Provider tests replay
   recorded answers (`tests/unit/fixtures/frankfurter/`, public reference rates) through an injected
   `fetch` (`createFrankfurterProvider({ fetch })`).
@@ -369,7 +379,8 @@
   `history.replaceState(history.state, …)`: Next.js ignores a call that carries its own state, and its
   router keeps the old address.
 - `lib/actions/` — The data actions' shared result shape and safe logging (`result.ts`, unit 2.2).
-- `components/money/` — The Amount and Currency fields (`money-fields.tsx`, unit 2.1). The select style
+- `components/money/` — The Amount and Currency fields (`money-fields.tsx`, unit 2.1); the converted line
+  and the conversion wording (`converted-amount.tsx`, `conversion-text.ts`, unit 3.3). The select style
   they share with the Profile form is `selectClass` in `components/auth/styles.ts`.
 - `components/status-page/` — The 404 and error pages' shared layout (`StatusPage`) and error content
   (`ErrorStatus`).
@@ -380,7 +391,9 @@
 - `lib/cron/` — The `CRON_SECRET` check for scheduled routes.
 - `lib/fx/` — The exchange rate provider interface, the exact-number JSON reader and the Frankfurter
   adapter (`provider.ts`, `exact-json.ts`, `frankfurter.ts`, `index.ts`, unit 3.1); the daily sync
-  (`sync.ts`, unit 3.2).
+  (`sync.ts`, unit 3.2); the rate rules and the converted figures (`rates.ts`, `conversion.ts`, unit 3.3),
+  which take their rate lookup as an argument (`getRateLookup()` in `index.ts`), so they import no server
+  code and their tests use a fake.
 - `lib/auth/` — Supabase clients, session helpers (`getCurrentClaims`, `getSessionStatus`,
   `requireUser`, `getSignedInUser`, `getTwoFactorStatus`), the session state (`assurance.ts`), auth error
   mapping, the redirect allowlist and return path checks, and the proxy's route rules.
@@ -398,7 +411,7 @@
   test, `transactions.test.ts` (unit 2.2) the second, `categories-tags.test.ts` (unit 2.3) the third,
   which also checks the composite foreign keys in raw SQL, `accounts.test.ts` (unit 2.4) the fourth,
   `transfers.test.ts` (unit 2.5) the fifth, `history.test.ts` (unit 2.6) the sixth, `attachments.test.ts`
-  (unit 2.7) the seventh. `fx-rates.test.ts` (unit 3.2) has no cross-user test (the table has no owner);
+  (unit 2.7) the seventh. `fx-rates.test.ts` (unit 3.2; the lookups since 3.3) has no cross-user test (the table has no owner);
   each test uses its own made-up base code (`Q..`), so tests never see each other's rows.
   `fixtures.ts` gives each test user an account per currency, since every transaction needs one.
 - `tests/e2e/` — Playwright tests. Signed-in tests use the session saved by `auth.setup.ts` (in the

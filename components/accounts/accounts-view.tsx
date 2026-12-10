@@ -7,19 +7,21 @@ import { useState, useTransition } from "react";
 import { settingsPrimaryButtonClass } from "@/components/settings/styles";
 import { StatusToast, useDoneParam, useStatusMessage } from "@/components/status/status-message";
 import type { AccountView } from "@/lib/db/accounts";
+import type { BalanceTotal } from "@/lib/fx/conversion";
 import type { CurrencyCode } from "@/lib/money/currencies";
 import { cn } from "@/lib/utils";
 
 import { AccountFormDialog } from "./account-form-dialog";
 import { AccountRow } from "./account-row";
+import { AccountsTotal } from "./accounts-total";
 
 // The Accounts page's content (unit 2.4): a toolbar with Add account (status messages pop up in the lower right), one card of
 // active accounts, and an "Archived" card when some exist. Each row links to the account's own page,
 // which holds Edit, Archive, Restore and Delete (owner's UI change of 2026-11-29). After adding it calls
 // `router.refresh()`, which re-reads the list on the server while this component keeps its state (the
 // actions don't refresh, Server Actions); the status and the refreshed list are one transition, so the
-// message appears with the new row. Deleting on an account's page redirects here with `?done=`. No
-// total across accounts: they can be in different currencies. See context/feature-specs/2.4-accounts.md,
+// message appears with the new row. Deleting on an account's page redirects here with `?done=`. Unit 3.3:
+// above the list, the active accounts' total in the preferred currency, with the rate date. See context/feature-specs/2.4-accounts.md,
 // Pages and UI. Messages show as the lower-right pop-up (owner's UI change of 2026-11-30).
 
 export const ACCOUNT_DONE_MESSAGES: Readonly<Record<string, string>> = {
@@ -41,9 +43,12 @@ function AddAccountButton({ onClick }: { onClick: () => void }) {
 export function AccountsView({
   accounts,
   preferredCurrency,
+  total,
 }: {
   accounts: readonly AccountView[];
   preferredCurrency: CurrencyCode;
+  // The active accounts' total (unit 3.3); null with no active account.
+  total: BalanceTotal | null;
 }) {
   const router = useRouter();
   const { message, messageKey, show } = useStatusMessage();
@@ -94,6 +99,7 @@ export function AccountsView({
         <StatusToast message={message} messageKey={messageKey} onDismiss={() => show(null)} />
         <AddAccountButton onClick={openAdd} />
       </div>
+      {total !== null && active.length > 0 ? <AccountsTotal total={total} /> : null}
       {active.length > 0 ? (
         <section aria-labelledby="active-accounts-heading" className="overflow-hidden rounded-xl border border-line bg-surface">
           <h2 id="active-accounts-heading" className="sr-only">

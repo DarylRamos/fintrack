@@ -1,7 +1,7 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
-import { getRateCoverage, saveRates } from "@/lib/db/fx-rates";
+import { getLatestRates, getRateCoverage, getRatesOnOrBefore, saveRates } from "@/lib/db/fx-rates";
 import type { DailyRates } from "@/lib/fx/provider";
 import type { CurrencyCode } from "@/lib/money/currencies";
 
@@ -9,7 +9,7 @@ import type { CurrencyCode } from "@/lib/money/currencies";
 // with no owner, so there is no cross-user test; tests/db/rls.test.ts covers RLS. Each test uses its own
 // made-up base code (the table checks only the format), so tests and reruns never see each other's rows.
 // Raw SQL (pg) only reads rows back and checks the constraints. See
-// context/feature-specs/3.2-daily-fx-rate-sync.md.
+// context/feature-specs/3.2-daily-fx-rate-sync.md. Unit 3.3 added the lookups' tests at the end.
 
 vi.mock("server-only", () => ({}));
 
@@ -170,5 +170,67 @@ describe("fx_rates constraints", () => {
     const base = freshBase();
     await rawInsert({ base, quote: "USD", rate: "1" });
     await expect(rawInsert({ base, quote: "USD", rate: "2" })).rejects.toMatchObject({ constraint: "fx_rates_pkey" });
+  });
+});
+
+describe("the lookups (unit 3.3)", () => {
+  async function seedRates(base: CurrencyCode) {
+    await saveRates(
+      [
+        day(base, "2024-12-31", { USD: "1.0389", SGD: "1.4164" }),
+        day(base, "2026-11-20", { USD: "1.05", PHP: "61.5" }),
+        day(base, "2026-12-04", { USD: "1.0801", SGD: "1.4" }),
+        day(base, "2026-12-07", { USD: "1.0802", SGD: "0.000022014" }),
+        day(base, "2026-12-09", { USD: "123456789012345678.1234567891" }),
+      ],
+      "test",
+    );
+  }
+
+  test("getLatestRates: the newest row per quote, exact digits, with its date", async () => {
+    const base = freshBase();
+    await seedRates(base);
+    const latest = await getLatestRates(base, ["USD", "SGD", "PHP", "JPY"]);
+    expect(Object.fromEntries(latest)).toEqual({
+      USD: { rate: "123456789012345678.1234567891", rateDate: "2026-12-09" },
+      SGD: { rate: "0.0000220140", rateDate: "2026-12-07" },
+      PHP: { rate: "61.5000000000", rateDate: "2026-11-20" },
+    });
+    expect((await getLatestRates(base, [])).size).toBe(0);
+  });
+
+  test("getRatesOnOrBefore: the latest row on or before each date, within the window", async () => {
+    const base = freshBase();
+    await seedRates(base);
+    const found = await getRatesOnOrBefore(base, ["USD", "SGD", "PHP"], ["2026-12-06", "2026-12-04", "2024-12-30"], 14);
+    expect(Object.fromEntries(found)).toEqual({
+      // A Sunday: Friday's rows.
+      "USD|2026-12-06": { rate: "1.0801000000", rateDate: "2026-12-04" },
+      "SGD|2026-12-06": { rate: "1.4000000000", rateDate: "2026-12-04" },
+      // 20 Nov is exactly 14 days before 4 Dec, and 16 days before 6 Dec.
+      "PHP|2026-12-04": { rate: "61.5000000000", rateDate: "2026-11-20" },
+      "USD|2026-12-04": { rate: "1.0801000000", rateDate: "2026-12-04" },
+      "SGD|2026-12-04": { rate: "1.4000000000", rateDate: "2026-12-04" },
+    });
+  });
+
+  test("getRatesOnOrBefore: a window of 0 days finds only that day's row; the first stored day is found", async () => {
+    const base = freshBase();
+    await seedRates(base);
+    const found = await getRatesOnOrBefore(base, ["USD", "SGD"], ["2026-12-05", "2024-12-31"], 0);
+    expect(Object.fromEntries(found)).toEqual({
+      "USD|2024-12-31": { rate: "1.0389000000", rateDate: "2024-12-31" },
+      "SGD|2024-12-31": { rate: "1.4164000000", rateDate: "2024-12-31" },
+    });
+    expect((await getRatesOnOrBefore(base, [], ["2026-12-05"], 14)).size).toBe(0);
+    expect((await getRatesOnOrBefore(base, ["USD"], [], 14)).size).toBe(0);
+  });
+
+  test("another base's rows are never read", async () => {
+    const base = freshBase();
+    await seedRates(base);
+    const other = freshBase();
+    expect((await getLatestRates(other, ["USD"])).size).toBe(0);
+    expect((await getRatesOnOrBefore(other, ["USD"], ["2026-12-04"], 14)).size).toBe(0);
   });
 });

@@ -54,6 +54,7 @@ export function listProps(
   const { history, ...rest } = overrides;
   return {
     history: { rows, total: rows.length, page: 1, pageCount: 1, pageSize: 50, ...history },
+    totals: null,
     address: EMPTY_FILTERS,
     filtered: false,
     filterLists: { accounts: [], categories: [], tags: [] },

@@ -359,6 +359,14 @@ filters and paging; rows are unchanged.
   and transfers", or "12 match your filters" with a **Clear filters** text button (44px tall on phones) that
   returns to plain `/transactions`. Right: the small outline **Filters** button (`SlidersHorizontal`,
   `text-xs`, "Filters · 2" with active filters; 36px tall on phones with a 44px touch area, 32px from `sm`).
+- **Totals** (unit 3.3): under the result line, above the rows, when any income or expense matches (on
+  every page, not just the one shown; transfers never count; the transfer fee does). A definition list on one
+  wrapping row, "Income SGD 4,210.00 · Expenses SGD 3,118.45" (muted `text-sm` labels, `font-medium`
+  `tabular-nums` figures, only the types that matched), in the preferred currency with each entry at its own
+  date's rate; under it a muted `text-xs` note: "In SGD at each entry's ECB rate, 2 Jan 2025 to 8 Dec 2026"
+  ("at the ECB rate of 8 Dec 2026" for one date; none when every entry is in SGD), then "Leaves out 3 entries
+  with no exchange rate." when some had none. A region named "Totals"; it dims with the rows while a change
+  loads.
 - **Filters sheet** (unit 2.6; owner's UI change of 2026-12-02, at every width): shadcn `Sheet`, "Filters",
   that slides its whole width in from the right (250ms `ease-out`; out in 150ms `ease-in`; none with reduced motion),
   up to `sm:max-w-sm`, leaving 48px of the page in view on phones. The fields scroll, one column, From and
@@ -536,7 +544,13 @@ menu). See `context/feature-specs/2.4-accounts.md`.
 - **Page:** the header "Accounts"; a toolbar with the in-app primary **Add account** (`Plus`) on the right
   from `sm` up (full width on phones), as on Transactions. Then one
   card of active accounts and, when some exist, an `h2` "Archived" (`text-base`, `font-semibold`) and a
-  second card. No total across accounts (they can be in different currencies).
+  second card.
+- **Total** (unit 3.3, Question F): above the active card, its own card (`rounded-xl`, `p-4 md:p-6`), a
+  region named by its `h2` "Total of active accounts" (muted `text-xs`), the figure (`text-2xl`,
+  `font-semibold`, `tabular-nums`, signed), and a muted `text-xs` "In SGD at ECB rates as of 8 Dec 2026" ("In
+  SGD" when every account is in SGD). Archived accounts are left out; no card without an active account. When
+  a currency has no recent rate, no figure: "Can't show a total: no exchange rate for PHP since 20 Nov
+  2026." (`text-sm`).
 - **Row** (one link to the account's page, at least 64px tall, thin dividers, `--bg-muted` hover with the
   tile and tag turning `--bg-surface`, inset focus ring, accessible name such as "GCash, archived, E-wallet
   · PHP · 12 transactions, -₱250.00"): a `size-9` `rounded-lg` `--bg-muted` tile with the kind's
@@ -637,6 +651,12 @@ menu). See `context/feature-specs/2.4-accounts.md`.
   include text or an icon.
 - For a foreign-currency transaction, show the original amount and the converted amount.
 - Show the rate date wherever converted totals appear, such as "Rates as of 4 Nov 2026".
+- **Converted line** (unit 3.3, `components/money/converted-amount.tsx`): under the big amount on an
+  account's or a transaction's page when its currency isn't the preferred one, a muted `text-xs` line "≈
+  -SGD 45.20 · ECB rate of 4 Dec 2026", the figure `font-medium` `--text-primary` `tabular-nums`, with the
+  entry's own sign. "≈" is hidden from screen readers, which hear "About". With no usable rate: "No exchange
+  rate for this date." (a transaction) or "No exchange rate available." (an account). Nothing in the
+  preferred currency. History rows keep their original amounts only.
 - Budget indicators use slate while under the alert level, warning when nearing the limit and error
   when over it.
 - Reserve space for loading content with skeletons, to avoid layout shift.

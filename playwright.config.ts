@@ -45,7 +45,7 @@ export default defineConfig({
     {
       name: "desktop",
       dependencies: ["setup"],
-      testIgnore: /two-factor-flow\.spec\.ts$/,
+      testIgnore: [/two-factor-flow\.spec\.ts$/, /conversion-currency\.spec\.ts$/],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
@@ -57,13 +57,21 @@ export default defineConfig({
         isMobile: true,
         hasTouch: true,
       },
-      testIgnore: /two-factor-flow\.spec\.ts$/,
+      testIgnore: [/two-factor-flow\.spec\.ts$/, /conversion-currency\.spec\.ts$/],
+    },
+    {
+      // Changing the preferred currency (unit 3.3), after the desktop and phone runs: every spec shares the
+      // test account's preferred currency, which is also a new account's default.
+      name: "conversion-currency",
+      dependencies: ["desktop", "phone"],
+      testMatch: /conversion-currency\.spec\.ts$/,
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
       // The full 2FA flow (unit 1.4), after every other test: turning 2FA on signs out the test
       // account's other sessions, including the one the signed-in tests share.
       name: "two-factor-flow",
-      dependencies: ["desktop", "phone"],
+      dependencies: ["desktop", "phone", "conversion-currency"],
       testMatch: /two-factor-flow\.spec\.ts$/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },

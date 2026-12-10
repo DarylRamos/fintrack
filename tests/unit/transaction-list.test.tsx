@@ -185,6 +185,7 @@ describe("TransactionDetailsView (owner's UI change of 2026-11-29)", () => {
         accounts={[]}
         receipts={[]}
         preferredCurrency="SGD"
+        converted={{ kind: "same" }}
       />,
     );
   }

@@ -11,7 +11,8 @@ import {
   setAccountArchived,
 } from "@/lib/db/accounts";
 import { listCategories } from "@/lib/db/categories";
-import { HISTORY_PAGE_SIZE, type HistoryFilters, type HistoryRow, listHistory } from "@/lib/db/history";
+import { HISTORY_PAGE_SIZE, type HistoryFilters, type HistoryRow, listHistory, sumHistory } from "@/lib/db/history";
+import { getProfile, saveProfile } from "@/lib/db/profiles";
 import { listTags } from "@/lib/db/tags";
 import {
   createTransaction as createTransactionOrRefuse,
@@ -27,7 +28,9 @@ import type { TransferValues } from "@/lib/validation/transfer";
 // The transaction history on CI's throwaway Postgres (unit 2.6): its order, every filter on its own and
 // combined, transfer sides, paging, and the cross-user test (success criterion 9). It goes through the
 // data layer; raw SQL (pg) only sets entry times for the paging rows. Fresh random user IDs keep it
-// independent of other runs. See context/feature-specs/2.6-transaction-history-filters.md, Tests.
+// independent of other runs. See context/feature-specs/2.6-transaction-history-filters.md, Tests. Unit 3.3
+// added the totals' sums (sumHistory), with their own cross-user test, and the check that changing the
+// preferred currency changes no stored entry (success criterion 4).
 
 vi.mock("server-only", () => ({}));
 
@@ -475,5 +478,104 @@ describe("one user never sees another user's history", () => {
 
     // And A's history never includes B's row.
     expect(await keys(s.userId)).not.toContain(`t:${own.id}`);
+  });
+});
+
+describe("sumHistory (unit 3.3)", () => {
+  type Sum = Awaited<ReturnType<typeof sumHistory>>[number];
+  const order = (a: Sum, b: Sum) => `${a.occurredOn}${a.type}`.localeCompare(`${b.occurredOn}${b.type}`);
+
+  async function sums(userId: string, filters: Partial<HistoryFilters> = {}) {
+    return (await sumHistory(userId, { ...EMPTY_FILTERS, ...filters })).sort(order);
+  }
+
+  test("groups incomes and expenses by type, currency and date; a fee counts, transfers never do", async () => {
+    expect(await sums(s.userId)).toEqual([
+      { type: "expense", currency: "SGD", occurredOn: "2026-10-05", amount: "10.0000", count: 1 },
+      { type: "income", currency: "SGD", occurredOn: "2026-11-01", amount: "2000.0000", count: 1 },
+      // Market and the transfer's fee.
+      { type: "expense", currency: "SGD", occurredOn: "2026-11-10", amount: "11.0000", count: 2 },
+      { type: "expense", currency: "SGD", occurredOn: "2026-11-15", amount: "10.0000", count: 1 },
+    ]);
+  });
+
+  test("covers exactly the transactions listHistory shows, for every filter", async () => {
+    for (const filters of [
+      {},
+      { type: "expense" as const },
+      { type: "income" as const },
+      { accountId: s.cash.id },
+      { accountId: s.peso.id },
+      { categoryId: s.groceries },
+      { tagId: s.work },
+      { from: "2026-11-10", to: "2026-11-15" },
+      { search: "LUNCH" },
+      { search: "50% off_\\" },
+      { type: "expense" as const, accountId: s.cash.id, tagId: s.home },
+    ]) {
+      const rows = (await listHistory(s.userId, { ...EMPTY_FILTERS, ...filters }, 1)).rows;
+      const transactions = rows.filter((row) => row.kind === "transaction").length;
+      const counted = (await sums(s.userId, filters)).reduce((total, sum) => total + sum.count, 0);
+      expect(counted, JSON.stringify(filters)).toBe(transactions);
+    }
+  });
+
+  test("a Type of Transfer has no sums", async () => {
+    expect(await sums(s.userId, { type: "transfer" })).toEqual([]);
+  });
+
+  test("keeps currencies apart", async () => {
+    const userId = randomUUID();
+    const sgd = await createAccount(userId, "SGD account");
+    const usd = await createAccount(userId, "USD account", "USD");
+    await addTransaction(userId, sgd, { amount: "1.50", occurredOn: "2026-12-01" });
+    await addTransaction(userId, usd, { amount: "2.25", occurredOn: "2026-12-01" });
+    await addTransaction(userId, usd, { amount: "0.75", occurredOn: "2026-12-01" });
+    expect((await sums(userId)).sort((a, b) => a.currency.localeCompare(b.currency))).toEqual([
+      { type: "expense", currency: "SGD", occurredOn: "2026-12-01", amount: "1.5000", count: 1 },
+      { type: "expense", currency: "USD", occurredOn: "2026-12-01", amount: "3.0000", count: 2 },
+    ]);
+  });
+
+  test("one user's sums never include another user's rows, even filtered by the other's IDs", async () => {
+    const userB = randomUUID();
+    const bCash = await createAccount(userB, "Cash");
+    await addTransaction(userB, bCash, { amount: "7.00", occurredOn: "2026-11-20" });
+    expect(await sums(userB)).toEqual([
+      { type: "expense", currency: "SGD", occurredOn: "2026-11-20", amount: "7.0000", count: 1 },
+    ]);
+    for (const filters of [{ accountId: s.cash.id }, { categoryId: s.groceries }, { tagId: s.work }, { search: "salary" }]) {
+      expect(await sums(userB, filters)).toEqual([]);
+    }
+    expect((await sums(s.userId)).some((sum) => sum.occurredOn === "2026-11-20")).toBe(false);
+  });
+});
+
+describe("changing the preferred currency (unit 3.3, success criterion 4)", () => {
+  async function stored(userId: string) {
+    const transactions = await client.query(
+      `select id, type::text, amount::text, currency, occurred_on::text, account_id, updated_at::text
+       from transactions where user_id = $1 order by id`,
+      [userId],
+    );
+    const accounts = await client.query(
+      `select id, currency, opening_balance::text, updated_at::text from accounts where user_id = $1 order by id`,
+      [userId],
+    );
+    const transfers = await client.query(
+      `select id, from_amount::text, from_currency, to_amount::text, to_currency, updated_at::text
+       from transfers where user_id = $1 order by id`,
+      [userId],
+    );
+    return { transactions: transactions.rows, accounts: accounts.rows, transfers: transfers.rows };
+  }
+
+  test("saving a new preferred currency leaves every stored entry unchanged", async () => {
+    const before = await stored(s.userId);
+    expect(before.transactions.length).toBeGreaterThan(0);
+    await saveProfile(s.userId, { displayName: null, preferredCurrency: "PHP" });
+    await saveProfile(s.userId, { displayName: null, preferredCurrency: "JPY" });
+    expect((await getProfile(s.userId)).preferredCurrency).toBe("JPY");
+    expect(await stored(s.userId)).toEqual(before);
   });
 });

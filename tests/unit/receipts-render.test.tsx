@@ -76,7 +76,13 @@ describe("the Receipts card", () => {
   });
 
   test("a transaction's page shows the card; a fee's doesn't", () => {
-    const props = { categories: [], tagSuggestions: [], accounts: [], preferredCurrency: "SGD" as const };
+    const props = {
+      categories: [],
+      tagSuggestions: [],
+      accounts: [],
+      preferredCurrency: "SGD" as const,
+      converted: { kind: "same" as const },
+    };
     const page = renderToStaticMarkup(
       <TransactionDetailsView transaction={transactionView()} receipts={[receipt(1)]} {...props} />,
     );

@@ -15,6 +15,7 @@
 | Charts             | Recharts (through shadcn charts)           | Dashboard and report charts                            |
 | Tables             | TanStack Table (not yet added)             | Phase 8's reports, if a sortable table is needed; unit 2.6's history keeps plain rows (Question A) |
 | Exchange rates     | Frankfurter v2, ECB only (behind a provider interface, unit 3.1) | Current and historical daily rates; no API key |
+| Decimal arithmetic | `decimal.js` 10.6.0 (unit 3.3)             | Exact currency conversion in `lib/money/convert.ts`    |
 | Scheduled jobs     | Vercel Schedules (path targets)            | Daily heartbeat, rate sync and recurring posting       |
 | Notifications      | In-app; Web Push in Release 2              | Budget and significant-transaction alerts              |
 | Exports            | Papa Parse, ExcelJS, react-pdf             | CSV, Excel and PDF generation                          |
@@ -81,6 +82,9 @@ Resend.
   cross-table module**: one `$queryRaw` orders and pages transactions and transfer sides together and
   returns only kinds, IDs, sides and the total; the rows' views come from the owning modules
   (`getTransactionViews`, `getTransferViews`). It never writes. Phase 8's reports follow this pattern.
+  Unit 3.3 added `sumHistory`: the matching incomes and expenses (fees included, transfer sides never)
+  summed by type, currency and date, with the **same** filter conditions as `listHistory`
+  (`transactionConditions`), for the history's totals.
 - `lib/actions` — `result.ts` (unit 2.2): the data actions' shared result shape (`ActionResult`,
   `failure`) and `logActionError` (only an error's name and Prisma code). No secrets, not server-only.
 - `lib/dates.ts` — `formatCalendarDate` ("27 Nov 2026", unit 2.2). No secrets.
@@ -110,9 +114,11 @@ Resend.
   each currency's decimal places (`CURRENCY_DECIMALS`: 0 for HUF, IDR, ISK, JPY and KRW, 2 for the rest, as
   `Intl` shows them, fixed in the app), `amount.ts` (`parseAmountInput`, string work only, and
   `isCanonicalAmount`; unit 2.4 added `parseSignedAmountInput` for opening balances) and `format.ts`
-  (`formatMoney`, fixed `en-US` locale). There is no decimal library
-  yet: Phase 2's only sums (unit 2.4's balances) run in Postgres; Phase 3's conversion picks one (likely
-  `decimal.js`).
+  (`formatMoney`, fixed `en-US` locale). Since unit 3.3, `convert.ts`: the only conversion arithmetic, with
+  `decimal.js` (its own clone: 64 significant digits, `ROUND_HALF_UP`). `sumConverted` and `convertAmount` take
+  amounts and EUR-based rates as strings, compute amount × EUR→Y ÷ EUR→X exactly, and round **once**, at the
+  end, half away from zero, to the target's decimal places; never `"-0.00"`. Sums of balances still run in
+  Postgres.
 - `components/transactions` — The list, the transaction form and its type control, the delete dialog and
   the status line (unit 2.2); the Category and Tags fields (`category-field.tsx`, `tag-field.tsx`, unit
   2.3); the Account field with New account (`account-field.tsx`, unit 2.4); the transaction's page
@@ -186,7 +192,11 @@ Resend.
   themselves. A
   successful delete redirects to `/accounts?done=deleted|deleted-all`.
 - `components/money` — The Amount and Currency fields (`money-fields.tsx`, unit 2.1) for any form whose
-  schema uses `moneyShape` from `lib/validation/money.ts`.
+  schema uses `moneyShape` from `lib/validation/money.ts`. Since unit 3.3, the converted line under an
+  amount in another currency (`converted-amount.tsx`, on an account's and a transaction's page) and the
+  wording of every converted figure (`conversion-text.ts`). The Accounts total is
+  `components/accounts/accounts-total.tsx`, the history's totals `components/transactions/history-totals.tsx`;
+  each page's Server Component reads the figures and passes plain values to its view.
 - `lib/fx` — Exchange rate provider interface, Frankfurter adapter and rate lookup. Since unit 3.1:
   `provider.ts` (the `ExchangeRateProvider` interface: `latest`, `onDate`, `between`; `DailyRates`, the
   `RateString` rule, `FxProviderError` with a `kind` of `network`, `timeout`, `http`, `no-rates` or
@@ -201,10 +211,23 @@ Resend.
   forwards from the latest stored date to today (the last 366 days first on an empty table), then backfills
   backwards, newest first, to `FX_HISTORY_START` (2025-01-01), in ranges of at most 366 days. A run makes
   at most 10 requests and starts none after 40 seconds; the first failure stops it as an `FxSyncError`
-  (`provider`, `database` or `unexpected`), and the rows saved before it stay.
+  (`provider`, `database` or `unexpected`), and the rows saved before it stay. Since unit 3.3:
+  - `rates.ts` (pure): **the one place that decides which rate a figure uses** (`latestConversions`,
+    `datedConversions`). The same currency needs no rate. Each leg (EUR→X, EUR→Y; EUR is 1) is the latest
+    publication on or before the date, at most `MAX_FALLBACK_DAYS` (14) older; a date after today is looked
+    up as today. The date shown is the publication used (the earlier leg's). Otherwise there is no rate, and
+    the figure says so. Its stored-rate lookup (`RateLookup`) is passed in.
+  - `conversion.ts` (pure): the figures pages show, all in the preferred currency: `convertLatest` (an
+    account's balance), `convertOnDate` (a transaction at its own date), `convertBalances` (the Accounts
+    total of active accounts), `convertHistoryTotals` (the history's income and expense totals, entries with
+    no rate left out and counted).
+  - `index.ts` also gives `getRateLookup()`, the real lookup over `lib/db/fx-rates.ts`. Not cached.
 - `lib/db/fx-rates.ts` (unit 3.2) — The only code that touches `fx_rates`: `getRateCoverage(base)` and
   `saveRates(publications, source)` (`createMany` with `skipDuplicates`). No `userId`: the table has no
-  owner. Unit 3.3 adds the lookups.
+  owner. Unit 3.3 added two read-only lookups, each one `$queryRaw` over `unnest` and a `LATERAL … ORDER BY
+  rate_date DESC LIMIT 1` that reads the primary key's index backwards: `getLatestRates(base, quotes)` and
+  `getRatesOnOrBefore(base, quotes, dates, maxAgeDays)`. Rates come back as `numeric`'s text, dates through
+  `to_char`, checked with Zod.
 - `app/api/cron/fx-rates` (unit 3.2) — `POST`, run by the `fx-rates` schedule. It answers `200` with
   `{ inserted, requests, missingQuotes, earliest, latest, backfillComplete }`. A provider failure is
   `502 FX_PROVIDER_FAILED`, a database failure `503 DATABASE_UNAVAILABLE`, anything else
