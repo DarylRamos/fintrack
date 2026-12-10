@@ -76,7 +76,7 @@ const gcash: AccountView = {
 };
 
 function render(accounts: AccountView[]): string {
-  return renderToStaticMarkup(<AccountsView accounts={accounts} preferredCurrency="SGD" />);
+  return renderToStaticMarkup(<AccountsView accounts={accounts} preferredCurrency="SGD" total={null} />);
 }
 
 describe("account wording", () => {
@@ -195,7 +195,7 @@ describe("AccountsView", () => {
 
 describe("AccountDetailsView (owner's UI change of 2026-11-29)", () => {
   function details(account: AccountView): string {
-    return renderToStaticMarkup(<AccountDetailsView account={account} preferredCurrency="SGD" />);
+    return renderToStaticMarkup(<AccountDetailsView account={account} preferredCurrency="SGD" converted={{ kind: "same" }} />);
   }
 
   // The toolbar's button labels, in order (each starts with its decorative icon).

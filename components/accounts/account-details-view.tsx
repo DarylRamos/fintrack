@@ -7,6 +7,8 @@ import { useState, useTransition } from "react";
 
 import { setAccountArchived } from "@/app/(app)/accounts/actions";
 import { FormAlert } from "@/components/auth/form-alert";
+import { NO_RATE_AVAILABLE } from "@/components/money/conversion-text";
+import { ConvertedAmount } from "@/components/money/converted-amount";
 import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-parts";
 import { settingsDangerButtonClass, settingsOutlineButtonClass } from "@/components/settings/styles";
 import { StatusToast, useStatusMessage } from "@/components/status/status-message";
@@ -14,6 +16,7 @@ import { ACCOUNT_KIND_ICONS, ACCOUNT_KIND_LABELS } from "@/lib/accounts/kinds";
 import { EMPTY_FILTERS } from "@/lib/validation/history";
 import { historyHref } from "@/lib/history/params";
 import type { AccountView } from "@/lib/db/accounts";
+import type { ConvertedFigure } from "@/lib/fx/conversion";
 import { currencyName, isSupportedCurrency, type CurrencyCode } from "@/lib/money/currencies";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +31,9 @@ import { DeleteAccountDialog } from "./delete-account-dialog";
 // transition), and the buttons stay off until then. Delete asks first (typing the name for an archived
 // account with transactions); then the action redirects to the list. An active account with
 // transactions can't be deleted, which the page says. View transactions, first in the toolbar, opens the
-// history filtered to this account (unit 2.6, Question G). See context/ui-context.md → Accounts.
+// history filtered to this account (unit 2.6, Question G). Unit 3.3: under the balance, its value in the
+// preferred currency at the latest rate, when the account is in another currency. See
+// context/ui-context.md → Accounts.
 
 const buttonWidth = "w-full sm:w-auto";
 
@@ -37,9 +42,11 @@ export const ARCHIVE_FIRST_HINT = "To delete this account, archive it first.";
 export function AccountDetailsView({
   account,
   preferredCurrency,
+  converted,
 }: {
   account: AccountView;
   preferredCurrency: CurrencyCode;
+  converted: ConvertedFigure;
 }) {
   const router = useRouter();
   const { message, messageKey, show } = useStatusMessage();
@@ -164,6 +171,12 @@ export function AccountDetailsView({
             <p className="text-2xl font-semibold text-ink tabular-nums">
               {accountMoney(account.balance, account.currency)}
             </p>
+            <ConvertedAmount
+              figure={converted}
+              currency={preferredCurrency}
+              sign="balance"
+              missingText={NO_RATE_AVAILABLE}
+            />
           </div>
         </div>
         <DetailList>

@@ -5,7 +5,9 @@ Update this file after every meaningful implementation change.
 ## Current Phase
 
 - Phase 3 (Multi-currency) is in progress: unit 3.1 is complete (2026-12-08); unit 3.2 is complete
-  and in production (2026-12-09). Next: unit 3.3. Phases 0 (Foundation, go
+  and in production (2026-12-09). Unit 3.3, conversion and consolidated totals
+  (`context/feature-specs/3.3-conversion-consolidated-totals.md`), is built, hand-checked by the owner on
+  development and pushed to `development` (2026-12-10); CI, the merge and the production checks come next. Phases 0 (Foundation, go
   signal 2026-11-06), 1 (Auth and profiles, 2026-11-27) and 2 (Transactions, 2026-12-04) are complete.
 
 ## Current Goal
@@ -29,7 +31,9 @@ Update this file after every meaningful implementation change.
   CI passed, 2026-12-08). Unit 3.2, the daily rate sync into `fx_rates`
   (`context/feature-specs/3.2-daily-fx-rate-sync.md`), is complete and in production (`b3aa82c`, CI
   passed, migrated and merged into `main` with 3.1, 2026-12-09; the first production run inserted 14,384
-  rates from 2024-12-31 and completed the backfill). Next: unit 3.3, conversion and consolidated totals.
+  rates from 2024-12-31 and completed the backfill). Unit 3.3, conversion and consolidated totals, is built
+  and every local check passes; the owner's hand checks on development passed and it is pushed to
+  `development` (2026-12-10); next are CI, the merge and the production checks.
 
 ## Completed
 
@@ -218,6 +222,24 @@ Update this file after every meaningful implementation change.
     identity in Supabase, but email and password sign-in works.
 
 ## In Progress
+
+- **Unit 3.3: conversion and consolidated totals** (`context/feature-specs/3.3-conversion-consolidated-totals.md`;
+  approved 2026-12-10: F, active accounts only; A to E and G as recommended; a Profile toggle was asked for and
+  withdrawn the same day). Built 2026-12-10; hand checks passed and pushed to `development` the same day:
+  - `decimal.js` 10.6.0 (MIT, no dependencies) in `lib/money/convert.ts`; the rate rules in `lib/fx/rates.ts`;
+    the figures in `lib/fx/conversion.ts`; two read-only lookups in `lib/db/fx-rates.ts` (they read the
+    primary key's index backwards: checked with `EXPLAIN ANALYZE` on development, about 11 ms);
+    `sumHistory` in `lib/db/history.ts`.
+  - The Accounts total (active accounts), the converted line on an account's and a transaction's page, and
+    the history's totals.
+  - Tests: `npm test` 1,264 passed (55 new); `npm run test:db` 127 passed (10 new, including `sumHistory`'s
+    cross-user test and the unchanged-data test for success criterion 4) on a throwaway local Postgres 17 in
+    UTC (deleted); lint, typecheck and build pass; Playwright 182 passed, 27 skipped, with the new
+    `conversion.spec.ts` and the `conversion-currency` project.
+  - Development's rates refreshed by running the sync locally (Question G): 29 rows, latest 2026-12-09.
+  - No migration and no schema change, so no production backup or `migrate deploy` for this unit.
+  - Next: the owner's hand checks on development (spec, Manual Task 2), the go to commit, CI, the merge, then
+    the production checks (spec, step 7).
 
 - **Unit 3.2: daily exchange rate sync into `fx_rates`** (`context/feature-specs/3.2-daily-fx-rate-sync.md`;
   approved 2026-12-09: A, rates from 2025-01-01; B to F as recommended; the go to build the same day). Done:
@@ -644,7 +666,9 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
       `development`)
 - [x] Daily rate sync into `fx_rates` (unit 3.2, `context/feature-specs/3.2-daily-fx-rate-sync.md`:
       complete and in production 2026-12-09)
-- [ ] Conversion and consolidated totals, with the rate date in the UI
+- [ ] Conversion and consolidated totals, with the rate date in the UI (unit 3.3,
+      `context/feature-specs/3.3-conversion-consolidated-totals.md`: approved, built, hand-checked and
+      pushed to `development` 2026-12-10; CI, merge and production checks to come)
 
 **Phase 4: Recurring transactions**
 
@@ -729,8 +753,10 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   account's currency; no backfill (the owner deletes the existing transactions before the migration); an
   archived account can be deleted with its transactions; transfers are unit 2.5. Closed.
 - Phase 3: Which decimal library does conversion use? Proposed: `decimal.js` (unit 2.1, Question B).
+  **Answered 2026-12-10 (3.3, Question A): `decimal.js`.** Closed.
 - Phase 3: Which rate applies to dates with no published rate? Proposed: the most recent
-  earlier rate.
+  earlier rate. **Answered 2026-12-10 (3.3, Question B): the latest earlier publication, at most 14 days
+  older.** Closed.
 - Phase 3, unit 3.2 (from unit 3.1): `fx_rates` stores EUR-based ECB rates only (decided, 3.1 Question B).
   Still open: the schedule's time (after about 16:00 CET; 00:30 `Asia/Singapore` or later), how far back
   to backfill (the user's earliest transaction, or 2000-01-01), and what to record when a quote is
@@ -738,7 +764,8 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   daily at 06:00 `Asia/Singapore`; nothing recorded for a missing quote. Closed.
 - Phase 3, unit 3.3 (from unit 3.2): how entries dated before 2025-01-01 show (they have no rate); the
   rule for a date with no publication (proposed: the most recent earlier rate); the oldest fallback rate
-  allowed, so a long gap never silently uses a stale rate.
+  allowed, so a long gap never silently uses a stale rate. **Answered 2026-12-10 (3.3, Questions B and C):**
+  14 days at most; an entry with no rate says so, and totals leave it out and count it. Closed.
 - Phase 4: Which frequencies do recurring rules support? Proposed: weekly, every two weeks,
   monthly and yearly.
 - Phase 6: Which budget periods are supported? Proposed: monthly.
@@ -986,6 +1013,13 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   recent floor, not 2000-01-01); entries dated earlier have no rate. B to F as recommended: daily at 06:00
   `Asia/Singapore`; nothing recorded for a missing quote; a path target with `CRON_SECRET`; the natural
   primary key (`base`, `quote`, `rate_date`); the agent fills development's rates.
+
+- **Unit 3.3's Questions A to G:** owner's answers on 2026-12-10. A: `decimal.js`. B: the latest earlier
+  publication, at most 14 days older (a date after today is looked up as today). C: no rate is said openly;
+  totals leave such entries out and count them. D: balances at the latest rate; transactions and the
+  history's totals at each entry's own date. E: the Accounts total, an account's and a transaction's page,
+  the history's totals; not history rows. F: **active accounts only** in the total. G: the agent refreshes
+  development's rates. A Profile toggle to hide converted amounts was asked for and withdrawn the same day.
 
 ## Session Notes
 

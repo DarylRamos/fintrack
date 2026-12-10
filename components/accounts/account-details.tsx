@@ -6,6 +6,8 @@ import { DetailSkeleton } from "@/components/details/detail-parts";
 import { requireUser } from "@/lib/auth/session";
 import { getAccount } from "@/lib/db/accounts";
 import { getProfile } from "@/lib/db/profiles";
+import { convertLatest } from "@/lib/fx/conversion";
+import { getRateLookup } from "@/lib/fx/index";
 import { accountIdSchema } from "@/lib/validation/account";
 
 import { AccountDetailsView } from "./account-details-view";
@@ -30,10 +32,12 @@ async function AccountDetailsContent({ id }: { id: string }) {
   if (!account) {
     notFound();
   }
+  // Unit 3.3: the balance in the preferred currency at the latest rate (nothing for the same currency).
+  const converted = await convertLatest(getRateLookup(), account.balance, account.currency, preferredCurrency, new Date());
   return (
     <>
       <PageHeader title={account.name} parent={PARENT} />
-      <AccountDetailsView account={account} preferredCurrency={preferredCurrency} />
+      <AccountDetailsView account={account} preferredCurrency={preferredCurrency} converted={converted} />
     </>
   );
 }

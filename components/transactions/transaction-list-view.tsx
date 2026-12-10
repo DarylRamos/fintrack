@@ -10,6 +10,7 @@ import type { FilterAccount } from "@/lib/db/accounts";
 import type { HistoryRow, TransferSideName } from "@/lib/db/history";
 import type { TransactionView } from "@/lib/db/transactions";
 import type { TransferView } from "@/lib/db/transfers";
+import type { HistoryTotals as HistoryTotalsValue } from "@/lib/fx/conversion";
 import { formatCalendarDate } from "@/lib/dates";
 import { HISTORY_PATH } from "@/lib/history/params";
 import type { HistoryFilters as Filters } from "@/lib/validation/history";
@@ -19,6 +20,7 @@ import { signedAmount, TYPE_LABELS } from "./amount-text";
 import { HistoryFilters } from "./history-filters";
 import { HistoryPager } from "./history-pager";
 import { historyResultText, NO_MATCH_TEXT } from "./history-text";
+import { HistoryTotals } from "./history-totals";
 import type { TransactionFormLists } from "./transaction-form";
 
 // The Transactions list (unit 2.2), since unit 2.6 the full history: every transaction and transfer side,
@@ -136,12 +138,15 @@ export interface HistoryFilterLists {
 
 export function TransactionListView({
   history,
+  totals,
   address,
   filtered,
   filterLists,
   lists,
 }: {
   history: HistoryListPage;
+  // Unit 3.3: the matching incomes' and expenses' totals in the preferred currency; null when none match.
+  totals: HistoryTotalsValue | null;
   // The filters the address holds (the fields show them) and whether any is set.
   address: Filters;
   filtered: boolean;
@@ -170,6 +175,7 @@ export function TransactionListView({
           filtered={filtered}
           toolbar={<AddTransactionButton />}
         >
+          {totals !== null && history.rows.length > 0 ? <HistoryTotals totals={totals} /> : null}
           {history.rows.length === 0 ? (
             <section className="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-4 md:p-6">
               <p className="text-sm text-ink">{NO_MATCH_TEXT}</p>

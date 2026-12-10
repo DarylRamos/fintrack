@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import type { HistorySum } from "@/lib/fx/conversion";
 import type { HistoryFilters } from "@/lib/validation/history";
 
 import { db } from "./client";
@@ -68,15 +69,12 @@ function searchCondition(column: Prisma.Sql, search: string | null): Prisma.Sql 
   return and(search === null ? null : Prisma.sql`strpos(lower(${column}), lower(${search})) > 0`);
 }
 
-function transactionPart(userId: string, filters: HistoryFilters): Prisma.Sql {
+// The filters' conditions on `transactions t`, shared by the page's order (transactionPart) and the totals
+// (sumHistory, unit 3.3), so the totals always cover exactly the rows the list shows.
+function transactionConditions(userId: string, filters: HistoryFilters): Prisma.Sql {
   const t = Prisma.raw("t");
   const type = filters.type === "expense" || filters.type === "income" ? filters.type : null;
-  return Prisma.sql`
-    SELECT 'transaction' AS kind, t.id, NULL::text AS side, t.occurred_on,
-      COALESCE(ft.created_at, t.created_at) AS created_at, COALESCE(t.transfer_id, t.id) AS grp, 2 AS ord
-    FROM transactions t
-    LEFT JOIN transfers ft ON ft.id = t.transfer_id AND ft.user_id = ${userId}::uuid
-    WHERE t.user_id = ${userId}::uuid
+  return Prisma.sql`t.user_id = ${userId}::uuid
       ${and(type === null ? null : Prisma.sql`t.type::text = ${type}`)}
       ${and(filters.accountId === null ? null : Prisma.sql`t.account_id = ${filters.accountId}::uuid`)}
       ${and(filters.categoryId === null ? null : Prisma.sql`t.category_id = ${filters.categoryId}::uuid`)}
@@ -88,6 +86,15 @@ function transactionPart(userId: string, filters: HistoryFilters): Prisma.Sql {
       )}
       ${dateConditions(t, filters)}
       ${searchCondition(Prisma.sql`t.description`, filters.search)}`;
+}
+
+function transactionPart(userId: string, filters: HistoryFilters): Prisma.Sql {
+  return Prisma.sql`
+    SELECT 'transaction' AS kind, t.id, NULL::text AS side, t.occurred_on,
+      COALESCE(ft.created_at, t.created_at) AS created_at, COALESCE(t.transfer_id, t.id) AS grp, 2 AS ord
+    FROM transactions t
+    LEFT JOIN transfers ft ON ft.id = t.transfer_id AND ft.user_id = ${userId}::uuid
+    WHERE ${transactionConditions(userId, filters)}`;
 }
 
 function sidePart(userId: string, filters: HistoryFilters, side: TransferSideName): Prisma.Sql {
@@ -176,4 +183,39 @@ export async function listHistory(userId: string, filters: HistoryFilters, page:
     }
   }
   return { rows, total, page: shown, pageCount: pageCountFor(total) };
+}
+
+const sumRowSchema = z.object({
+  type: z.enum(["income", "expense"]),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  occurred_on: z.iso.date(),
+  // numeric's own text: a sum of numeric(19, 4) amounts ("1234.5000"), never a float.
+  amount: z.string().regex(/^(?:0|[1-9]\d*)(?:\.\d+)?$/),
+  count: z.number().int().positive(),
+});
+
+// The sums behind the history's totals (unit 3.3): the incomes and expenses matching the same filters as
+// listHistory, on every page, grouped by type, currency and date, so each group converts at its date's
+// rate exactly as its rows would. Transfer fees are expenses and count; transfer sides never do, and a
+// Type of Transfer has no sums. Only sums and counts leave the query, never rows.
+export async function sumHistory(userId: string, filters: HistoryFilters): Promise<HistorySum[]> {
+  if (filters.type === "transfer") {
+    return [];
+  }
+  const rows: unknown = await db.$queryRaw`
+    SELECT t.type::text AS type, t.currency::text AS currency, to_char(t.occurred_on, 'YYYY-MM-DD') AS occurred_on,
+      sum(t.amount)::text AS amount, count(*)::int AS count
+    FROM transactions t
+    WHERE ${transactionConditions(userId, filters)}
+    GROUP BY t.type, t.currency, t.occurred_on`;
+  return z
+    .array(sumRowSchema)
+    .parse(rows)
+    .map((row) => ({
+      type: row.type,
+      currency: row.currency,
+      occurredOn: row.occurred_on,
+      amount: row.amount,
+      count: row.count,
+    }));
 }

@@ -10,6 +10,8 @@ import { listCategories } from "@/lib/db/categories";
 import { getProfile } from "@/lib/db/profiles";
 import { listTagNames } from "@/lib/db/tags";
 import { getTransaction } from "@/lib/db/transactions";
+import { convertOnDate } from "@/lib/fx/conversion";
+import { getRateLookup } from "@/lib/fx/index";
 import { transactionIdSchema } from "@/lib/validation/transaction";
 
 import type { AccountOption } from "./entry-draft";
@@ -41,6 +43,16 @@ async function TransactionDetailsContent({ id }: { id: string }) {
   if (!transaction) {
     notFound();
   }
+  // Unit 3.3: the amount in the preferred currency at the rate for the transaction's own date (nothing for
+  // the same currency). Read once the transaction's currency and date are known.
+  const converted = await convertOnDate(
+    getRateLookup(),
+    transaction.amount,
+    transaction.currency,
+    transaction.occurredOn,
+    preferredCurrency,
+    new Date(),
+  );
   // Active accounts, plus the transaction's own if it is archived (unit 2.4) or deleted (unit 2.5, F1;
   // left out of listAccounts), so saving keeps it.
   const accounts: AccountOption[] = allAccounts.filter(
@@ -59,6 +71,7 @@ async function TransactionDetailsContent({ id }: { id: string }) {
         accounts={accounts}
         preferredCurrency={preferredCurrency}
         receipts={receipts}
+        converted={converted}
       />
     </>
   );

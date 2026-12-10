@@ -7,6 +7,8 @@ import { useState, useTransition } from "react";
 
 import { useCloseOnBack } from "@/components/app-shell/navigation-history";
 import { ReceiptsCard } from "@/components/attachments/receipts-card";
+import { NO_RATE_FOR_DATE } from "@/components/money/conversion-text";
+import { ConvertedAmount } from "@/components/money/converted-amount";
 import type { ReceiptItem } from "@/components/attachments/receipt-text";
 import { settingsOutlineButtonClass } from "@/components/settings/styles";
 import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-parts";
@@ -14,6 +16,7 @@ import { StatusToast, useStatusMessage } from "@/components/status/status-messag
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { CategoryView } from "@/lib/categories/starter";
 import type { TransactionView } from "@/lib/db/transactions";
+import type { ConvertedFigure } from "@/lib/fx/conversion";
 import { formatCalendarDate } from "@/lib/dates";
 import type { CurrencyCode } from "@/lib/money/currencies";
 import { cn } from "@/lib/utils";
@@ -31,7 +34,9 @@ import { keepDialogOpenForOpenList, TransactionForm } from "./transaction-form";
 // then the action redirects to the list. See context/ui-context.md → Transactions. A transfer's fee
 // (unit 2.5, C2) has no Edit or Delete: it changes only through its transfer, which it links to. A
 // deleted account (F1) shows as "<name> (deleted)", as plain text: its page is gone. Unit 2.7: a Receipts
-// card under the details, except on a fee (its receipts go on its transfer, Question A).
+// card under the details, except on a fee (its receipts go on its transfer, Question A). Unit 3.3: under
+// the amount, its value in the preferred currency at the rate for its own date, when it is in another
+// currency.
 
 export interface TransactionDetailsViewProps {
   transaction: TransactionView;
@@ -43,6 +48,8 @@ export interface TransactionDetailsViewProps {
   preferredCurrency: CurrencyCode;
   // Unit 2.7: its finished receipts, oldest first (none on a fee).
   receipts: readonly ReceiptItem[];
+  // Unit 3.3: the amount in the preferred currency, at its date's rate.
+  converted: ConvertedFigure;
 }
 
 const linkClass =
@@ -57,6 +64,7 @@ export function TransactionDetailsView({
   accounts,
   preferredCurrency,
   receipts,
+  converted,
 }: TransactionDetailsViewProps) {
   const router = useRouter();
   const { message, messageKey, show } = useStatusMessage();
@@ -99,6 +107,7 @@ export function TransactionDetailsView({
         <div className="flex flex-col gap-1">
           <p className="text-xs text-ink-muted">Amount</p>
           <p className="text-2xl font-semibold text-ink tabular-nums">{signedAmount(transaction)}</p>
+          <ConvertedAmount figure={converted} currency={preferredCurrency} sign={type} missingText={NO_RATE_FOR_DATE} />
         </div>
         <DetailList>
           <DetailItem label="Type">{TYPE_LABELS[type]}</DetailItem>
