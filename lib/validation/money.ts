@@ -4,7 +4,7 @@ import { type AmountProblem, MAX_AMOUNT_INTEGER_DIGITS, parseAmountInput } from 
 import { currencyDecimals, type CurrencyCode, SUPPORTED_CURRENCIES } from "@/lib/money/currencies";
 
 // An amount and its currency, shared by forms (browser) and Server Actions (server). Holds no secrets.
-// See context/feature-specs/2.1-money-module-amount-currency-fields.md, The shared schema.
+// See context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, The shared schema.
 
 export const currencySchema = z.enum(SUPPORTED_CURRENCIES, {
   error: "Choose a currency from the list.",

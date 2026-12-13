@@ -5,7 +5,7 @@ import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
 // The 404 page (unit 1.2b). The signed-out tests run everywhere, including CI; the signed-in ones need
 // the development test account (see auth-state.ts). The error page has no browser test: the owner
 // chose no on-demand error route, so tests/unit/status-pages.test.tsx covers its content.
-// See context/feature-specs/1.2b-http-error-pages.md.
+// See context/feature-specs/phase-1/1.2b-http-error-pages.md.
 
 function heading(page: Page) {
   return page.getByRole("heading", { level: 1 });

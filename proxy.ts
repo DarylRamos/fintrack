@@ -6,7 +6,7 @@ import { routeDecision } from "@/lib/auth/routes";
 // Refreshes the Supabase session on every page request (unit 1.1a), then applies the route rules
 // (unit 1.2a): signed-out visitors go to sign-in, signed-in users leave the guest pages, and `/`
 // sends each to the right place; a browser that still owes its 2FA code goes to /two-factor
-// (unit 1.4). See context/feature-specs/1.2a-route-protection-session-helpers.md.
+// (unit 1.4). See context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md.
 // This is not the authorization boundary: server code that reads or changes data checks the session
 // itself.
 export async function proxy(request: NextRequest) {

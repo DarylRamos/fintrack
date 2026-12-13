@@ -38,7 +38,7 @@ import type { TransferView } from "@/lib/db/transfers";
 import { BANK, CASH, listProps, transactionView, transferRows, transferView } from "./transfer-fixtures";
 
 // The Transactions list with transfers, the transfer's page, the three tabs and the transfer form (unit
-// 2.5), rendered without data access. See context/feature-specs/2.5-transfers.md, Pages and UI.
+// 2.5), rendered without data access. See context/feature-specs/phase-2/2.5-transfers.md, Pages and UI.
 
 const NBSP = " ";
 

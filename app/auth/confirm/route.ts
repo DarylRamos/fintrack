@@ -11,11 +11,11 @@ import { getCurrentClaims } from "@/lib/auth/session";
 // return here with a PKCE `code`, which only works in the browser that asked for the email (it
 // holds the code verifier cookie). Token-hash links (`token_hash` and `type`) work on any device
 // and are used if custom templates are set up later. See
-// context/feature-specs/1.1a-email-sign-up-sign-in-password-reset.md (Amendment).
+// context/feature-specs/phase-1/1.1a-email-sign-up-sign-in-password-reset.md (Amendment).
 //
 // A reset link that no longer works (Supabase uses it up on the first click) still opens
 // /reset-password in the browser that asked for the reset, while it is signed in and the reset
-// isn't finished. See context/feature-specs/1.1b-reset-link-reclick.md.
+// isn't finished. See context/feature-specs/phase-1/1.1b-reset-link-reclick.md.
 
 const ALLOWED_TYPES = new Set<EmailOtpType>(["email", "recovery"]);
 const MAX_CODE_LENGTH = 512;

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { transferIdSchema, transferSchema } from "@/lib/validation/transfer";
 
 // The transfer schema (unit 2.5), shared by the Transfer tab and the actions. See
-// context/feature-specs/2.5-transfers.md, Validation.
+// context/feature-specs/phase-2/2.5-transfers.md, Validation.
 
 const FROM = "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c";
 const TO = "5b1d0a3c-2e4f-4a6b-8c9d-0e1f2a3b4c5d";

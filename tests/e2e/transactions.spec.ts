@@ -7,7 +7,7 @@ import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
 import { openAddTransaction } from "./transactions-helpers";
 
 // Transactions: add, edit and delete (unit 2.2). See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, step 7. The signed-out tests run
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, step 7. The signed-out tests run
 // everywhere, including CI. The signed-in ones use the development test account; saving runs at
 // desktop width only (the desktop and phone runs share the account), and every transaction a test adds
 // is deleted afterwards, even if a step fails. Descriptions are unique per run, so other data on the
@@ -231,7 +231,7 @@ test.describe("signed in", () => {
     }
   });
 
-  // Unit 2.3. See context/feature-specs/2.3-categories-and-tags.md, step 7.
+  // Unit 2.3. See context/feature-specs/phase-2/2.3-categories-and-tags.md, step 7.
   test("saves a category and tags, suggests earlier tags, and follows the type", async ({ page, isMobile }) => {
     test.skip(isMobile, "Saves at desktop width only; the runs share one account");
     test.setTimeout(120_000);

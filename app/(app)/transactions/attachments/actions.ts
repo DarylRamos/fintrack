@@ -26,7 +26,7 @@ import {
 // Each is a public endpoint: a session that finished 2FA first (invariant 6), then Zod, then the data
 // layer with the session's user ID (never one from input). Never logs file names, sizes, paths, URLs or
 // IDs. Leftover files are removed after the response (`after`), so a slow Storage never slows the user.
-// See context/feature-specs/2.7-receipt-attachments.md, Server Actions.
+// See context/feature-specs/phase-2/2.7-receipt-attachments.md, Server Actions.
 
 export type ReceiptErrorCode =
   | "NOT_SIGNED_IN"

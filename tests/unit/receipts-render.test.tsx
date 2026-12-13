@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 
 // The receipts UI (unit 2.7), rendered without data access: the Receipts card on an entry's page, the
 // paperclip on history rows, the Add dialog's file field and the delete wording. The actions are never
-// called while rendering. See context/feature-specs/2.7-receipt-attachments.md, Pages and UI.
+// called while rendering. See context/feature-specs/phase-2/2.7-receipt-attachments.md, Pages and UI.
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),

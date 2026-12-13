@@ -7,7 +7,7 @@ import { SUPPORTED_CURRENCIES, type CurrencyCode } from "@/lib/money/currencies"
 
 // The Amount and Currency fields (unit 2.1). Render tests only; their first page and browser test come
 // with unit 2.2's transaction form. See
-// context/feature-specs/2.1-money-module-amount-currency-fields.md, The fields.
+// context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, The fields.
 
 interface Values {
   amount: string;

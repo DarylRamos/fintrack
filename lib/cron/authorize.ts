@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 // The CRON_SECRET check shared by every scheduled route in app/api/cron/. Vercel Schedules sends
 // `Authorization: Bearer <CRON_SECRET>` on each run of a path target. See
-// context/feature-specs/0.6-vercel-deployment-daily-cron.md.
+// context/feature-specs/phase-0/0.6-vercel-deployment-daily-cron.md.
 
 export type CronAuthResult = "ok" | "unauthorized" | "not-configured";
 

@@ -18,7 +18,7 @@ import {
   sniffReceiptType,
 } from "@/lib/validation/attachment";
 
-// A receipt's details and type checks (unit 2.7). See context/feature-specs/2.7-receipt-attachments.md,
+// A receipt's details and type checks (unit 2.7). See context/feature-specs/phase-2/2.7-receipt-attachments.md,
 // Validation.
 
 const bytes = (...values: number[]) => new Uint8Array(values);

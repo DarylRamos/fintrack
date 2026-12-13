@@ -9,7 +9,7 @@ import { accountMoney, accountSummary } from "./account-text";
 // the archived card), the muted "Bank account · SGD · 12 transactions" line and the balance. Since the
 // owner's UI change of 2026-11-29 the whole row is one link to the account's own page, as a transaction
 // row is, and the actions live there. The balance is in --text-primary with its minus sign, so no colour
-// carries meaning. On hover the row takes the muted fill, and its tile and tag the card's. See context/feature-specs/2.4-accounts.md, Pages and UI.
+// carries meaning. On hover the row takes the muted fill, and its tile and tag the card's. See context/feature-specs/phase-2/2.4-accounts.md, Pages and UI.
 
 // The link's accessible name: "GCash, archived, E-wallet · PHP · 12 transactions, -₱250.00".
 export function accountRowLabel(account: AccountView): string {

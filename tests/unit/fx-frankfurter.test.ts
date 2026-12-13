@@ -11,7 +11,7 @@ import { SUPPORTED_CURRENCIES } from "@/lib/money/currencies";
 
 // The Frankfurter adapter (unit 3.1). Answers recorded from Frankfurter's v2 API (ECB only) on
 // 2026-12-05 are replayed through an injected fetch; no test calls the real API (Question E). See
-// context/feature-specs/3.1-fx-provider-frankfurter-adapter.md.
+// context/feature-specs/phase-3/3.1-fx-provider-frankfurter-adapter.md.
 
 const FIXTURES = join(process.cwd(), "tests/unit/fixtures/frankfurter");
 

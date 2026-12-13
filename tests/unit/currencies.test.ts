@@ -9,7 +9,7 @@ import {
   SUPPORTED_CURRENCIES,
 } from "@/lib/money/currencies";
 
-// The currency list (unit 1.5). See context/feature-specs/1.5-profile-and-preferred-currency.md,
+// The currency list (unit 1.5). See context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md,
 // Currencies.
 
 describe("SUPPORTED_CURRENCIES", () => {
@@ -46,7 +46,7 @@ describe("isSupportedCurrency", () => {
 });
 
 // Decimal places (unit 2.1, Question D). See
-// context/feature-specs/2.1-money-module-amount-currency-fields.md, Design.
+// context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, Design.
 describe("currencyDecimals", () => {
   test("gives every code 0 or 2 decimal places", () => {
     expect(Object.keys(CURRENCY_DECIMALS).sort()).toEqual([...SUPPORTED_CURRENCIES]);

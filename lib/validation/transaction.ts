@@ -4,7 +4,7 @@ import { parseAmountInput } from "@/lib/money/amount";
 import { amountMessage, currencySchema, moneyShape, withCanonicalAmount } from "@/lib/validation/money";
 
 // A transaction's fields, shared by the transaction form (browser) and the transaction actions
-// (server). Holds no secrets. See context/feature-specs/2.2-transaction-create-edit-delete.md,
+// (server). Holds no secrets. See context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md,
 // Validation, and 2.4-accounts.md (the required account).
 
 export const TRANSACTION_TYPES = ["expense", "income"] as const;

@@ -15,7 +15,7 @@ import { receiptHref, receiptMeta, type ReceiptItem } from "./receipt-text";
 // (Question H: phone browsers can't show a PDF inside a page, and a viewer would be a new dependency).
 // Both load through /transactions/attachments/<id>, which checks ownership and answers with a link that
 // lasts 60 seconds, so the image never outlives the session. Back closes it, as every dialog
-// (architecture.md → Navigation History). See context/feature-specs/2.7-receipt-attachments.md.
+// (architecture.md → Navigation History). See context/feature-specs/phase-2/2.7-receipt-attachments.md.
 
 type LoadState = "loading" | "loaded" | "failed";
 

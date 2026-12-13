@@ -28,7 +28,7 @@ import { isIncomplete, pageAccountName, plainAmount } from "./transfer-text";
 // after a save the dialog closes and the status and the refreshed page land together (one transition).
 // A transfer that lost a side (its account deleted with its history) has no Edit, only Delete. Unit 2.7:
 // a Receipts card under the details (Question A), the same on an incomplete transfer. See
-// context/feature-specs/2.5-transfers.md, Transfer page, and 2.7-receipt-attachments.md.
+// context/feature-specs/phase-2/2.5-transfers.md, Transfer page, and 2.7-receipt-attachments.md.
 
 export interface TransferDetailsViewProps {
   transfer: TransferView;

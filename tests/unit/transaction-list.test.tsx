@@ -41,7 +41,7 @@ import { formatCalendarDate } from "@/lib/dates";
 import { listProps } from "./transfer-fixtures";
 
 // The Transactions list (unit 2.2), rendered without data access. See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, Pages and UI.
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, Pages and UI.
 
 const NBSP = " ";
 

@@ -4,7 +4,7 @@ import { expect, type Page } from "@playwright/test";
 // account, so a test adds its own and removes them afterwards. Each spec file uses its own name prefix,
 // because files run in parallel on the one test account and one file's clean-up must never touch
 // another's accounts. Since the owner's UI change of 2026-11-29 each row is a link to the account's own
-// page, which holds Edit, Archive, Restore and Delete. See context/feature-specs/2.4-accounts.md, step 7.
+// page, which holds Edit, Archive, Restore and Delete. See context/feature-specs/phase-2/2.4-accounts.md, step 7.
 
 // A save is a few database round trips, each about 300ms from a laptop to the development pooler.
 export const SAVE_TIMEOUT = 15_000;

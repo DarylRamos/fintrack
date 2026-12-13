@@ -539,7 +539,7 @@ filters and paging; rows are unchanged.
 ### Accounts
 
 Unit 2.4, and the owner's UI change of 2026-11-29 (each account has its own page; rows no longer have a
-menu). See `context/feature-specs/2.4-accounts.md`.
+menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
 
 - **Page:** the header "Accounts"; a toolbar with the in-app primary **Add account** (`Plus`) on the right
   from `sm` up (full width on phones), as on Transactions. Then one

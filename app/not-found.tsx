@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 // Unmatched URLs and notFound() calls. "Go to home" links to `/`, which the proxy sends to the
 // dashboard or to sign-in, so this page never reads the session. See
-// context/feature-specs/1.2b-http-error-pages.md.
+// context/feature-specs/phase-1/1.2b-http-error-pages.md.
 export default function NotFound() {
   return (
     <StatusPage

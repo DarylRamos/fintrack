@@ -25,7 +25,7 @@ import {
 // `refresh()`: the transaction form's fresh key (unit 2.3) would reset a half-filled form when its New
 // account dialog saves, so the account pages call `router.refresh()` themselves and the transaction form
 // adds the returned account to its own list. Never logs account names, balances or IDs. See
-// context/feature-specs/2.4-accounts.md, Server Actions.
+// context/feature-specs/phase-2/2.4-accounts.md, Server Actions.
 
 export type AccountErrorCode = "NOT_SIGNED_IN" | "INVALID_INPUT" | "NOT_FOUND" | "IN_USE" | "SAVE_FAILED" | "DELETE_FAILED";
 

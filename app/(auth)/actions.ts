@@ -29,10 +29,10 @@ import {
 
 // Each action is a public endpoint: it validates its input with Zod before any other work, takes
 // no user ID or URL from the client, and returns { error: { code, message } } on failure. On
-// success it redirects. See context/feature-specs/1.1a-email-sign-up-sign-in-password-reset.md,
-// context/feature-specs/1.1b-reset-link-reclick.md,
-// context/feature-specs/1.2a-route-protection-session-helpers.md and
-// context/feature-specs/1.3-google-sign-in.md and context/feature-specs/1.4-authenticator-app-2fa.md.
+// success it redirects. See context/feature-specs/phase-1/1.1a-email-sign-up-sign-in-password-reset.md,
+// context/feature-specs/phase-1/1.1b-reset-link-reclick.md,
+// context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md and
+// context/feature-specs/phase-1/1.3-google-sign-in.md and context/feature-specs/phase-1/1.4-authenticator-app-2fa.md.
 
 function invalidInput(error: z.ZodError): AuthActionResult {
   return authError("INVALID_INPUT", z.flattenError(error).fieldErrors);
@@ -207,7 +207,7 @@ export async function updatePassword(input: unknown): Promise<AuthActionResult> 
 // The 2FA step (/two-factor): checks the code from the user's authenticator app, which raises the
 // session to aal2, then continues to `next` (a safe app page, or /reset-password). Works for a
 // session at aal1, so it reads the claims directly rather than through getSignedInUser(). See
-// context/feature-specs/1.4-authenticator-app-2fa.md, Signing in with 2FA on.
+// context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, Signing in with 2FA on.
 export async function verifyTwoFactor(input: unknown): Promise<AuthActionResult> {
   const parsed = twoFactorActionSchema.safeParse(input);
   if (!parsed.success) {

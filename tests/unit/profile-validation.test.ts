@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { profileSchema } from "@/lib/validation/profile";
 
 // The Profile form's rules, shared by the browser and updateProfile (unit 1.5). See
-// context/feature-specs/1.5-profile-and-preferred-currency.md, Server Action.
+// context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, Server Action.
 
 function parse(displayName: string, preferredCurrency: string = "SGD") {
   return profileSchema.safeParse({ displayName, preferredCurrency });

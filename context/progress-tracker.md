@@ -6,7 +6,7 @@ Update this file after every meaningful implementation change.
 
 - Phase 3 (Multi-currency) is in progress: unit 3.1 is complete (2026-12-08); unit 3.2 is complete
   and in production (2026-12-09). Unit 3.3, conversion and consolidated totals
-  (`context/feature-specs/3.3-conversion-consolidated-totals.md`), is built, hand-checked by the owner on
+  (`context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md`), is built, hand-checked by the owner on
   development and pushed to `development` (2026-12-10); CI, the merge and the production checks come next. Phases 0 (Foundation, go
   signal 2026-11-06), 1 (Auth and profiles, 2026-11-27) and 2 (Transactions, 2026-12-04) are complete.
 
@@ -15,48 +15,48 @@ Update this file after every meaningful implementation change.
 - Units 1.1a to 1.5 are complete and in production (unit 1.5 on 2026-11-27), which completes Phase 1.
   Units 2.1 (money module) and 2.2 (transaction create, edit and delete) are complete and in production
   (pull request #9, `46bb974`, 2026-11-27). Unit 2.3, categories and tags, is complete and in production
-  (pull request #10, `50b4d9e`, 2026-11-27). Unit 2.4, Accounts (`context/feature-specs/2.4-accounts.md`),
+  (pull request #10, `50b4d9e`, 2026-11-27). Unit 2.4, Accounts (`context/feature-specs/phase-2/2.4-accounts.md`),
   is complete and in production (pull request #12, `823e2fa`, 2026-12-01), with the owner's UI changes
   (own pages for accounts and transactions, status pop-ups, Add transaction in a dialog, the phone Back
-  button and back gesture). Unit 2.5, transfers (`context/feature-specs/2.5-transfers.md`), is complete
+  button and back gesture). Unit 2.5, transfers (`context/feature-specs/phase-2/2.5-transfers.md`), is complete
   and in production (pull request #13, `43ad0f2`, 2026-12-01; production checks passed). Unit 2.6,
-  transaction history with filters (`context/feature-specs/2.6-transaction-history-filters.md`), is
+  transaction history with filters (`context/feature-specs/phase-2/2.6-transaction-history-filters.md`), is
   complete and in production (pull request #14, `89d5f02`, 2026-12-02; production checks passed). Unit
   2.7, receipt attachments, receipt backups and the restore drill
-  (`context/feature-specs/2.7-receipt-attachments.md`), is complete and in production (pull request #15,
+  (`context/feature-specs/phase-2/2.7-receipt-attachments.md`), is complete and in production (pull request #15,
   `19506fa`, 2026-12-04; production checks passed; the first production backup with receipts and the
   production restore drill passed, row counts matched). This completes Phase 2. Next: Phase 3,
   Multi-currency. Unit 3.1, the exchange rate provider interface and Frankfurter adapter
-  (`context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`), is complete (`7dc83bb` on `development`,
+  (`context/feature-specs/phase-3/3.1-fx-provider-frankfurter-adapter.md`), is complete (`7dc83bb` on `development`,
   CI passed, 2026-12-08). Unit 3.2, the daily rate sync into `fx_rates`
-  (`context/feature-specs/3.2-daily-fx-rate-sync.md`), is complete and in production (`b3aa82c`, CI
+  (`context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md`), is complete and in production (`b3aa82c`, CI
   passed, migrated and merged into `main` with 3.1, 2026-12-09; the first production run inserted 14,384
-  rates from 2024-12-31 and completed the backfill). Unit 3.3, conversion and consolidated totals, is built
-  and every local check passes; the owner's hand checks on development passed and it is pushed to
-  `development` (2026-12-10); next are CI, the merge and the production checks.
+  rates from 2024-12-31 and completed the backfill). Unit 3.3, conversion and consolidated totals, is complete
+  and in production (`9f0ad01`, hand checks and CI passed, merged into `main` with no migration, production
+  checks passed, 2026-12-10). This completes Phase 3. Next: Phase 4, Recurring transactions.
 
 ## Completed
 
 - Context files filled in from the three source documents and the approved plan.
 - Unit 0.1: theme tokens, fonts and metadata
-  (`context/feature-specs/0.1-theme-tokens-fonts-metadata.md`).
+  (`context/feature-specs/phase-0/0.1-theme-tokens-fonts-metadata.md`).
 - Unit 0.2: shadcn/ui setup and responsive app shell
-  (`context/feature-specs/0.2-shadcn-setup-app-shell.md`). Completed on 2026-11-12.
+  (`context/feature-specs/phase-0/0.2-shadcn-setup-app-shell.md`). Completed on 2026-11-12.
 - Unit 0.3: Supabase projects, Prisma setup and connection strings
-  (`context/feature-specs/0.3-supabase-projects-prisma-setup.md`). Completed on 2026-11-13, including
+  (`context/feature-specs/phase-0/0.3-supabase-projects-prisma-setup.md`). Completed on 2026-11-13, including
   the owner's production connection check.
 - Unit 0.4: First migration with RLS, and the Prisma role's RLS behavior confirmed
-  (`context/feature-specs/0.4-first-migration-rls.md`). Completed on 2026-11-13, with the migration
+  (`context/feature-specs/phase-0/0.4-first-migration-rls.md`). Completed on 2026-11-13, with the migration
   applied to both projects.
 - Unit 0.5: Vitest, Playwright, lint and build in CI
-  (`context/feature-specs/0.5-vitest-playwright-ci.md`). Completed on 2026-11-15; CI passes on
+  (`context/feature-specs/phase-0/0.5-vitest-playwright-ci.md`). Completed on 2026-11-15; CI passes on
   `development` (all three jobs, about 1 minute).
 - Unit 0.7: documented `pg_dump` routine, backup and pause behavior
-  (`context/feature-specs/0.7-backup-routine-pause-behavior.md`). Completed on 2026-11-16 and not
+  (`context/feature-specs/phase-0/0.7-backup-routine-pause-behavior.md`). Completed on 2026-11-16 and not
   committed with 0.6 (see below). The agent's rehearsal on development passed. The owner's first
   production backup passed every check: both files, the list check, 1 migration row, and the auth file.
 - Unit 0.6: Vercel deployment and a daily scheduled route protected by `CRON_SECRET`
-  (`context/feature-specs/0.6-vercel-deployment-daily-cron.md`). Completed on 2026-11-16.
+  (`context/feature-specs/phase-0/0.6-vercel-deployment-daily-cron.md`). Completed on 2026-11-16.
   - Production is at `https://fintrack-kappa-blush.vercel.app`, with functions in `syd1` on Node 24.
   - `heartbeat`: Run Schedule and the first scheduled run (2026-11-16, 03:00 `Asia/Singapore`) both
     returned 200.
@@ -223,9 +223,9 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- **Unit 3.3: conversion and consolidated totals** (`context/feature-specs/3.3-conversion-consolidated-totals.md`;
+- **Unit 3.3: conversion and consolidated totals** (`context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md`;
   approved 2026-12-10: F, active accounts only; A to E and G as recommended; a Profile toggle was asked for and
-  withdrawn the same day). Built 2026-12-10; hand checks passed and pushed to `development` the same day:
+  withdrawn the same day). Complete and in production 2026-12-10 (`9f0ad01`):
   - `decimal.js` 10.6.0 (MIT, no dependencies) in `lib/money/convert.ts`; the rate rules in `lib/fx/rates.ts`;
     the figures in `lib/fx/conversion.ts`; two read-only lookups in `lib/db/fx-rates.ts` (they read the
     primary key's index backwards: checked with `EXPLAIN ANALYZE` on development, about 11 ms);
@@ -238,10 +238,10 @@ Update this file after every meaningful implementation change.
     `conversion.spec.ts` and the `conversion-currency` project.
   - Development's rates refreshed by running the sync locally (Question G): 29 rows, latest 2026-12-09.
   - No migration and no schema change, so no production backup or `migrate deploy` for this unit.
-  - Next: the owner's hand checks on development (spec, Manual Task 2), the go to commit, CI, the merge, then
-    the production checks (spec, step 7).
+  - Owner's hand checks on development passed; CI passed; merged into `main`; the owner's production checks
+    (spec, step 7) passed (2026-12-10). This completes Phase 3.
 
-- **Unit 3.2: daily exchange rate sync into `fx_rates`** (`context/feature-specs/3.2-daily-fx-rate-sync.md`;
+- **Unit 3.2: daily exchange rate sync into `fx_rates`** (`context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md`;
   approved 2026-12-09: A, rates from 2025-01-01; B to F as recommended; the go to build the same day). Done:
   - Step 1 (2026-12-09):
     - Every ECB publication since 2024-12-31 has all 29 quotes, and a range from 2025-01-01 (a holiday)
@@ -275,7 +275,7 @@ Update this file after every meaningful implementation change.
     latest 2026-12-08, backfill done`. Complete.
 
 - **Unit 3.1: exchange rate provider interface and Frankfurter adapter**
-  (`context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`; approved with the recommended answers
+  (`context/feature-specs/phase-3/3.1-fx-provider-frankfurter-adapter.md`; approved with the recommended answers
   to Questions A to E, and the go given, on 2026-12-05). Done:
   - Step 1 (live, 2026-12-05): v2 with `providers=ecb` gives the same 30 currencies; dates before 1999, in
     the future, or an empty range answer `200` with `[]` (not `404`, as v1 did), handled as `no-rates`;
@@ -291,7 +291,7 @@ Update this file after every meaningful implementation change.
   - Committed as `7dc83bb` and pushed to `development`; CI passed (owner, 2026-12-08). No production step:
     nothing calls the adapter until 3.2. It reaches `main` with a later pull request. Complete.
 
-- **Unit 2.6: transaction history with filters** (`context/feature-specs/2.6-transaction-history-filters.md`;
+- **Unit 2.6: transaction history with filters** (`context/feature-specs/phase-2/2.6-transaction-history-filters.md`;
   approved with all recommended answers, A to I, and the go given on 2026-12-02). Done:
   - Step 1: the installed Next.js docs match the spec; a read-only `EXPLAIN` on development (random user
     ID, no data read) showed every part of the history query on a `user_id`-led index, so no migration.
@@ -341,7 +341,7 @@ Update this file after every meaningful implementation change.
     46905408681, all three jobs) and on the pull request. The owner merged pull request #14 (`89d5f02`);
     CI passed on `main`. Production checks 8.1, 8.3, 8.5, 8.7 and 8.10 passed (2026-12-02): complete.
 
-- **Unit 2.5: transfers between accounts** (`context/feature-specs/2.5-transfers.md`; spec approved and
+- **Unit 2.5: transfers between accounts** (`context/feature-specs/phase-2/2.5-transfers.md`; spec approved and
   the go given on 2026-12-01, with the owner's answers A to H and F1 to F4). Done:
   - Step 1 checks on development (rolled-back probes, no rows left): a null side passes its composite key
     (`MATCH SIMPLE`); each refusal names its own constraint (both side keys, the fee key, the unique fee
@@ -378,7 +378,7 @@ Update this file after every meaningful implementation change.
     then merged pull request #13 (`43ad0f2`) on 2026-12-01. Production checks 8.1, 8.2, 8.3 and 8.6
     passed (2026-12-01): complete.
 
-- **Unit 2.4: accounts and balances** (`context/feature-specs/2.4-accounts.md`; spec approved and the go
+- **Unit 2.4: accounts and balances** (`context/feature-specs/phase-2/2.4-accounts.md`; spec approved and the go
   given on 2026-11-29, after the owner deleted the development transactions). Done:
   - Step 1 checks: a read-only count found 0 development transactions. A rolled-back probe on development
     showed `@prisma/adapter-pg` names the violated constraint on every P2003 and P2002
@@ -443,7 +443,7 @@ Update this file after every meaningful implementation change.
   - Merged into `main` with pull request #12 (`823e2fa`); production checks 8.1, 8.2, 8.3 and 8.6 pass
     (owner, 2026-12-01). Complete.
 
-- **Unit 2.3: categories and tags** (`context/feature-specs/2.3-categories-and-tags.md`; spec approved and
+- **Unit 2.3: categories and tags** (`context/feature-specs/phase-2/2.3-categories-and-tags.md`; spec approved and
   the go given on 2026-11-27, with the recommended answers to Questions A to F). Done:
   - Migration `20261127115351_categories_tags` (`categories`, `tags`, `transaction_tags` with RLS on, two
     name checks, two `lower(name)` unique indexes; `transactions.category_id` with the composite foreign key
@@ -472,7 +472,7 @@ Update this file after every meaningful implementation change.
     8.4 and 8.7 passed (2026-11-27). Complete; this also fixed the 2.2 stale-form bug in production.
 
 - **Unit 2.2: transaction create, edit and delete**
-  (`context/feature-specs/2.2-transaction-create-edit-delete.md`; spec approved 2026-11-27 with the
+  (`context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md`; spec approved 2026-11-27 with the
   recommended answers to Questions A to F). Done:
   - Migration `20261127075326_transactions` (enum `transaction_type`; `transactions` with RLS on and three
     checks), applied to development; owner `prisma`, grants for `prisma` only, no policies.
@@ -498,7 +498,7 @@ Update this file after every meaningful implementation change.
   - Production checks 8.1, 8.2, 8.4 and 8.6 pass (2026-11-27). Complete.
 
 - **Unit 2.1: money module, with amount and currency fields**
-  (`context/feature-specs/2.1-money-module-amount-currency-fields.md`; spec approved 2026-11-27 with the
+  (`context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md`; spec approved 2026-11-27 with the
   recommended answers to Questions A to E). Done:
   - `lib/money/currencies.ts` gains each currency's decimal places (0 for HUF, IDR, ISK, JPY and KRW, 2
     for the rest); `lib/money/amount.ts` (`parseAmountInput`, `isCanonicalAmount`; string work only) and
@@ -519,7 +519,7 @@ Update this file after every meaningful implementation change.
     2026-11-27. No hand checks (they start with unit 2.2's form). Complete. Reached `main` with pull
     request #9 (2026-11-27).
 
-- **Unit 1.5: profile and preferred currency** (`context/feature-specs/1.5-profile-and-preferred-currency.md`;
+- **Unit 1.5: profile and preferred currency** (`context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md`;
   spec approved 2026-11-25 with the recommended answers to Questions A to E). Done:
   - The first application table, `profiles` (migration `20261124193102_profiles`: RLS on, two format
     checks), applied to development; owner `prisma`, grants for `prisma` only, RLS on and not forced, no
@@ -542,7 +542,7 @@ Update this file after every meaningful implementation change.
     test); merged into `main` with pull request #8 (2026-11-26).
   - Production checks 7.1 to 7.3 pass (2026-11-27). Complete.
 
-- **Unit 1.4: authenticator-app 2FA** (`context/feature-specs/1.4-authenticator-app-2fa.md`; spec
+- **Unit 1.4: authenticator-app 2FA** (`context/feature-specs/phase-1/1.4-authenticator-app-2fa.md`; spec
   approved 2026-11-23 with the recommended answers to Questions A to F). Done:
   - `lib/auth/assurance.ts` (session states `signed-out`, `needs-2fa`, `signed-in`; factors read from
     Supabase, failing closed); the proxy, `routeDecision`, `requireUser()`, new `getSignedInUser()`,
@@ -618,17 +618,17 @@ Phase 0 follow-ups for Phase 2 (from unit 0.7):
 
 - [x] Email sign-up, log-in, log-out and password reset (unit 1.1a: complete 2026-11-19)
 - [x] Reset link works again in the same browser until the password changes or 1 hour passes (unit
-      1.1b, `context/feature-specs/1.1b-reset-link-reclick.md`: complete 2026-11-19)
+      1.1b, `context/feature-specs/phase-1/1.1b-reset-link-reclick.md`: complete 2026-11-19)
 - [x] Route protection through `proxy.ts`, plus server-side session helpers (unit 1.2a,
-      `context/feature-specs/1.2a-route-protection-session-helpers.md`: complete 2026-11-19)
-- [x] Custom 404 and 500 error pages (unit 1.2b, `context/feature-specs/1.2b-http-error-pages.md`: complete
+      `context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md`: complete 2026-11-19)
+- [x] Custom 404 and 500 error pages (unit 1.2b, `context/feature-specs/phase-1/1.2b-http-error-pages.md`: complete
       2026-11-19)
-- [x] Google sign-in (unit 1.3, `context/feature-specs/1.3-google-sign-in.md`: complete 2026-11-19)
+- [x] Google sign-in (unit 1.3, `context/feature-specs/phase-1/1.3-google-sign-in.md`: complete 2026-11-19)
 - [x] `Secure` flag on the Supabase session cookies (follow-up from 1.1a check 8: in production,
       checked 2026-11-19)
 - [x] Authenticator-app 2FA, enforced for every sign-in method (unit 1.4,
-      `context/feature-specs/1.4-authenticator-app-2fa.md`: complete 2026-11-24)
-- [x] Profile with preferred currency (unit 1.5, `context/feature-specs/1.5-profile-and-preferred-currency.md`:
+      `context/feature-specs/phase-1/1.4-authenticator-app-2fa.md`: complete 2026-11-24)
+- [x] Profile with preferred currency (unit 1.5, `context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md`:
       complete 2026-11-27). Notification preferences moved to Phase 6
       (owner's decision on 2026-11-25, Question A).
 
@@ -640,35 +640,35 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 **Phase 2: Transactions**
 
 - [x] Money module, with amount and currency fields (unit 2.1,
-      `context/feature-specs/2.1-money-module-amount-currency-fields.md`: complete 2026-11-27, in
+      `context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md`: complete 2026-11-27, in
       production)
-- [x] Transaction create, edit and delete (unit 2.2, `context/feature-specs/2.2-transaction-create-edit-delete.md`:
+- [x] Transaction create, edit and delete (unit 2.2, `context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md`:
       complete 2026-11-27, in production)
-- [x] Categories and tags (unit 2.3, `context/feature-specs/2.3-categories-and-tags.md`: complete
+- [x] Categories and tags (unit 2.3, `context/feature-specs/phase-2/2.3-categories-and-tags.md`: complete
       2026-11-27, in production)
 - [x] Accounts and balances: each transaction's account, each account's balance (unit 2.4, added by
-      the owner on 2026-11-27; `context/feature-specs/2.4-accounts.md`: complete 2026-12-01, in
+      the owner on 2026-11-27; `context/feature-specs/phase-2/2.4-accounts.md`: complete 2026-12-01, in
       production)
 - [x] Transfers between the user's own accounts (unit 2.5, added by the owner on 2026-11-28, 2.4 spec
-      Question G; `context/feature-specs/2.5-transfers.md`: complete 2026-12-01, in production)
+      Question G; `context/feature-specs/phase-2/2.5-transfers.md`: complete 2026-12-01, in production)
 - [x] Transaction history with date, category, tag and account filters, showing transfers (unit 2.6,
-      `context/feature-specs/2.6-transaction-history-filters.md`: complete 2026-12-02, in
+      `context/feature-specs/phase-2/2.6-transaction-history-filters.md`: complete 2026-12-02, in
       production)
 - [x] Receipt attachments in private storage, on incomes, expenses and transfers, with receipt backups
       and a full restore drill (unit 2.7, notes dropped 2026-12-03;
-      `context/feature-specs/2.7-receipt-attachments.md`: complete 2026-12-04, in
+      `context/feature-specs/phase-2/2.7-receipt-attachments.md`: complete 2026-12-04, in
       production; production drill passed)
 
 **Phase 3: Multi-currency**
 
 - [x] Exchange rate provider interface and Frankfurter adapter (unit 3.1,
-      `context/feature-specs/3.1-fx-provider-frankfurter-adapter.md`: complete 2026-12-08, on
+      `context/feature-specs/phase-3/3.1-fx-provider-frankfurter-adapter.md`: complete 2026-12-08, on
       `development`)
-- [x] Daily rate sync into `fx_rates` (unit 3.2, `context/feature-specs/3.2-daily-fx-rate-sync.md`:
+- [x] Daily rate sync into `fx_rates` (unit 3.2, `context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md`:
       complete and in production 2026-12-09)
-- [ ] Conversion and consolidated totals, with the rate date in the UI (unit 3.3,
-      `context/feature-specs/3.3-conversion-consolidated-totals.md`: approved, built, hand-checked and
-      pushed to `development` 2026-12-10; CI, merge and production checks to come)
+- [x] Conversion and consolidated totals, with the rate date in the UI (unit 3.3,
+      `context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md`: complete and in production
+      2026-12-10)
 
 **Phase 4: Recurring transactions**
 
@@ -895,7 +895,7 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   500 pages as a separate small unit (error pages are UI, route protection is auth), released with
   units 1.1a to 1.3. 401 and 403 pages aren't planned: the proxy sends signed-out visitors to sign-in,
   and another user's record answers 404 so its existence isn't revealed. The spec file is now
-  `context/feature-specs/1.2a-route-protection-session-helpers.md`.
+  `context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md`.
 - **Standalone 404 and error pages; no on-demand error route:** owner's decisions on 2026-11-18 (unit
   1.2b, Questions A and B). The pages have no sidebar for now; Phase 2's first data page adds in-shell
   versions. Nothing that can crash a page ships, so the error page has render tests and the agent's
@@ -914,7 +914,7 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - **Unit 1.1 renamed 1.1a; unit 1.1b added:** owner's decision on 2026-11-17. 1.1b (reset link
   re-click, with a cookie rather than a database table) is a separate small unit, so 1.1a stays closed
   with its checks passed. It ships in the same combined release as 1.1a to 1.3. The spec file is now
-  `context/feature-specs/1.1a-email-sign-up-sign-in-password-reset.md`.
+  `context/feature-specs/phase-1/1.1a-email-sign-up-sign-in-password-reset.md`.
 - **`proxy.ts` arrives in unit 1.1a, for session refresh only:** owner's decision on 2026-11-16. Supabase
   needs it to refresh expired access tokens; redirects stay in unit 1.2.
 - **Every auth step is a Server Action; no browser Supabase client:** the session cookies are written

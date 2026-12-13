@@ -6,7 +6,7 @@ import { currencyDecimals, type CurrencyCode } from "@/lib/money/currencies";
 import { amountMessage, currencySchema } from "@/lib/validation/money";
 
 // An account's fields (unit 2.4), shared by the account dialog (browser) and the account actions
-// (server). Holds no secrets. See context/feature-specs/2.4-accounts.md, Validation.
+// (server). Holds no secrets. See context/feature-specs/phase-2/2.4-accounts.md, Validation.
 
 export const ACCOUNT_NAME_MAX_LENGTH = 40;
 

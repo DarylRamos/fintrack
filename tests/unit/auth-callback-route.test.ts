@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // Supabase is mocked, so no network call is made and `server-only` is never loaded. See
-// context/feature-specs/1.3-google-sign-in.md.
+// context/feature-specs/phase-1/1.3-google-sign-in.md.
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/server", () => ({ createSupabaseServerClient: vi.fn() }));
 

@@ -28,7 +28,7 @@ import type { TransferValues } from "@/lib/validation/transfer";
 // The transaction history on CI's throwaway Postgres (unit 2.6): its order, every filter on its own and
 // combined, transfer sides, paging, and the cross-user test (success criterion 9). It goes through the
 // data layer; raw SQL (pg) only sets entry times for the paging rows. Fresh random user IDs keep it
-// independent of other runs. See context/feature-specs/2.6-transaction-history-filters.md, Tests. Unit 3.3
+// independent of other runs. See context/feature-specs/phase-2/2.6-transaction-history-filters.md, Tests. Unit 3.3
 // added the totals' sums (sumHistory), with their own cross-user test, and the check that changing the
 // preferred currency changes no stored entry (success criterion 4).
 

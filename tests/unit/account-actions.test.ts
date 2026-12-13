@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // and `server-only` is never loaded. The actions must never call the server refresh (Server Actions); a
 // successful delete redirects (owner's UI change of 2026-11-29), and the mock throws a marker as Next's
 // `redirect` throws. See
-// context/feature-specs/2.4-accounts.md, Server Actions.
+// context/feature-specs/phase-2/2.4-accounts.md, Server Actions.
 vi.mock("@/lib/auth/session", () => ({ getSignedInUser: vi.fn() }));
 // Unit 2.7: a successful delete removes leftover receipt files after the response.
 vi.mock("@/lib/attachments/cleanup", () => ({ removeLeftoverFiles: vi.fn() }));

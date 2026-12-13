@@ -8,7 +8,7 @@ import { ProfileForm } from "./profile-form";
 
 // Profile → Personal details (unit 1.5). The values are read at request time, so they stream in behind
 // Suspense while the page's shell stays static; the skeleton keeps the form's height. See
-// context/feature-specs/1.5-profile-and-preferred-currency.md, UI.
+// context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, UI.
 async function PersonalDetails() {
   const user = await requireUser();
   const profile = await getProfile(user.userId);

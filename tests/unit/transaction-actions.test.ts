@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // The session helper, the data layer and Next's redirect are mocked, so no database is touched and
 // `server-only` is never loaded. `redirect` throws in Next.js; the mock throws a marker the same way.
-// See context/feature-specs/2.2-transaction-create-edit-delete.md, Server Actions.
+// See context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, Server Actions.
 vi.mock("@/lib/auth/session", () => ({ getSignedInUser: vi.fn() }));
 // Unit 2.7: a successful delete removes leftover receipt files after the response.
 vi.mock("@/lib/attachments/cleanup", () => ({ removeLeftoverFiles: vi.fn() }));

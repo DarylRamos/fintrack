@@ -5,7 +5,7 @@ import { datedConversions, isNoRate, latestConversions, rateKey } from "@/lib/fx
 import { fakeLookup, NOW, TABLE } from "./fx-rate-lookup-fake";
 
 // Unit 3.3: which stored rate a figure uses (Questions B and D). See
-// context/feature-specs/3.3-conversion-consolidated-totals.md, The rate for a date.
+// context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md, The rate for a date.
 
 async function onDate(currency: string, date: string, target: "SGD" | "USD" | "EUR" | "JPY" = "SGD") {
   const lookup = fakeLookup(TABLE);

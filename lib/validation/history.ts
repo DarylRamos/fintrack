@@ -12,7 +12,7 @@ import {
 // page (server) and the filter form (browser); holds no secrets. A bad value is ignored, never an error:
 // the filter shows as empty and the rest still apply. `ownFilters` then drops any ID that isn't one of the
 // user's own, so the history query only ever sees the user's IDs. Pure; never throws. See
-// context/feature-specs/2.6-transaction-history-filters.md, Validation and the Address.
+// context/feature-specs/phase-2/2.6-transaction-history-filters.md, Validation and the Address.
 
 export const HISTORY_TYPES = ["expense", "income", "transfer"] as const;
 export type HistoryType = (typeof HISTORY_TYPES)[number];

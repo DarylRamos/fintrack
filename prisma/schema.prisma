@@ -34,7 +34,7 @@ enum TransactionType {
 
 // One income or expense (unit 2.2). It keeps its original amount and currency (invariant 2); the date
 // is a calendar date with no time of day. Its required description serves as its note; receipts are
-// in `attachments` (unit 2.7). See context/feature-specs/2.2-transaction-create-edit-delete.md.
+// in `attachments` (unit 2.7). See context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md.
 model Transaction {
   id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId      String          @map("user_id") @db.Uuid
@@ -81,7 +81,7 @@ model Transaction {
 // One of a user's categories (unit 2.3), for expenses or income. Each user starts with the starter list
 // in lib/categories/starter.ts, seeded on first read. Names are unique per user and type ignoring case
 // through the hand-added expression index categories_user_id_type_name_key, which Prisma can't express.
-// See context/feature-specs/2.3-categories-and-tags.md.
+// See context/feature-specs/phase-2/2.3-categories-and-tags.md.
 model Category {
   id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId    String          @map("user_id") @db.Uuid
@@ -147,7 +147,7 @@ enum AccountKind {
 // user ignoring case among live accounts, archived ones included, through the hand-added partial
 // expression index accounts_user_id_name_key (WHERE deleted_at IS NULL, unit 2.5); the 2.4 migration also
 // adds the checks accounts_name_not_blank, accounts_currency_format and accounts_opening_balance_range.
-// See context/feature-specs/2.4-accounts.md and 2.5-transfers.md.
+// See context/feature-specs/phase-2/2.4-accounts.md and 2.5-transfers.md.
 model Account {
   id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId         String      @map("user_id") @db.Uuid
@@ -182,7 +182,7 @@ model Account {
 // null once that account was deleted with its history (owner's answer F2); its amount stays for display.
 // The migration adds the checks transfers_accounts_differ, transfers_has_a_side, transfers_amounts_match,
 // transfers_from_amount_range, transfers_to_amount_range, transfers_from_currency_format,
-// transfers_to_currency_format and transfers_note_not_blank. See context/feature-specs/2.5-transfers.md.
+// transfers_to_currency_format and transfers_note_not_blank. See context/feature-specs/phase-2/2.5-transfers.md.
 model Transfer {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId        String   @map("user_id") @db.Uuid
@@ -221,7 +221,7 @@ model Transfer {
 // includes user_id, so a receipt can only belong to its own user's entry. Restrict, not cascade: a
 // cascade would delete the row and lose track of the file, so lib/db/attachments.ts detaches receipts
 // first. The migration also adds the checks attachments_name_not_blank, attachments_content_type_allowed
-// and attachments_size_bytes_range. See context/feature-specs/2.7-receipt-attachments.md.
+// and attachments_size_bytes_range. See context/feature-specs/phase-2/2.7-receipt-attachments.md.
 model Attachment {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId        String    @map("user_id") @db.Uuid
@@ -249,7 +249,7 @@ model Attachment {
 // changed (invariant 2). `rateDate` is the publication's own date. The natural key is the primary key
 // (Question E). Hand-added in the migration: fx_rates_rate_positive, fx_rates_base_format,
 // fx_rates_quote_format, fx_rates_quote_differs, fx_rates_source_not_blank, and RLS.
-// See context/feature-specs/3.2-daily-fx-rate-sync.md.
+// See context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md.
 model FxRate {
   base      String   @db.Char(3)
   quote     String   @db.Char(3)

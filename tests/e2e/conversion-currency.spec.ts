@@ -10,7 +10,7 @@ import { openAddTransaction } from "./transactions-helpers";
 // entry's own amount changes. It runs in its own Playwright project after the desktop and phone runs,
 // because the preferred currency is shared by every spec on the one test account (it is also the default
 // for a new account). The account's previous currency is put back, and the "E2P <id>" account deleted with
-// its history, even if a step fails. See context/feature-specs/3.3-conversion-consolidated-totals.md,
+// its history, even if a step fails. See context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md,
 // step 5.
 
 function currencyField(page: Page) {

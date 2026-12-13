@@ -15,7 +15,7 @@ import type { Prisma } from "./generated/prisma/client";
 // columns null) → forgotten (its file is gone, so the row is deleted). A row is never deleted before its
 // file, so no file is ever lost track of. Rows that never finish are removed after 3 hours, once their
 // upload URL (2 hours) can no longer be used. Returns plain values, never Prisma objects. Not cached
-// (invariant 9). See context/feature-specs/2.7-receipt-attachments.md, Data Layer.
+// (invariant 9). See context/feature-specs/phase-2/2.7-receipt-attachments.md, Data Layer.
 
 export interface AttachmentView {
   id: string;

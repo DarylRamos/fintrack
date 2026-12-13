@@ -2,7 +2,7 @@ import { AuthApiError, AuthRetryableFetchError } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // Supabase and the session helper are mocked, so no network call is made and `server-only` is
-// never loaded. See context/feature-specs/1.4-authenticator-app-2fa.md, Flows.
+// never loaded. See context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, Flows.
 vi.mock("@/lib/auth/server", () => ({ createSupabaseServerClient: vi.fn() }));
 vi.mock("@/lib/auth/session", () => ({ getSessionStatus: vi.fn() }));
 

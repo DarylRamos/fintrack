@@ -9,7 +9,7 @@ import type { CurrencyCode } from "@/lib/money/currencies";
 // with no owner, so there is no cross-user test; tests/db/rls.test.ts covers RLS. Each test uses its own
 // made-up base code (the table checks only the format), so tests and reruns never see each other's rows.
 // Raw SQL (pg) only reads rows back and checks the constraints. See
-// context/feature-specs/3.2-daily-fx-rate-sync.md. Unit 3.3 added the lookups' tests at the end.
+// context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md. Unit 3.3 added the lookups' tests at the end.
 
 vi.mock("server-only", () => ({}));
 

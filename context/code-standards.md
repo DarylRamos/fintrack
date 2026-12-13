@@ -428,4 +428,4 @@
 - `vitest.config.mts`, `playwright.config.ts` — Test runner config.
 - `.github/workflows/` — CI.
 - `context/` — Project specifications and progress tracking.
-- `context/feature-specs/` — One spec per feature unit, written before the unit is built.
+- `context/feature-specs/` — One spec per feature unit, written before the unit is built, grouped in a `phase-<n>/` folder per phase.

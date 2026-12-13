@@ -32,7 +32,7 @@ import { hasHistory, historyText } from "./account-text";
 //   side, so no other balance changes.
 // An active one with history has no Delete; if an entry was added meanwhile, the action's IN_USE
 // message shows here. On success the action redirects to the list, which says what was deleted. See
-// context/feature-specs/2.5-transfers.md, Accounts.
+// context/feature-specs/phase-2/2.5-transfers.md, Accounts.
 
 // Whether deleting `account` needs the typed name and offers the checkbox.
 export function needsConfirmation(account: Pick<AccountView, "archived" | "transactionCount" | "transferCount">): boolean {

@@ -3,7 +3,7 @@ import type { HistoryFilters } from "@/lib/validation/history";
 // The Transactions page's address for a set of history filters and a page (unit 2.6): the parameters in
 // a fixed order, empty filters and page 1 left out, so an unfiltered first page is plain /transactions.
 // Pure; shared by the page and the filter form. See
-// context/feature-specs/2.6-transaction-history-filters.md, The address.
+// context/feature-specs/phase-2/2.6-transaction-history-filters.md, The address.
 
 export const HISTORY_PATH = "/transactions";
 

@@ -3,7 +3,7 @@ import { Banknote, CreditCard, Landmark, Smartphone, Wallet, type LucideIcon } f
 // The kinds of account (unit 2.4, Question B2), in the order the Kind select lists them. The values match
 // the Postgres enum `account_kind` (prisma/schema.prisma); the labels and icons are only shown, never
 // stored. A debit card or a savings account is a Bank account. Holds no secrets and no database code, so
-// forms and the server share it. See context/feature-specs/2.4-accounts.md, Data Model.
+// forms and the server share it. See context/feature-specs/phase-2/2.4-accounts.md, Data Model.
 
 export const ACCOUNT_KINDS = ["cash", "bank", "credit_card", "e_wallet", "other"] as const;
 

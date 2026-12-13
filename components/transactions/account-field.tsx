@@ -21,7 +21,7 @@ import type { AccountOption } from "./entry-draft";
 // the accounts the form passes (active ones; on the edit page also the transaction's archived one), as
 // "<name> · <CUR>". New account, beside it (under it on phones), opens the shared add-account dialog; the
 // new account is handed to `onCreated`, which adds it to the form's list and selects it, so the rest of
-// the form keeps what was typed. See context/feature-specs/2.4-accounts.md, Pages and UI. The transfer
+// the form keeps what was typed. See context/feature-specs/phase-2/2.4-accounts.md, Pages and UI. The transfer
 // form (unit 2.5) uses it twice, as From and To, with its own label and placeholder.
 export function AccountField({
   accounts,

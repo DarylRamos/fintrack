@@ -4,7 +4,7 @@ import { SUPPORTED_CURRENCIES } from "@/lib/money/currencies";
 import { amountPlaceholder, formatMoney } from "@/lib/money/format";
 
 // Showing amounts (unit 2.1): fixed en-US locale, Intl's symbols (Question E), the app's decimal
-// places. See context/feature-specs/2.1-money-module-amount-currency-fields.md, Showing amounts.
+// places. See context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, Showing amounts.
 
 // Intl puts a no-break space (U+00A0) between a code and the number, so they never wrap apart.
 describe("formatMoney", () => {

@@ -10,7 +10,7 @@ import { profileSchema } from "@/lib/validation/profile";
 
 // Saving the Profile page (unit 1.5). A public endpoint: it needs a session that finished 2FA
 // (invariant 6), validates its input with Zod, and saves only for the session's user (the user ID
-// never comes from input). See context/feature-specs/1.5-profile-and-preferred-currency.md.
+// never comes from input). See context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md.
 //
 // The result shape is shared with the other data actions (lib/actions/result.ts, unit 2.2); the codes
 // and messages are this page's. Auth's NOT_SIGNED_IN message is about email links, so it isn't reused.

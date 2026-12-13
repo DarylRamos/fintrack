@@ -19,7 +19,7 @@ import { deleteUnusedTags, resolveTags } from "./tags";
 // apart (checked on 2026-11-29, unit 2.4 step 1).
 // Each round trip counts (about 300ms from a laptop to the pooler), so the work is kept to a few.
 // Returns plain strings, never Prisma objects. Not cached (invariant 9). See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
 // 2.4-accounts.md.
 
 export interface TransactionView {

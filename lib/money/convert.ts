@@ -8,7 +8,7 @@ import { currencyDecimals, type CurrencyCode } from "@/lib/money/currencies";
 // figures from `fx_rates`; EUR itself is "1"), so X → Y is amount × EUR→Y ÷ EUR→X. A figure is the exact sum
 // of exact conversions, rounded once at the end, half away from zero, to the target currency's decimal
 // places. No server code, so it is unit-tested directly. See
-// context/feature-specs/3.3-conversion-consolidated-totals.md, Arithmetic and rounding.
+// context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md, Arithmetic and rounding.
 
 // Its own copy of the library, so no other code's settings can change these. 64 significant digits hold an
 // amount (up to 19 digits) times a rate (up to 28) exactly, and the division keeps far more digits than

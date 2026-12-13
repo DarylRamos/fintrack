@@ -4,7 +4,7 @@ import { logAuthError } from "./errors";
 
 // Whether a verified session has finished 2FA. Shared by the proxy (route rules) and session.ts
 // (requireUser, getSignedInUser), so the two can't disagree. See
-// context/feature-specs/1.4-authenticator-app-2fa.md, Session States.
+// context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, Session States.
 //
 // - `signed-out`: no session, or one Supabase no longer accepts.
 // - `needs-2fa`: signed in at aal1, with a verified authenticator-app factor.

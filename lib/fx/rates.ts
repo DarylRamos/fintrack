@@ -16,7 +16,7 @@ import { isSupportedCurrency, type CurrencyCode } from "@/lib/money/currencies";
 //
 // The lookup is passed in (the real one reads `fx_rates` through lib/db/fx-rates.ts, wired in
 // lib/fx/index.ts), so this module holds no server code and its tests use a fake. "Today" is the UTC date,
-// as for the daily sync. See context/feature-specs/3.3-conversion-consolidated-totals.md, The rate for a date.
+// as for the daily sync. See context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md, The rate for a date.
 
 // A stored EUR-based rate and its publication date.
 export interface StoredRate {

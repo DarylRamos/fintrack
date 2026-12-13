@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // The session helper, the data layer and Next's refresh are mocked, so no database is touched and
-// `server-only` is never loaded. See context/feature-specs/1.5-profile-and-preferred-currency.md.
+// `server-only` is never loaded. See context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md.
 vi.mock("@/lib/auth/session", () => ({ getSignedInUser: vi.fn() }));
 vi.mock("@/lib/db/profiles", () => ({ saveProfile: vi.fn() }));
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));

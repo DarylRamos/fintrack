@@ -13,8 +13,8 @@ Phase 0 does not start until the project owner gives the go signal. See
 
 Every unit needs a spec before anything is built. This is a standing rule from the owner.
 
-- Create it at `context/feature-specs/<phase>.<unit>-<description>.md`, such as
-  `context/feature-specs/0.1-theme-tokens-fonts-metadata.md`.
+- Create it at `context/feature-specs/phase-<phase>/<phase>.<unit>-<description>.md`, such as
+  `context/feature-specs/phase-0/0.1-theme-tokens-fonts-metadata.md`.
 - Use the same structure: Goal, then Implementation, then other necessary details, and end with
   a Check When Done list to validate the executed steps.
 - Do not start building a unit until the owner has approved its spec.

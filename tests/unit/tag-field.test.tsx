@@ -5,7 +5,7 @@ import { CategoryField } from "@/components/transactions/category-field";
 import { matchingSuggestions, TagField } from "@/components/transactions/tag-field";
 
 // The transaction form's Tags and Category fields (unit 2.3), rendered without a form. See
-// context/feature-specs/2.3-categories-and-tags.md, Pages and UI.
+// context/feature-specs/phase-2/2.3-categories-and-tags.md, Pages and UI.
 
 function renderTags(props: Partial<Parameters<typeof TagField>[0]> = {}): string {
   return renderToStaticMarkup(

@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { convertAmount, EUR_RATE, isZeroAmount, sumConverted } from "@/lib/money/convert";
 
 // Unit 3.3: exact conversion through two EUR rates, rounded once, half away from zero. See
-// context/feature-specs/3.3-conversion-consolidated-totals.md, Arithmetic and rounding.
+// context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md, Arithmetic and rounding.
 
 describe("convertAmount", () => {
   test("crosses two EUR rates: USD to SGD is amount × EUR→SGD ÷ EUR→USD", () => {

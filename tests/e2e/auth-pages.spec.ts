@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 // The auth pages, their validation and redirects, against the production build. CI's build uses
 // placeholder Supabase values that nothing listens on, so no real project is reached there. The
 // real sign-up flow (email, link, session) is checked by hand; see
-// context/feature-specs/1.1a-email-sign-up-sign-in-password-reset.md, step 10.
+// context/feature-specs/phase-1/1.1a-email-sign-up-sign-in-password-reset.md, step 10.
 
 function heading(page: Page) {
   return page.getByRole("heading", { level: 1 });

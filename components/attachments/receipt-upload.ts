@@ -13,7 +13,7 @@ import {
 // bodies over 4.5 MB, so it never passes through the app); the finish action checks the stored file. A
 // failed PUT removes the pending row; the server's 3-hour rule cleans up if that call is lost too. No
 // Supabase client in the browser bundle. Never logs anything about the file. See
-// context/feature-specs/2.7-receipt-attachments.md, Why Uploads Don't Go Through a Server Action.
+// context/feature-specs/phase-2/2.7-receipt-attachments.md, Why Uploads Don't Go Through a Server Action.
 
 const UPLOAD_FAILED = "Couldn't upload this file. Try again.";
 

@@ -6,7 +6,7 @@ import { accountLink, addAccount, deleteAccounts, openAccount, openAccounts, SAV
 import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
 import { openAddTransaction } from "./transactions-helpers";
 
-// Transfers between the user's own accounts (unit 2.5). See context/feature-specs/2.5-transfers.md,
+// Transfers between the user's own accounts (unit 2.5). See context/feature-specs/phase-2/2.5-transfers.md,
 // step 7. The signed-out test runs everywhere, including CI. The signed-in ones use the development test
 // account; saving runs at desktop width only (the desktop and phone runs share the account). Every
 // account this file adds is named "E2X <id> …" (its own prefix) and deleted afterwards with its history,

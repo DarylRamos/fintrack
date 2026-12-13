@@ -39,7 +39,7 @@ import { TypeControl } from "./type-control";
 // transaction's currency. On success it hands over to `onSaved` (the page closes the dialog and
 // refreshes); Cancel is `onCancel`. An account added with New account goes to `onAccountCreated`, so the
 // page can refresh its own list (the form keeps its values: they are only read when it mounts). See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
 // 2.4-accounts.md, Pages and UI. In the Add dialog (unit 2.5) the dialog's three tabs replace the Type
 // control (`showType` false) and use `ref` to carry the shared draft to and from the transfer form.
 

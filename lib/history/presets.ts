@@ -1,6 +1,6 @@
 // The history's Date presets (unit 2.6, Question D), worked out from a YYYY-MM-DD "today" (the browser's
 // own day, unit 2.2's rule) into plain From and To dates for the address. Pure. See
-// context/feature-specs/2.6-transaction-history-filters.md, The address.
+// context/feature-specs/phase-2/2.6-transaction-history-filters.md, The address.
 
 export const DATE_PRESETS = [
   "all",

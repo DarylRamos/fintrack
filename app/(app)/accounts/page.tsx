@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 // The user's accounts and their balances, with add, edit, archive, restore and delete (unit 2.4). See
-// context/feature-specs/2.4-accounts.md.
+// context/feature-specs/phase-2/2.4-accounts.md.
 export default function AccountsPage() {
   return (
     <div className="flex flex-col gap-6">

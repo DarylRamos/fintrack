@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 // The 2FA step (unit 1.4). The proxy shows it only to a browser that signed in but still owes its
 // code, so the page itself reads no session and stays static. Sign out is a plain form, so it works
-// without JavaScript. See context/feature-specs/1.4-authenticator-app-2fa.md.
+// without JavaScript. See context/feature-specs/phase-1/1.4-authenticator-app-2fa.md.
 export default function TwoFactorPage() {
   return (
     <>

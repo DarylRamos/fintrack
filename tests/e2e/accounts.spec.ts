@@ -6,7 +6,7 @@ import { accountLink, addAccount, deleteAccounts, openAccount, openAccounts, SAV
 import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
 import { openAddTransaction } from "./transactions-helpers";
 
-// Accounts and balances (unit 2.4). See context/feature-specs/2.4-accounts.md, step 7. The signed-out
+// Accounts and balances (unit 2.4). See context/feature-specs/phase-2/2.4-accounts.md, step 7. The signed-out
 // tests run everywhere, including CI. The signed-in ones use the development test account; saving runs
 // at desktop width only (the desktop and phone runs share the account). Every account this file adds is
 // named "E2A <id> …" (its own prefix, so transactions.spec.ts's clean-up never touches it) and deleted

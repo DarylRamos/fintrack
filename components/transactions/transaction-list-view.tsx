@@ -31,7 +31,7 @@ import type { TransactionFormLists } from "./transaction-form";
 // 2.4). Unit 2.5: a transfer is two rows, sent and received (owner's answer G), both linking to the
 // transfer's page. Add transaction opens a dialog (add-transaction.tsx, owner's UI change of
 // 2026-11-30), which also shows the list's status messages. See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md, 2.4-accounts.md,
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md, 2.4-accounts.md,
 // 2.5-transfers.md and 2.6-transaction-history-filters.md. Unit 2.7 (Question E): a paperclip after the
 // muted line on rows with a receipt (both rows of a transfer), and "1 receipt" in the row's name.
 

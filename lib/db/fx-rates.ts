@@ -12,7 +12,7 @@ import { db } from "./client";
 // The only code that touches `fx_rates` (unit 3.2): shared reference data with no owner, so no function
 // here takes a userId (like health.ts). Only the daily sync writes to it, and it only inserts: a stored
 // rate is never changed or deleted (invariant 2). Unit 3.3 added the lookups, which only read; which rate a
-// figure uses is lib/fx/rates.ts's rule, not theirs. See context/feature-specs/3.2-daily-fx-rate-sync.md
+// figure uses is lib/fx/rates.ts's rule, not theirs. See context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md
 // and 3.3-conversion-consolidated-totals.md.
 
 function toDate(isoDate: string): Date {

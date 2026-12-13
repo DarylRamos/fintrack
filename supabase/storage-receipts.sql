@@ -11,7 +11,7 @@
 -- Files live at <user_id>/<attachment_id>.<jpg|png|webp|pdf>. Each signed-in user may read, add and
 -- delete only inside their own folder, and only once their session meets 2FA. There is no `update`
 -- policy, so a stored file can't be overwritten or moved. The app uses the user's own session for all
--- Storage work, never a secret key. See context/feature-specs/2.7-receipt-attachments.md → Storage Setup.
+-- Storage work, never a secret key. See context/feature-specs/phase-2/2.7-receipt-attachments.md → Storage Setup.
 --
 -- If Supabase refuses `create policy` ("must be owner of table objects"), add the three policies in
 -- Storage → Policies instead, with the same operations, role and conditions.

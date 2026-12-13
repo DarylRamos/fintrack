@@ -21,7 +21,7 @@ import { accountFor, insertAccount } from "./fixtures";
 // use, and the cross-user tests (success criterion 9), both through the data layer and against the
 // database's own foreign keys in raw SQL (pg). Fresh random user IDs keep it independent of other runs.
 // Since unit 2.4 every transaction has an account in its currency (./fixtures.ts). See
-// context/feature-specs/2.3-categories-and-tags.md, Tests.
+// context/feature-specs/phase-2/2.3-categories-and-tags.md, Tests.
 
 vi.mock("server-only", () => ({}));
 

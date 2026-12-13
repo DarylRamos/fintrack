@@ -1,6 +1,6 @@
 // Google's "G" logo, in its brand colours in both modes: Google's branding guidelines don't allow
 // recolouring it. These are the only hardcoded colours in the app (ui-context.md, Icons). Decorative;
-// the button's text names it. See context/feature-specs/1.3-google-sign-in.md.
+// the button's text names it. See context/feature-specs/phase-1/1.3-google-sign-in.md.
 export function GoogleLogo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false" className={className}>

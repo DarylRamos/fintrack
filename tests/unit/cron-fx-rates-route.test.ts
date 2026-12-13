@@ -14,7 +14,7 @@ import { FxProviderError } from "@/lib/fx/provider";
 import { FxSyncError, syncRates, type SyncResult } from "@/lib/fx/sync";
 
 // POST /api/cron/fx-rates (unit 3.2), with the sync mocked. See
-// context/feature-specs/3.2-daily-fx-rate-sync.md.
+// context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md.
 
 const { POST } = route;
 const secret = "test-secret-0123456789";

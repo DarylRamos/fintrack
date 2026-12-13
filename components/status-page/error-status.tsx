@@ -12,7 +12,7 @@ import {
 
 // The content of app/error.tsx, app/global-error.tsx and app/(app)/error.tsx. It never shows the error's message or stack,
 // only its digest. Nothing is logged in the browser: the server log already has the error under the
-// same digest. See context/feature-specs/1.2b-http-error-pages.md.
+// same digest. See context/feature-specs/phase-1/1.2b-http-error-pages.md.
 export function ErrorStatus({
   error,
   retry,

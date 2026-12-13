@@ -16,7 +16,7 @@ import { normalizeTags, TAG_MAX_LENGTH, tagNameProblem, TAGS_MAX } from "@/lib/v
 //
 // The suggestions are FinTrack's own list (an ARIA combobox), not a native <datalist>: the browser draws a
 // datalist's popup itself, and it can't be styled to match the field (owner's hand check, 2026-11-27). See
-// context/feature-specs/2.3-categories-and-tags.md and ui-context.md, Transactions.
+// context/feature-specs/phase-2/2.3-categories-and-tags.md and ui-context.md, Transactions.
 
 export const TAG_SUGGESTIONS_SHOWN = 8;
 

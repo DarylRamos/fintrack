@@ -22,7 +22,7 @@ import { removeAccountSides } from "./transfers";
 // deleted either without its history (hidden with `deleted_at`, owner's answer F1) or with it (its own
 // entries removed explicitly first, F2); neither changes another account's balance. A deleted account is
 // left out of every read and write here; only the entries that use it still show it. Returns plain
-// strings, never Prisma objects. Not cached (invariant 9). See context/feature-specs/2.4-accounts.md and
+// strings, never Prisma objects. Not cached (invariant 9). See context/feature-specs/phase-2/2.4-accounts.md and
 // 2.5-transfers.md, Data Layer.
 
 export interface AccountView {

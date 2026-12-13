@@ -12,7 +12,7 @@ import { codeSource } from "./totp";
 // It runs in its own Playwright project ("two-factor-flow"), after every other project has finished:
 // turning 2FA on signs out the account's other sessions, including the session the signed-in tests
 // share. It leaves 2FA off, as the account must stay for those tests; if a step fails while 2FA is on,
-// the cleanup turns it off. See context/feature-specs/1.4-authenticator-app-2fa.md, step 6.
+// the cleanup turns it off. See context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, step 6.
 
 // Nothing is recorded: the setup key, codes and password never reach test-results/.
 test.use({ trace: "off", screenshot: "off", video: "off", storageState: { cookies: [], origins: [] } });

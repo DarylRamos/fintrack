@@ -4,7 +4,7 @@ import type { CurrencyCode } from "@/lib/money/currencies";
 
 // The exchange rate provider interface (unit 3.1, invariant 10). Every provider sits behind it, so
 // swapping one changes only `getExchangeRateProvider()` in lib/fx/index.ts. Types and pure checks only:
-// no network, no secrets, no database. See context/feature-specs/3.1-fx-provider-frankfurter-adapter.md.
+// no network, no secrets, no database. See context/feature-specs/phase-3/3.1-fx-provider-frankfurter-adapter.md.
 
 // A rate exactly as the provider published it: a positive decimal string that fits numeric(28, 10),
 // at most 18 digits before the point and 10 after. The provider's own digits are kept ("137.0" stays

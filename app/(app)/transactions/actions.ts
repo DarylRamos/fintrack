@@ -19,7 +19,7 @@ import { ACCOUNT_MESSAGE, CATEGORY_MESSAGE, transactionIdSchema, transactionSche
 // currencies, descriptions, dates, category or tag names, or IDs. Unit 2.3 adds the category and tags: a
 // category that isn't one of the user's of this type is a field error, not NOT_FOUND (which stays for the
 // transaction itself). Unit 2.4 adds the required account: one that isn't the user's, in the transaction's
-// currency, is a field error too. See context/feature-specs/2.2-transaction-create-edit-delete.md,
+// currency, is a field error too. See context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md,
 // 2.3-categories-and-tags.md and 2.4-accounts.md.
 
 export type TransactionErrorCode = "NOT_SIGNED_IN" | "INVALID_INPUT" | "NOT_FOUND" | "SAVE_FAILED" | "DELETE_FAILED";

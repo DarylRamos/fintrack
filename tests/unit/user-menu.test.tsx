@@ -8,7 +8,7 @@ import { avatarInitial, UserMenu } from "@/components/app-shell/user-menu";
 
 // The account menu's avatar letter (unit 1.5). The menu's contents render in a portal only when it
 // opens, so the render test covers the trigger; the open menu is checked in Playwright
-// (tests/e2e/profile.spec.ts). See context/feature-specs/1.5-profile-and-preferred-currency.md.
+// (tests/e2e/profile.spec.ts). See context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md.
 
 describe("avatarInitial", () => {
   test("uses the display name's first letter", () => {

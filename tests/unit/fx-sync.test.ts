@@ -22,7 +22,7 @@ import { SUPPORTED_CURRENCIES, type CurrencyCode } from "@/lib/money/currencies"
 // The daily sync's plan (unit 3.2), with a fake provider that behaves like the Frankfurter adapter
 // (weekday publications, ECB holidays, a range whose first day has none starting with the publication
 // before it, the adapter's own argument checks) and a fake store with the table's insert-only rule. See
-// context/feature-specs/3.2-daily-fx-rate-sync.md.
+// context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md.
 
 const TODAY = new Date("2026-12-09T22:00:00.000Z"); // 06:00 on 10 December in Singapore
 const QUOTES = SUPPORTED_CURRENCIES.filter((code) => code !== FX_BASE);

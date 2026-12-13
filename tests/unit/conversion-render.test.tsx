@@ -15,7 +15,7 @@ import { HistoryTotals } from "@/components/transactions/history-totals";
 import type { AccountView } from "@/lib/db/accounts";
 
 // Unit 3.3: the wording and markup of converted figures. Render tests use react-dom/server in Vitest's node
-// environment (code-standards.md). See context/feature-specs/3.3-conversion-consolidated-totals.md, Where
+// environment (code-standards.md). See context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md, Where
 // converted figures show.
 
 vi.mock("next/navigation", () => ({

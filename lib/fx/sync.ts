@@ -14,7 +14,7 @@ import {
 // FX_HISTORY_START. It only inserts, so a repeated, concurrent or skipped run is harmless: the next one
 // catches up (the adapter never retries; this job is the retry). Its provider, store and clock are passed
 // in, so it holds no server code and tests run it with fakes. See
-// context/feature-specs/3.2-daily-fx-rate-sync.md.
+// context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md.
 
 // The ECB's own figures (unit 3.1, Question B); 3.3 crosses two of them for any other pair.
 export const FX_BASE: CurrencyCode = "EUR";

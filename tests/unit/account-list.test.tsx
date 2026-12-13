@@ -35,7 +35,7 @@ import { Dialog } from "@/components/ui/dialog";
 import type { AccountView } from "@/lib/db/accounts";
 
 // The Accounts page (unit 2.4), rendered without data access, and its wording. See
-// context/feature-specs/2.4-accounts.md, Pages and UI.
+// context/feature-specs/phase-2/2.4-accounts.md, Pages and UI.
 
 const NBSP = " ";
 

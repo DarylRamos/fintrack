@@ -38,7 +38,7 @@ import { DATE_ORDER_MESSAGE, EMPTY_FILTERS, type HistoryFilters } from "@/lib/va
 import { CASH, listProps, transactionView } from "./transfer-fixtures";
 
 // The history's filters, result line, empty states and pager (unit 2.6), rendered without data access.
-// See context/feature-specs/2.6-transaction-history-filters.md, Pages and UI.
+// See context/feature-specs/phase-2/2.6-transaction-history-filters.md, Pages and UI.
 
 const GROCERIES = { id: "a1b2c3d4-0000-4000-8000-000000000001", type: "expense" as const, name: "Groceries" };
 const SALARY = { id: "a1b2c3d4-0000-4000-8000-000000000002", type: "income" as const, name: "Salary" };

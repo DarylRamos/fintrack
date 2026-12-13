@@ -6,7 +6,7 @@ import { fontVariables } from "./fonts";
 import "./globals.css";
 
 // Errors in the root layout itself. This replaces the root layout, so it renders its own document,
-// styles and fonts. See context/feature-specs/1.2b-http-error-pages.md.
+// styles and fonts. See context/feature-specs/phase-1/1.2b-http-error-pages.md.
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
   return (
     <html lang="en" className={`${fontVariables} h-full antialiased`}>

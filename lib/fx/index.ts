@@ -8,7 +8,7 @@ import type { RateLookup } from "./rates";
 import { FX_BASE } from "./sync";
 
 // The app's exchange rate provider (unit 3.1). The one place that picks it: swapping providers later
-// changes only this function. See context/feature-specs/3.1-fx-provider-frankfurter-adapter.md.
+// changes only this function. See context/feature-specs/phase-3/3.1-fx-provider-frankfurter-adapter.md.
 
 let provider: ExchangeRateProvider | undefined;
 

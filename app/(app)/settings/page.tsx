@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 // Settings. Unit 1.4 adds the first section, Security (two-factor authentication); later phases add
-// privacy and themes. See context/feature-specs/1.4-authenticator-app-2fa.md.
+// privacy and themes. See context/feature-specs/phase-1/1.4-authenticator-app-2fa.md.
 export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">

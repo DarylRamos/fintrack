@@ -1,5 +1,5 @@
 // The history's wording (unit 2.6), shared by the list and its tests. No data access. See
-// context/feature-specs/2.6-transaction-history-filters.md, Counts and empty states.
+// context/feature-specs/phase-2/2.6-transaction-history-filters.md, Counts and empty states.
 
 const countFormat = new Intl.NumberFormat("en-US");
 

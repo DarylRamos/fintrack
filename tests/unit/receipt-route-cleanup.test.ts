@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // The receipt open route and the leftover-file clean-up (unit 2.7), with the session, the data layer and
-// Storage mocked. See context/feature-specs/2.7-receipt-attachments.md.
+// Storage mocked. See context/feature-specs/phase-2/2.7-receipt-attachments.md.
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/session", () => ({ getSessionStatus: vi.fn() }));
 vi.mock("@/lib/db/attachments", () => ({
