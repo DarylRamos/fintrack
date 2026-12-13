@@ -233,6 +233,28 @@ Resend.
   `502 FX_PROVIDER_FAILED`, a database failure `503 DATABASE_UNAVAILABLE`, anything else
   `500 FX_SYNC_FAILED`. It logs one line per run: counts and dates, or the error's name (plus an
   `FxProviderError`'s kind and status). `maxDuration` is 60.
+- `lib/recurring` (unit 4.1a) — Recurring rules' dates. Pure, not server-only.
+  - `schedule.ts`: **the one place that works out the dates a rule falls on.** Each date is counted from
+    the rule's start (the anchor), never from the previous date, so a rule on the 31st falls on the last
+    day of shorter months and comes back to the 31st (Question B); a yearly rule on 29 Feb falls on 28 Feb
+    in other years. `occurrence`, `nextOnOrAfter`, `upcoming`, `nextDueDate` (null once the end date or
+    the limit is reached; never before today or on or before the last date added), `lastDateIfNeverPaused`,
+    `describeSchedule` and `ruleStatus` (paused wins over ended).
+  - `today.ts`: `APP_TIME_ZONE` (`Asia/Singapore`, Question D, until Phase 14's regional settings) and
+    `todayInAppZone()`, **the only source of "today" for rules**, on the server and in the browser.
+- `lib/db/recurring-rules.ts` (unit 4.1a) — The only code that touches `recurring_rules`: `listRules`,
+  `getRule`, `createRule`, `updateRule`, `pauseRule`, `resumeRule`, `deleteRule` and
+  `countAccountRules`. Every query filters by `userId`. "Today" is passed in by the caller. The next
+  date comes only from `schedule.ts`. A refusal (account, category, the 50-rule limit, a changed start
+  before today, a limit below the entries added, resuming on an archived account) is returned, never
+  thrown. Deleting a rule first unlinks its entries (`unlinkRuleEntries` in `lib/db/transactions.ts`).
+  Nothing in 4.1a posts an entry; unit 4.2's daily job will.
+- `components/recurring` (unit 4.1a) — The Recurring page (`rule-list.tsx`, a Server Component behind
+  Suspense, and `rule-list-view.tsx`), a rule's page (`rule-details.tsx`, `rule-details-view.tsx`), the
+  rule form (`rule-form.tsx`), the schedule fields (`schedule-fields.tsx`: Repeats, Custom, Ends and the
+  preview; 4.1b reuses them in Add transaction), the delete dialog (`delete-rule.tsx`), the Transactions
+  page's Recurring button (`recurring-link.tsx`) and the wording (`recurring-text.ts`). Server Actions in
+  `app/(app)/transactions/recurring/actions.ts`.
 - `lib/notifications` — Alert creation and delivery.
 - `prisma/` — Prisma schema and migrations, including hand-written RLS SQL. `prisma.config.ts`
   at the project root sets the schema path, migrations path and the CLI's connection.
@@ -282,7 +304,7 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
 - **Database (PostgreSQL)**: `profiles` (exists since unit 1.5), `transactions` (since unit 2.2),
   `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (since unit 2.5),
   `attachments` (since unit 2.7, metadata only), `fx_rates` (since unit 3.2, shared reference data),
-  `recurring_rules`, `budgets`, `goals`, `goal_milestones`, `notifications`,
+  `recurring_rules` (since unit 4.1a), `budgets`, `goals`, `goal_milestones`, `notifications`,
   `categorization_rules`, `investments`, `investment_transactions`, `debts`,
   `debt_payments`.
 - **File storage (private Supabase bucket `receipts`, unit 2.7)**: receipt files, JPEG, PNG, WebP or PDF,
@@ -406,6 +428,35 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   stays keeps its receipts. Phase 12's account deletion must remove the user's Storage files while they are
   still signed in, then `attachments` before `transactions` and `transfers`; full data download must
   include the files.
+- **`recurring_rules` (unit 4.1a):** each user's rules for income or expenses that repeat. Columns: `type`
+  (`transaction_type`), `amount` (`numeric(19, 4)`), `currency` (`char(3)`), `account_id`, `category_id`
+  (optional), `description` (`varchar(100)`); the schedule: `interval_unit` (the enum `recurring_unit`:
+  `day`, `week`, `month`, `year`), `interval_count` (`smallint`, 1 to 99), `starts_on` (`date`, the anchor),
+  and at most one end, `ends_on` (`date`) or `occurrence_limit` (`smallint`, 1 to 999); progress:
+  `posted_count`, `last_posted_on`, `next_due_on` (null once ended) and `paused_at` (null while running);
+  `created_at`, `updated_at`.
+  - **Keys:** (`account_id`, `user_id`, `currency`) → `accounts` and (`category_id`, `user_id`, `type`) →
+    `categories`, both `ON DELETE RESTRICT ON UPDATE RESTRICT`, as on `transactions`: a rule can only use
+    its own user's account in its own currency and category of its own type, and an account with rules
+    can't be deleted, nor its currency changed. A unique (`id`, `user_id`) is the target of the
+    transactions' link.
+  - **Checks:** `recurring_rules_amount_range`, `_currency_format`, `_description_not_blank`,
+    `_interval_count_range`, `_ends_on_after_start`, `_occurrence_limit_range`, `_one_end`,
+    `_posted_count_range` (never above the limit) and `_next_due_on_in_range`. RLS on, no policies.
+  - **Indexes:** (`user_id`, `next_due_on`), (`user_id`, `account_id`), and the partial
+    `recurring_rules_due_idx` on `next_due_on` `WHERE next_due_on IS NOT NULL AND paused_at IS NULL`
+    (hand-added SQL, for 4.2's job).
+  - **The link on `transactions`:** `recurring_rule_id` and `recurring_on` (the rule date an entry was
+    added for), with (`recurring_rule_id`, `user_id`) → `recurring_rules` (`id`, `user_id`), `RESTRICT`
+    both ways, and a unique (`recurring_rule_id`, `recurring_on`), so one date is never added twice (4.2's
+    idempotency). Checks `transactions_recurring_on_present` and `transactions_recurring_not_fee` (a
+    transfer's fee is never a rule's entry). Deleting a rule unlinks its entries first; they stay.
+  - **Rules:** up to 50 per user, counted in the same database transaction as the insert. A new rule's
+    start is today to a year ahead (Question E). The next date is stored and worked out again only when the
+    schedule changes or the rule resumes; dates missed while paused are skipped, and "after N times" counts
+    only entries added (Question C).
+  - **Accounts, until 4.1b:** an account with rules can't be deleted (`deleteAccount` answers `has-rules`);
+    4.1b replaces this with "deleting an account deletes its rules" and pauses rules on archive.
 - **`fx_rates` (unit 3.2):** shared reference data with no owner and no `user_id`. These are the European
   Central Bank's daily reference rates, "1 `base` = `rate` `quote`", EUR-based only.
   - **Columns:** `base` and `quote` (`char(3)`), `rate_date` (`date`, the publication's own date), `rate`

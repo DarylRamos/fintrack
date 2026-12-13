@@ -27,19 +27,29 @@ import {
 // adds the returned account to its own list. Never logs account names, balances or IDs. See
 // context/feature-specs/phase-2/2.4-accounts.md, Server Actions.
 
-export type AccountErrorCode = "NOT_SIGNED_IN" | "INVALID_INPUT" | "NOT_FOUND" | "IN_USE" | "SAVE_FAILED" | "DELETE_FAILED";
+export type AccountErrorCode =
+  | "NOT_SIGNED_IN"
+  | "INVALID_INPUT"
+  | "NOT_FOUND"
+  | "IN_USE"
+  | "HAS_RULES"
+  | "SAVE_FAILED"
+  | "DELETE_FAILED";
 
 const MESSAGES: Record<AccountErrorCode, string> = {
   NOT_SIGNED_IN: "Your session has ended. Sign in again.",
   INVALID_INPUT: "Check the highlighted fields.",
   NOT_FOUND: "That account no longer exists.",
   IN_USE: "Transactions use this account. Archive it first to delete it with its transactions.",
+  // Unit 4.1a; unit 4.1b deletes an account's rules with it instead.
+  HAS_RULES: "This account has recurring transactions. Delete them first.",
   SAVE_FAILED: "Couldn't save this account. Try again.",
   DELETE_FAILED: "Couldn't delete this account. Try again.",
 };
 
 const DUPLICATE_NAME_MESSAGE = "You already have an account called that.";
-const CURRENCY_IN_USE_MESSAGE = "Transactions or transfers use this account, so its currency can't change.";
+const CURRENCY_IN_USE_MESSAGE =
+  "Transactions, transfers or recurring transactions use this account, so its currency can't change.";
 const LIMIT_MESSAGE = `You can have up to ${ACCOUNTS_MAX} accounts.`;
 
 export type AccountActionResult = ActionResult<AccountView, AccountErrorCode>;
@@ -165,6 +175,8 @@ export async function deleteAccount(id: unknown, options: unknown): Promise<Acco
       return accountFailure("NOT_FOUND");
     case "in-use":
       return accountFailure("IN_USE");
+    case "has-rules":
+      return accountFailure("HAS_RULES");
     case "confirm":
       return accountFailure("INVALID_INPUT", { confirmName: [CONFIRM_NAME_MESSAGE] });
   }

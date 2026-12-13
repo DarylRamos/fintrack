@@ -36,42 +36,52 @@ enum TransactionType {
 // is a calendar date with no time of day. Its required description serves as its note; receipts are
 // in `attachments` (unit 2.7). See context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md.
 model Transaction {
-  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId      String          @map("user_id") @db.Uuid
-  type        TransactionType
-  amount      Decimal         @db.Decimal(19, 4)
-  currency    String          @db.Char(3)
-  occurredOn  DateTime        @map("occurred_on") @db.Date
-  description String          @db.VarChar(100)
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String          @map("user_id") @db.Uuid
+  type            TransactionType
+  amount          Decimal         @db.Decimal(19, 4)
+  currency        String          @db.Char(3)
+  occurredOn      DateTime        @map("occurred_on") @db.Date
+  description     String          @db.VarChar(100)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
   // Optional (unit 2.3, Question C). The foreign key includes user_id and type, so a transaction can only
   // point at its own user's category of its own type. Restrict: nothing deletes a category yet (Phase 14),
   // and a category's key never cascades into a transaction (a cascade on type would change its direction).
-  categoryId  String?         @map("category_id") @db.Uuid
+  categoryId      String?         @map("category_id") @db.Uuid
   // Required (unit 2.4, Question C). The foreign key includes user_id and currency, so a transaction can
   // only point at its own user's account in its own currency (Question B3). Restrict both ways: the
   // database never deletes an account's transactions on its own (lib/db/accounts.ts deletes them first,
   // for an archived account, Question E2), and an account's currency can't change while one uses it.
-  accountId   String          @map("account_id") @db.Uuid
+  accountId       String          @map("account_id") @db.Uuid
   // Set only on a transfer's fee (unit 2.5, Question C): an expense on the transfer's From account,
   // changed and deleted only through its transfer. The key includes user_id, so a fee can only belong to
   // its own user's transfer; the migration's check transactions_transfer_fee_is_expense keeps it an
   // expense. Restrict: lib/db/transfers.ts deletes the fee itself.
-  transferId  String?         @map("transfer_id") @db.Uuid
+  transferId      String?         @map("transfer_id") @db.Uuid
+  // Unit 4.1a: the recurring rule that added this entry (unit 4.1b's Repeat option, unit 4.2's daily job),
+  // and the schedule date it was added for. The unique (recurring_rule_id, recurring_on) is invariant 8's
+  // key: a date is never added twice. Restrict both ways: deleting a rule clears its entries' link first
+  // (lib/db/recurring-rules.ts), so the entries stay as plain transactions; recurring_on stays as a record.
+  // The migration adds the checks transactions_recurring_on_present and transactions_recurring_not_fee.
+  recurringRuleId String?         @map("recurring_rule_id") @db.Uuid
+  recurringOn     DateTime?       @map("recurring_on") @db.Date
 
-  category    Category?        @relation(fields: [categoryId, userId, type], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
-  account     Account          @relation(fields: [accountId, userId, currency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
-  transfer    Transfer?        @relation(fields: [transferId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
-  tags        TransactionTag[]
+  category      Category?        @relation(fields: [categoryId, userId, type], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
+  account       Account          @relation(fields: [accountId, userId, currency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
+  transfer      Transfer?        @relation(fields: [transferId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+  recurringRule RecurringRule?   @relation(fields: [recurringRuleId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+  tags          TransactionTag[]
   // Unit 2.7: its receipts. Never on a fee (lib/db/attachments.ts refuses one).
-  attachments Attachment[]
+  attachments   Attachment[]
 
   // The target of transaction_tags' and attachments' composite foreign keys (redundant with the primary
   // key, but Postgres needs a unique constraint on exactly these columns).
   @@unique([id, userId])
   // One fee per transfer (nulls never clash).
   @@unique([transferId, userId])
+  // One entry per rule and date (unit 4.1a, invariant 8; nulls never clash).
+  @@unique([recurringRuleId, recurringOn])
   @@index([userId, occurredOn(sort: Desc), createdAt(sort: Desc)])
   @@index([userId, categoryId])
   @@index([userId, accountId])
@@ -90,9 +100,10 @@ model Category {
   createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  transactions Transaction[]
+  transactions   Transaction[]
+  recurringRules RecurringRule[]
 
-  // The target of the transactions' composite foreign key.
+  // The target of the transactions' and recurring rules' composite foreign keys.
   @@unique([id, userId, type])
   @@index([userId, type])
   @@map("categories")
@@ -165,11 +176,12 @@ model Account {
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  transactions  Transaction[]
-  transfersFrom Transfer[]    @relation("TransferFrom")
-  transfersTo   Transfer[]    @relation("TransferTo")
+  transactions   Transaction[]
+  transfersFrom  Transfer[]      @relation("TransferFrom")
+  transfersTo    Transfer[]      @relation("TransferTo")
+  recurringRules RecurringRule[]
 
-  // The target of the transactions' and transfers' composite foreign keys.
+  // The target of the transactions', transfers' and recurring rules' composite foreign keys.
   @@unique([id, userId, currency])
   @@index([userId])
   @@map("accounts")
@@ -260,4 +272,63 @@ model FxRate {
 
   @@id([base, quote, rateDate])
   @@map("fx_rates")
+}
+
+// How a recurring rule's interval is counted (unit 4.1a, Question A): the presets are week × 1, week × 2,
+// month × 1 and year × 1; Custom is every N days, weeks or months.
+enum RecurringUnit {
+  day
+  week
+  month
+  year
+
+  @@map("recurring_unit")
+}
+
+// An income or expense that repeats (unit 4.1a): a transaction's fields plus a schedule. The dates come
+// from lib/recurring/schedule.ts, anchored on `startsOn`. Unit 4.1b's Repeat option and unit 4.2's daily job
+// add its entries (transactions.recurring_rule_id) and keep `postedCount`, `lastPostedOn` and `nextDueOn`.
+// The account and category keys include user_id (and the currency or type), Restrict both ways, as a
+// transaction's. Hand-added in the migration: RLS; the checks recurring_rules_amount_range,
+// recurring_rules_currency_format, recurring_rules_description_not_blank,
+// recurring_rules_interval_count_range, recurring_rules_ends_on_after_start,
+// recurring_rules_occurrence_limit_range, recurring_rules_one_end, recurring_rules_posted_count_range and
+// recurring_rules_next_due_on_in_range; and the partial index recurring_rules_due_idx on next_due_on
+// (WHERE next_due_on IS NOT NULL AND paused_at IS NULL) for unit 4.2's daily read, which Prisma can't
+// express without a preview feature. See context/feature-specs/phase-4/4.1a-recurring-rules.md.
+model RecurringRule {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String          @map("user_id") @db.Uuid
+  type            TransactionType
+  amount          Decimal         @db.Decimal(19, 4)
+  currency        String          @db.Char(3)
+  accountId       String          @map("account_id") @db.Uuid
+  categoryId      String?         @map("category_id") @db.Uuid
+  description     String          @db.VarChar(100)
+  intervalUnit    RecurringUnit   @map("interval_unit")
+  intervalCount   Int             @map("interval_count") @db.SmallInt
+  // The first date and the anchor.
+  startsOn        DateTime        @map("starts_on") @db.Date
+  // Inclusive; null for none. Never together with occurrenceLimit (recurring_rules_one_end).
+  endsOn          DateTime?       @map("ends_on") @db.Date
+  // "After N times" (Question C): entries actually added, so dates skipped while paused don't count.
+  occurrenceLimit Int?            @map("occurrence_limit") @db.SmallInt
+  postedCount     Int             @default(0) @map("posted_count")
+  lastPostedOn    DateTime?       @map("last_posted_on") @db.Date
+  // The next schedule date on or after the day it was worked out and after lastPostedOn; null once ended.
+  nextDueOn       DateTime?       @map("next_due_on") @db.Date
+  // Null while running. Paused rules add nothing; resuming skips the dates missed meanwhile.
+  pausedAt        DateTime?       @map("paused_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  account      Account       @relation(fields: [accountId, userId, currency], references: [id, userId, currency], onDelete: Restrict, onUpdate: Restrict)
+  category     Category?     @relation(fields: [categoryId, userId, type], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
+  transactions Transaction[]
+
+  // The target of the transactions' composite foreign key.
+  @@unique([id, userId])
+  @@index([userId, nextDueOn])
+  @@index([userId, accountId])
+  @@map("recurring_rules")
 }

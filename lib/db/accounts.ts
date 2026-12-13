@@ -8,6 +8,7 @@ import { ACCOUNTS_MAX, type AccountValues, nameMatches } from "@/lib/validation/
 
 import { db, type TxClient } from "./client";
 import { Prisma } from "./generated/prisma/client";
+import { countAccountRules } from "./recurring-rules";
 import { deleteUnusedTags } from "./tags";
 import { deleteAccountTransactions } from "./transactions";
 import { removeAccountSides } from "./transfers";
@@ -48,7 +49,9 @@ export interface AccountRefused {
   error: "duplicate" | "limit" | "currency-in-use";
 }
 
-export type DeleteAccountResult = "deleted" | "in-use" | "confirm" | "missing";
+// "has-rules" (unit 4.1a): recurring rules use the account. Until unit 4.1b deletes them with it, the user
+// deletes them first.
+export type DeleteAccountResult = "deleted" | "in-use" | "confirm" | "missing" | "has-rules";
 
 const UNIQUE_NAME_INDEX = "accounts_user_id_name_key";
 // The keys that refuse changing a used account's currency or deleting a used account (Restrict).
@@ -57,6 +60,9 @@ const ACCOUNT_KEYS: ReadonlySet<string> = new Set([
   "transfers_from_account_id_user_id_from_currency_fkey",
   "transfers_to_account_id_user_id_to_currency_fkey",
 ]);
+// A recurring rule's key onto its account (unit 4.1a): it keeps a used account's currency fixed too, and
+// refuses deleting the account.
+const RULE_ACCOUNT_KEY = "recurring_rules_account_id_user_id_currency_fkey";
 
 // Interactive transactions time out after 5 seconds by default; each round trip from a laptop to the
 // pooler takes about 300ms, so allow more (as lib/db/transactions.ts).
@@ -82,6 +88,10 @@ function isDuplicateName(error: unknown): boolean {
 function isUsedByEntries(error: unknown): boolean {
   const name = violated(error, "P2003");
   return name !== null && ACCOUNT_KEYS.has(name);
+}
+
+function isUsedByRules(error: unknown): boolean {
+  return violated(error, "P2003") === RULE_ACCOUNT_KEY;
 }
 
 // The balance query's rows, checked with Zod (code-standards.md: `$queryRaw` results are external
@@ -267,7 +277,7 @@ export async function updateAccount(
     if (isDuplicateName(error)) {
       return { error: "duplicate" };
     }
-    if (isUsedByEntries(error)) {
+    if (isUsedByEntries(error) || isUsedByRules(error)) {
       return { error: "currency-in-use" };
     }
     throw error;
@@ -304,6 +314,7 @@ export interface DeleteAccountOptions {
 
 // Deletes one of the user's live accounts, in one database transaction:
 // - missing, already deleted or someone else's: "missing";
+// - used by a recurring rule (unit 4.1a): "has-rules", whatever else is true;
 // - no transactions and no transfers (active or archived): the row goes;
 // - history, and active: "in-use" (the user archives it first, F3);
 // - history, and archived: `confirmName` must match the name ignoring case and surrounding spaces, or
@@ -334,6 +345,9 @@ export async function deleteAccount(
       if (!account) {
         return "missing";
       }
+      if ((await countAccountRules(tx, userId, id)) > 0) {
+        return "has-rules";
+      }
       const { transactions, transfersFrom, transfersTo } = account._count;
       if (transactions + transfersFrom + transfersTo > 0) {
         if (account.archivedAt === null) {
@@ -356,6 +370,10 @@ export async function deleteAccount(
   } catch (error) {
     if (isUsedByEntries(error)) {
       return "in-use";
+    }
+    // A rule added by a racing request after the count.
+    if (isUsedByRules(error)) {
+      return "has-rules";
     }
     throw error;
   }

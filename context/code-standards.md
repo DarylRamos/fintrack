@@ -278,6 +278,9 @@
 - Delete a stored file's row only after the file is gone: detach first, remove the file, then forget the
   row (`lib/attachments/cleanup.ts`). A Storage failure never fails the delete that caused it.
 - Store a transaction's original amount and currency. Do not store converted totals.
+- A recurring rule's dates come only from `lib/recurring/schedule.ts`, counted from the rule's start, and
+  "today" for rules only from `todayInAppZone()` (`lib/recurring/today.ts`, `Asia/Singapore`), never from
+  `new Date()` or the browser's date. Data-layer functions take "today" as an argument (unit 4.1a).
 - Secrets stay in server-only environment variables, are never committed, and never use the
   `NEXT_PUBLIC_` prefix. This includes `DATABASE_URL`, `DIRECT_URL` and `CRON_SECRET`.
 - The only `NEXT_PUBLIC_` variables are `NEXT_PUBLIC_SUPABASE_URL` and
@@ -306,7 +309,7 @@
   Element IDs must stay unique across pages that can be kept together (owner's UI change of 2026-11-29).
 - Signed-in Playwright tests that need accounts use `tests/e2e/accounts-helpers.ts`; each spec file names
   its accounts with its own prefix ("E2E", "E2A", "E2N" in `navigation.spec.ts`, "E2X" for transfers, "E2H"
-  for the history, "E2R" for receipts), because files run in
+  for the history, "E2R" for receipts, "E2U" for recurring rules), because files run in
   parallel on the one test account and a clean-up must never touch another file's data (unit 2.4).
 - In Playwright, `page.goBack()` stands in for the phone's back gesture. A test that saves runs in the
   desktop project and can resize to a phone (`page.setViewportSize`) to check phone-only parts such as the
@@ -389,6 +392,8 @@
 - `lib/utils.ts` — Generated `cn()` helper. Not hand-edited.
 - `lib/` — Server and shared logic: `db`, `auth`, `cron`, `money`, `fx`, `notifications`.
 - `lib/cron/` — The `CRON_SECRET` check for scheduled routes.
+- `lib/recurring/` — Recurring rules' dates (`schedule.ts`) and the app's "today" (`today.ts`), unit 4.1a.
+  Pure, so the browser and the server share them.
 - `lib/fx/` — The exchange rate provider interface, the exact-number JSON reader and the Frankfurter
   adapter (`provider.ts`, `exact-json.ts`, `frankfurter.ts`, `index.ts`, unit 3.1); the daily sync
   (`sync.ts`, unit 3.2); the rate rules and the converted figures (`rates.ts`, `conversion.ts`, unit 3.3),

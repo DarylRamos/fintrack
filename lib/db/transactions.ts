@@ -323,3 +323,10 @@ export async function deleteTransferFees(tx: TxClient, userId: string, transferI
 export async function deleteAccountFees(tx: TxClient, userId: string, accountId: string): Promise<void> {
   await tx.transaction.deleteMany({ where: { userId, accountId, transferId: { not: null } } });
 }
+
+// Clears the link from one of the user's recurring rules to the entries it added, inside the caller's
+// database transaction, so deleting the rule keeps them as plain transactions (unit 4.1a). Only
+// lib/db/recurring-rules.ts uses it. `recurring_on` stays, as a record of the date each was added for.
+export async function unlinkRuleEntries(tx: TxClient, userId: string, ruleId: string): Promise<void> {
+  await tx.transaction.updateMany({ where: { userId, recurringRuleId: ruleId }, data: { recurringRuleId: null } });
+}

@@ -353,7 +353,8 @@ transaction has its own page, with Edit in a dialog. Since unit 2.6 the list is 
 filters and paging; rows are unchanged.
 
 - **List page:** the page header "Transactions"; a toolbar with the in-app primary **Add transaction**
-  (`Plus` icon) on the right from `sm` up (full width on phones). Below, one card of rows with thin dividers,
+  (`Plus` icon) on the right from `sm` up (full width on phones). Since unit 4.1a an outline **Recurring**
+  link (`Repeat` icon) sits before it from `sm` up and under it on phones; the empty state shows both. Below, one card of rows with thin dividers,
   latest date first, 50 rows a page (transfers' rows included).
 - **Result line:** under the toolbar, on one row. Left: muted `text-xs`, polite live region, "312 transactions
   and transfers", or "12 match your filters" with a **Clear filters** text button (44px tall on phones) that
@@ -535,6 +536,42 @@ filters and paging; rows are unchanged.
 - The list and the forms stream in behind `Suspense` with same-size skeletons; the page shells are static.
   A transaction's or account's page streams in whole (its title is its data), with the breadcrumb up to
   the list (the Back button on phones) and placeholders meanwhile.
+
+### Recurring
+
+Unit 4.1a. Rules repeat an income or expense; nothing is posted until unit 4.2. Reached only from the
+Transactions page's **Recurring** button; no navigation item.
+
+- **Recurring page** (`/transactions/recurring`): the header "Recurring" with the Transactions breadcrumb
+  (the Back button on phones); the primary **Add recurring transaction** (full width on phones). One card
+  of rows with thin dividers: active rules by next date, then paused, then ended. Each row is one link (as
+  a transaction row): the description (`font-medium`, truncated) over a muted `text-xs` line "Every month on
+  day 25 · Expense · Groceries · Cash"; on the right the signed amount (`tabular-nums`) over "Next 25 Dec
+  2026", "Paused" or "Ended", in words, never colour alone. Empty: "No recurring transactions yet." and the
+  Add button.
+- **Rule form** (the Add and Edit dialogs, "Add recurring transaction" / "Edit recurring transaction"):
+  Type, Account (with New account), Amount, Description, Category, **Starts on** (today in Singapore by
+  default), then the schedule fields:
+  - **Repeats:** a native select: Every week, Every 2 weeks, Every month, Every year, Custom. Custom shows
+    "Every [N] [days / weeks / months]" on one row (a `w-20` number input and a select; both labelled for
+    screen readers).
+  - **Ends:** radios (`accent-action`, 44px rows on phones) **Never**, **On a date** (a date input beside
+    it) and **After** (a number input and "times").
+  - **Preview:** one muted `text-xs` polite live region: "Next: 25 Dec 2026, 25 Jan 2027, 25 Feb 2027",
+    then "In shorter months, it falls on the last day." and "Last on 25 Nov 2027 if never paused." when
+    they apply.
+  - A muted note "Each entry is added on its date.", then Cancel and the primary button. Field IDs
+    `recurring-*` and `edit-recurring-*`.
+- **A rule's page** (`/transactions/recurring/<id>`, tab title "Recurring transaction"): the description as
+  the header; the toolbar's **Edit**, **Pause** or **Resume**, and **Delete**. One card: the signed amount
+  with a "Paused" or "Ended" tag; Type, Repeats ("Every month on day 31 (the last day in shorter months)"),
+  Starts, Ends ("Never", "31 Dec 2027" or "After 12 times (3 added)"), Next date, Account (a link) and
+  Category. Under it, "Next dates": up to three (none while paused or ended). Pause and Resume act at once:
+  "Paused." and "Resumed. Next on 25 Dec 2026."; an archived account's rule can't resume (a form alert says
+  why).
+- **Delete dialog:** "Delete this recurring transaction?", "No more entries will be added. Entries already
+  added stay as they are. This can't be undone."; then the Recurring page with "Recurring transaction
+  deleted.". Other pop-ups: "Recurring transaction added." and "Changes saved.".
 
 ### Accounts
 

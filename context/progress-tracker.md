@@ -4,11 +4,16 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 3 (Multi-currency) is in progress: unit 3.1 is complete (2026-12-08); unit 3.2 is complete
-  and in production (2026-12-09). Unit 3.3, conversion and consolidated totals
-  (`context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md`), is built, hand-checked by the owner on
-  development and pushed to `development` (2026-12-10); CI, the merge and the production checks come next. Phases 0 (Foundation, go
-  signal 2026-11-06), 1 (Auth and profiles, 2026-11-27) and 2 (Transactions, 2026-12-04) are complete.
+- Phase 3 (Multi-currency) is complete (2026-12-10): unit 3.1 (2026-12-08), unit 3.2 (in production
+  2026-12-09) and unit 3.3, conversion and consolidated totals
+  (`context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md`, in production 2026-12-10). Phases 0
+  (Foundation, go signal 2026-11-06), 1 (Auth and profiles, 2026-11-27) and 2 (Transactions, 2026-12-04)
+  are complete. Next: Phase 4, Recurring transactions.
+- Phase 4 started 2026-12-11: unit 4.1 is split into 4.1a, recurring rules
+  (`context/feature-specs/phase-4/4.1a-recurring-rules.md`), and 4.1b, the Repeat option and accounts with rules
+  (`context/feature-specs/phase-4/4.1b-repeat-option-account-rules.md`). Both specs were approved on
+  2026-12-13. **4.1a is built, hand-checked and committed on `development` (2026-12-13)**; 4.1b is
+  being built. 4.1a, 4.1b and 4.2 reach production together.
 
 ## Current Goal
 
@@ -672,7 +677,13 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 
 **Phase 4: Recurring transactions**
 
-- [ ] Recurring rule create, edit and delete
+- [ ] Recurring rule create, edit, pause and delete (unit 4.1a,
+      `context/feature-specs/phase-4/4.1a-recurring-rules.md`: built on development 2026-12-13; the migration
+      `20261213003701_recurring_rules` is applied to development only. 1,325 unit tests, 147 database tests on a
+      throwaway local Postgres, the Playwright recurring spec ("E2U"), lint, typecheck and build pass. The
+      owner's hand checks passed and it is committed (2026-12-13); CI runs once it is pushed)
+- [ ] Repeat option in Add transaction; archiving pauses an account's rules, deleting deletes them (unit 4.1b,
+      `context/feature-specs/phase-4/4.1b-repeat-option-account-rules.md`: approved 2026-12-13, being built)
 - [ ] Idempotent daily posting job
 
 **Phase 5: Dashboard**
@@ -767,7 +778,8 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   allowed, so a long gap never silently uses a stale rate. **Answered 2026-12-10 (3.3, Questions B and C):**
   14 days at most; an entry with no rate says so, and totals leave it out and count it. Closed.
 - Phase 4: Which frequencies do recurring rules support? Proposed: weekly, every two weeks,
-  monthly and yearly.
+  monthly and yearly. **Answered 2026-12-11 (4.1, Question A):** those four as presets, plus Custom every N days,
+  weeks or months (1 to 99). Closed.
 - Phase 6: Which budget periods are supported? Proposed: monthly.
 - Phase 6: At what usage does "nearing a budget" begin? Proposed: 80%.
 - Phase 6: What is the default significant-transaction amount?
@@ -1020,6 +1032,13 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   history's totals at each entry's own date. E: the Accounts total, an account's and a transaction's page,
   the history's totals; not history rows. F: **active accounts only** in the total. G: the agent refreshes
   development's rates. A Profile toggle to hide converted amounts was asked for and withdrawn the same day.
+
+- **Unit 4.1's Questions A to J:** owner's answers on 2026-12-11. A: presets (every week, 2 weeks, month, year)
+  plus Custom every N days, weeks or months. B, D, E, F, I as recommended: the last day of a shorter month (28 Feb
+  for 29 Feb); one app time zone, `Asia/Singapore`, until Phase 14; no past start; no tags, receipts or
+  transfers on rules; 4.1 and 4.2 reach production together. C: never, an end date, after N times, and a pause.
+  G: a Recurring page under Transactions and a Repeat option in Add transaction. H: archiving pauses an
+  account's rules, with a notice first; deleting deletes them. J: split into 4.1a and 4.1b.
 
 ## Session Notes
 

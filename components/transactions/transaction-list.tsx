@@ -74,6 +74,7 @@ function TransactionListSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-hidden="true">
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
+        <Skeleton className="h-11 w-full rounded-lg sm:h-9 sm:w-28" />
         <Skeleton className="h-11 w-full rounded-lg sm:h-9 sm:w-40" />
       </div>
       <div className="flex items-center justify-between gap-3">

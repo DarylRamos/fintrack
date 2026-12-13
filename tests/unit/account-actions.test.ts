@@ -178,7 +178,7 @@ describe("updateAccount", () => {
     expect(await updateAccount(id, valid)).toMatchObject({
       error: {
         code: "INVALID_INPUT",
-        fieldErrors: { currency: ["Transactions or transfers use this account, so its currency can't change."] },
+        fieldErrors: { currency: ["Transactions, transfers or recurring transactions use this account, so its currency can't change."] },
       },
     });
   });
