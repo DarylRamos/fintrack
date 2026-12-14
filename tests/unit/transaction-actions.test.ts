@@ -12,6 +12,8 @@ vi.mock("@/lib/db/transactions", () => ({
   updateTransaction: vi.fn(),
   deleteTransaction: vi.fn(),
 }));
+// Unit 4.1b: Repeat saves the entry with its recurring rule.
+vi.mock("@/lib/db/recurring-rules", () => ({ createRuleWithFirstEntry: vi.fn() }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new RedirectMarker(url);
@@ -26,6 +28,7 @@ class RedirectMarker extends Error {
 
 import { createTransaction, deleteTransaction, updateTransaction } from "@/app/(app)/transactions/actions";
 import { getSignedInUser } from "@/lib/auth/session";
+import * as rules from "@/lib/db/recurring-rules";
 import * as data from "@/lib/db/transactions";
 import type { TransactionView } from "@/lib/db/transactions";
 
@@ -184,6 +187,78 @@ describe("createTransaction", () => {
     for (const secret of ["Secret groceries", "45.00", "owner@example.com", user.userId]) {
       expect(logged()).not.toContain(secret);
     }
+  });
+});
+
+describe("createTransaction with Repeat (unit 4.1b)", () => {
+  // 04:00 UTC on 10 Jan 2027 is noon in Singapore, the app's zone.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-10T04:00:00.000Z"));
+    vi.mocked(rules.createRuleWithFirstEntry).mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const repeating = { ...valid, occurredOn: "2027-01-25", repeat: { unit: "month", count: "1", endsKind: "after", endsAfter: "12" } };
+  const rule = { unit: "month", count: 1, startsOn: "2027-01-25" } as rules.RuleView;
+
+  test("saves the entry with its rule, and says how often it repeats", async () => {
+    vi.mocked(rules.createRuleWithFirstEntry).mockResolvedValue({ transaction: saved, rule });
+    expect(await createTransaction(repeating)).toEqual({ data: { id, repeats: "every month on day 25" } });
+    expect(rules.createRuleWithFirstEntry).toHaveBeenCalledWith(
+      user.userId,
+      expect.objectContaining({
+        occurredOn: "2027-01-25",
+        amount: "45.00",
+        repeat: { unit: "month", count: 1, endsKind: "after", endsOn: null, endsAfter: 12 },
+      }),
+      "2027-01-10",
+    );
+    expect(data.createTransaction).not.toHaveBeenCalled();
+  });
+
+  test("without Repeat (null or left out) it is a plain entry", async () => {
+    expect(await createTransaction({ ...valid, repeat: null })).toEqual({ data: { id } });
+    expect(rules.createRuleWithFirstEntry).not.toHaveBeenCalled();
+    expect(vi.mocked(data.createTransaction).mock.calls[0][1]).not.toHaveProperty("repeat");
+  });
+
+  test("a past Date and a limit of 1 are refused before the data layer", async () => {
+    const result = await createTransaction({
+      ...repeating,
+      occurredOn: "2027-01-09",
+      repeat: { ...repeating.repeat, endsAfter: "1" },
+    });
+    expect(result).toMatchObject({
+      error: {
+        code: "INVALID_INPUT",
+        fieldErrors: {
+          occurredOn: ["A repeating entry starts today or later."],
+          repeat: ["This entry is the first; choose at least 2."],
+        },
+      },
+    });
+    expect(rules.createRuleWithFirstEntry).not.toHaveBeenCalled();
+  });
+
+  test("refusals: the account and category as fields, the 50-rule limit for the form", async () => {
+    vi.mocked(rules.createRuleWithFirstEntry).mockResolvedValueOnce({ error: "account" });
+    expect(await createTransaction(repeating)).toMatchObject({ error: { fieldErrors: { accountId: ["Choose an account from the list."] } } });
+    vi.mocked(rules.createRuleWithFirstEntry).mockResolvedValueOnce({ error: "category" });
+    expect(await createTransaction(repeating)).toMatchObject({ error: { fieldErrors: { categoryId: [expect.any(String)] } } });
+    vi.mocked(rules.createRuleWithFirstEntry).mockResolvedValueOnce({ error: "limit" });
+    expect(await createTransaction(repeating)).toEqual({
+      error: { code: "INVALID_INPUT", message: "You can have up to 50 recurring transactions." },
+    });
+  });
+
+  test("a failed save returns SAVE_FAILED and logs no values", async () => {
+    vi.mocked(rules.createRuleWithFirstEntry).mockRejectedValue(dbError());
+    expect(await createTransaction(repeating)).toMatchObject({ error: { code: "SAVE_FAILED" } });
+    expect(logged()).not.toMatch(/Secret|45\.00|owner@/);
   });
 });
 

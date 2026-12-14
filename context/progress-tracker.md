@@ -12,8 +12,8 @@ Update this file after every meaningful implementation change.
 - Phase 4 started 2026-12-11: unit 4.1 is split into 4.1a, recurring rules
   (`context/feature-specs/phase-4/4.1a-recurring-rules.md`), and 4.1b, the Repeat option and accounts with rules
   (`context/feature-specs/phase-4/4.1b-repeat-option-account-rules.md`). Both specs were approved on
-  2026-12-13. **4.1a is built, hand-checked and committed on `development` (2026-12-13)**; 4.1b is
-  being built. 4.1a, 4.1b and 4.2 reach production together.
+  2026-12-13. **4.1a is built, hand-checked and committed on `development` (2026-12-13)**; **4.1b is
+  built, hand-checked and committed on `development` (2026-12-14)**; both are pushed for CI. Next: 4.2. 4.1a, 4.1b and 4.2 reach production together.
 
 ## Current Goal
 
@@ -681,9 +681,11 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
       `context/feature-specs/phase-4/4.1a-recurring-rules.md`: built on development 2026-12-13; the migration
       `20261213003701_recurring_rules` is applied to development only. 1,325 unit tests, 147 database tests on a
       throwaway local Postgres, the Playwright recurring spec ("E2U"), lint, typecheck and build pass. The
-      owner's hand checks passed and it is committed (2026-12-13); CI runs once it is pushed)
+      owner's hand checks passed; committed 2026-12-13 and pushed with 4.1b)
 - [ ] Repeat option in Add transaction; archiving pauses an account's rules, deleting deletes them (unit 4.1b,
-      `context/feature-specs/phase-4/4.1b-repeat-option-account-rules.md`: approved 2026-12-13, being built)
+      `context/feature-specs/phase-4/4.1b-repeat-option-account-rules.md`: built on development 2026-12-13, no
+      migration. 1,346 unit tests, 156 database tests on a throwaway local Postgres, the Playwright recurring
+      spec, lint, typecheck and build pass. The owner's hand checks passed; committed and pushed 2026-12-14)
 - [ ] Idempotent daily posting job
 
 **Phase 5: Dashboard**

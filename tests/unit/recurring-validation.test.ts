@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
+import { transactionSchema } from "@/lib/validation/transaction";
+
 import {
   COUNT_MESSAGE,
   END_BEFORE_START_MESSAGE,
@@ -9,6 +11,9 @@ import {
   LIMIT_MESSAGE,
   makeRuleSchema,
   newRuleSchema,
+  newTransactionSchema,
+  REPEAT_FROM_TODAY_MESSAGE,
+  REPEAT_LIMIT_MESSAGE,
   ruleUpdateSchema,
   START_FROM_TODAY_MESSAGE,
   START_TOO_LATE_MESSAGE,
@@ -178,5 +183,78 @@ describe("wholeNumber", () => {
     expect(wholeNumber(1.5)).toBeNull();
     expect(wholeNumber("")).toBeNull();
     expect(wholeNumber(null)).toBeNull();
+  });
+});
+
+// Unit 4.1b: the Add form's schema, a transaction's fields plus the optional Repeat (Question G).
+describe("newTransactionSchema", () => {
+  const entry = {
+    type: "expense",
+    amount: "45",
+    currency: "SGD",
+    occurredOn: "2027-01-25",
+    description: "Gym",
+    accountId: ACCOUNT,
+    categoryId: "",
+    tags: ["Health"],
+  };
+  const repeat = { unit: "month", count: "1", endsKind: "never", endsOn: "", endsAfter: "" };
+
+  test("without Repeat it parses as a plain transaction", () => {
+    for (const input of [entry, { ...entry, repeat: null }]) {
+      expect(newTransactionSchema.parse(input)).toEqual({ ...transactionSchema.parse(entry), repeat: null });
+    }
+  });
+
+  test("a plain entry may be in the past", () => {
+    expect(newTransactionSchema.safeParse({ ...entry, occurredOn: "2026-06-01" }).success).toBe(true);
+  });
+
+  test("with Repeat: the schedule normalized, the end kept only for its kind", () => {
+    expect(newTransactionSchema.parse({ ...entry, repeat: { ...repeat, endsKind: "after", endsAfter: "12", endsOn: "2027-12-31" } }).repeat).toEqual({
+      unit: "month",
+      count: 1,
+      endsKind: "after",
+      endsOn: null,
+      endsAfter: 12,
+    });
+  });
+
+  test("accepts its own output (the form sends parsed values)", () => {
+    for (const input of [entry, { ...entry, repeat }, { ...entry, repeat: { ...repeat, endsKind: "on", endsOn: "2027-12-31" } }]) {
+      const once = newTransactionSchema.parse(input);
+      expect(newTransactionSchema.parse(once)).toEqual(once);
+    }
+  });
+
+  test("with Repeat the Date is today or later in Singapore", () => {
+    expect(errors(newTransactionSchema.safeParse({ ...entry, occurredOn: "2027-01-09", repeat })).occurredOn).toEqual([
+      REPEAT_FROM_TODAY_MESSAGE,
+    ]);
+    expect(newTransactionSchema.safeParse({ ...entry, occurredOn: "2027-01-10", repeat }).success).toBe(true);
+  });
+
+  test("after N times counts this entry, so it needs at least 2", () => {
+    const issues = (endsAfter: string) =>
+      newTransactionSchema.safeParse({ ...entry, repeat: { ...repeat, endsKind: "after", endsAfter } }).error?.issues ?? [];
+    expect(issues("1").map((issue) => [issue.path.join("."), issue.message])).toEqual([["repeat.endsAfter", REPEAT_LIMIT_MESSAGE]]);
+    expect(issues("0").map((issue) => issue.message)).toEqual([LIMIT_MESSAGE]);
+    expect(issues("2")).toEqual([]);
+  });
+
+  test("the schedule's errors sit under repeat, the end date after the entry's Date", () => {
+    const result = newTransactionSchema.safeParse({
+      ...entry,
+      repeat: { unit: "year", count: "2", endsKind: "on", endsOn: "2027-01-24", endsAfter: "" },
+    });
+    expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
+      ["repeat.count", YEARLY_COUNT_MESSAGE],
+      ["repeat.endsOn", END_BEFORE_START_MESSAGE],
+    ]);
+  });
+
+  test("a malformed repeat is refused", () => {
+    expect(newTransactionSchema.safeParse({ ...entry, repeat: "monthly" }).success).toBe(false);
+    expect(newTransactionSchema.safeParse({ ...entry, repeat: { ...repeat, count: "0" } }).success).toBe(false);
   });
 });

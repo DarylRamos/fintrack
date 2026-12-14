@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useImperativeHandle, useState, useSyncExternalStore } from "react";
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useWatch } from "react-hook-form";
 
@@ -11,19 +11,21 @@ import { FormField } from "@/components/auth/form-field";
 import { authInputClass } from "@/components/auth/styles";
 import { useAuthForm } from "@/components/auth/use-auth-form";
 import { MoneyFields } from "@/components/money/money-fields";
+import { ScheduleFields } from "@/components/recurring/schedule-fields";
 import { settingsOutlineButtonClass, settingsPrimaryButtonClass } from "@/components/settings/styles";
 import { Input } from "@/components/ui/input";
 import type { CategoryView } from "@/lib/categories/starter";
 import type { AccountView } from "@/lib/db/accounts";
 import type { CurrencyCode } from "@/lib/money/currencies";
+import { todayInAppZone } from "@/lib/recurring/today";
 import { cn } from "@/lib/utils";
+import { DEFAULT_REPEAT, newTransactionSchema, type NewTransactionInput } from "@/lib/validation/recurring";
 import {
   DESCRIPTION_MAX_LENGTH,
   EARLIEST_TRANSACTION_DATE,
+  isCalendarDate,
   latestTransactionDate,
   todayIsoDate,
-  transactionSchema,
-  type TransactionInput,
 } from "@/lib/validation/transaction";
 
 import { AccountField } from "./account-field";
@@ -65,8 +67,9 @@ export function keepDialogOpenForOpenList(event: KeyboardEvent): void {
 
 interface DialogHandlers {
   // Gets the saved entry's ID. The Add dialog uploads its receipts here (unit 2.7): the form stays busy
-  // until it settles, and `busyLabel` says what is under way ("Uploading 1 of 2…").
-  onSaved: (id: string) => void | Promise<void>;
+  // until it settles, and `busyLabel` says what is under way ("Uploading 1 of 2…"). Unit 4.1b: `repeats`
+  // says how often it repeats when Repeat made it the first of a recurring rule.
+  onSaved: (id: string, repeats?: string) => void | Promise<void>;
   onCancel: () => void;
   onAccountCreated?: (account: AccountView) => void;
 }
@@ -74,12 +77,12 @@ interface DialogHandlers {
 export type TransactionFormProps = (
   | ({
       mode: "new";
-      initial: TransactionInput;
+      initial: NewTransactionInput;
       // False in the Add dialog, whose tabs set the type through `ref`.
       showType?: boolean;
     } & DialogHandlers &
       TransactionFormLists)
-  | ({ mode: "edit"; id: string; initial: TransactionInput } & DialogHandlers & TransactionFormLists)
+  | ({ mode: "edit"; id: string; initial: NewTransactionInput } & DialogHandlers & TransactionFormLists)
 ) & {
   // The Add dialog's handle (new transactions only).
   ref?: Ref<TransactionFormHandle>;
@@ -104,17 +107,19 @@ export function TransactionForm({ ref, extraFields, busyLabel, ...props }: Trans
   // The Edit dialog's fields get their own IDs: the Add dialog's form may be in the document too (on a
   // page Cache Components keep mounted, hidden), and a label finds the first matching ID.
   const idPrefix = isNew ? "transaction" : "edit-transaction";
+  // Unit 4.1b: the Add form's schema (with Repeat) for both; Edit never offers Repeat, so its `repeat`
+  // stays null, and updateTransaction's schema drops it.
   const { form, formError, pending, onSubmit } = useAuthForm(
-    transactionSchema,
+    newTransactionSchema,
     async (input) => {
       const result = props.mode === "new" ? await createTransaction(input) : await updateTransaction(props.id, input);
       if ("error" in result) {
         return result;
       }
-      await props.onSaved(result.data.id);
+      await props.onSaved(result.data.id, result.data.repeats);
       return undefined;
     },
-    props.initial,
+    { repeat: null, ...props.initial },
   );
   const { errors, isSubmitted, isDirty } = form.formState;
   // An edit with nothing changed has nothing to save (owner's hand check, 2026-11-27): Save changes stays
@@ -154,6 +159,32 @@ export function TransactionForm({ ref, extraFields, busyLabel, ...props }: Trans
       setValue("occurredOn", today);
     }
   }, [isNew, today, getValues, setValue]);
+
+  // Unit 4.1b (Question G): Repeat, in the Add dialog's Expense and Income tabs. Ticked, `repeat` holds the
+  // schedule fields; unticked, it is null, and the fields typed so far wait in `lastRepeat` for the next
+  // tick. The entry's Date is the rule's start; the preview counts this entry as the first.
+  const repeat = useWatch({ control: form.control, name: "repeat" });
+  const repeating = repeat !== null && repeat !== undefined;
+  const lastRepeat = useRef<NonNullable<NewTransactionInput["repeat"]>>({ ...DEFAULT_REPEAT });
+  const occurredOn = useWatch({ control: form.control, name: "occurredOn" }) ?? "";
+  const appToday = useMemo(() => todayInAppZone(), []);
+
+  function toggleRepeat(next: boolean) {
+    const options = { shouldDirty: true, shouldValidate: isSubmitted };
+    if (next) {
+      setValue("repeat", { ...lastRepeat.current }, options);
+    } else {
+      const current = getValues("repeat");
+      if (current) {
+        lastRepeat.current = current;
+      }
+      setValue("repeat", null, options);
+    }
+    // The Date's "today or later" applies only with Repeat.
+    if (isSubmitted) {
+      void form.trigger("occurredOn");
+    }
+  }
 
   // The Add dialog's tabs (unit 2.5): read and write the shared draft, set the type, share new accounts.
   useImperativeHandle(
@@ -253,6 +284,36 @@ export function TransactionForm({ ref, extraFields, busyLabel, ...props }: Trans
           />
         )}
       </FormField>
+      {isNew ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-ink sm:min-h-0">
+              <input
+                id={`${idPrefix}-repeat`}
+                type="checkbox"
+                checked={repeating}
+                onChange={(event) => toggleRepeat(event.target.checked)}
+                aria-describedby={`${idPrefix}-repeat-help`}
+                className="size-4 shrink-0 cursor-pointer rounded-sm border border-line accent-action focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:outline-none"
+              />
+              Repeat
+            </label>
+            <p id={`${idPrefix}-repeat-help`} className="pl-7 text-xs text-ink-muted">
+              Tags and receipts stay with this entry; later entries get the rest.
+            </p>
+          </div>
+          {repeating ? (
+            <ScheduleFields
+              form={form}
+              idPrefix={`${idPrefix}-repeat`}
+              namePrefix="repeat."
+              startsOn={occurredOn}
+              progress={{ postedCount: 1, lastPostedOn: isCalendarDate(occurredOn) ? occurredOn : null }}
+              today={appToday}
+            />
+          ) : null}
+        </div>
+      ) : null}
       <CategoryField
         categories={props.categories}
         type={type}

@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
-import { createAccount, deleteAccount, setAccountArchived } from "@/lib/db/accounts";
+import { archiveAccount, createAccount, deleteAccount, getAccount, setAccountArchived } from "@/lib/db/accounts";
 import {
+  countAccountRules,
   createRule as createOrRefuse,
+  createRuleWithFirstEntry,
   deleteRule,
   getRule,
   listRules,
@@ -16,15 +18,16 @@ import {
 } from "@/lib/db/recurring-rules";
 import { getTransaction } from "@/lib/db/transactions";
 import type { CurrencyCode } from "@/lib/money/currencies";
-import type { RuleValues } from "@/lib/validation/recurring";
+import type { NewTransactionValues, RepeatValues, RuleValues } from "@/lib/validation/recurring";
 
 import { accountFor, insertAccount } from "./fixtures";
 
 // Recurring rules on CI's throwaway Postgres (unit 4.1a): the data layer (add, list order, edit, pause,
-// resume, delete), the 50-rule limit, the cross-user test (success criterion 9), deleting an account with
-// rules, and the table's own guards in raw SQL (pg). "Today" is passed in, so the dates are fixed. Fresh
-// random user IDs keep it independent of other runs. See context/feature-specs/phase-4/4.1a-recurring-rules.md,
-// Tests.
+// resume, delete), the 50-rule limit, the cross-user test (success criterion 9), and the table's own guards
+// in raw SQL (pg). Unit 4.1b: Repeat's rule and first entry saved together, archiving pausing an account's
+// rules, and every account delete deleting them. "Today" is passed in, so the dates are fixed. Fresh
+// random user IDs keep it independent of other runs. See context/feature-specs/phase-4/4.1a-recurring-rules.md
+// and 4.1b-repeat-option-account-rules.md, Tests.
 
 vi.mock("server-only", () => ({}));
 
@@ -274,16 +277,183 @@ describe("delete", () => {
     expect(await deleteRule(userId, created.id)).toBe(false);
   });
 
-  test("an account with rules can't be deleted until they are gone (until unit 4.1b)", async () => {
+});
+
+// Unit 4.1b: Repeat in Add transaction, and accounts with rules (Questions G and H).
+function entry(accountId: string, overrides: Partial<NewTransactionValues> = {}): NewTransactionValues & { repeat: RepeatValues } {
+  return {
+    type: "expense",
+    amount: "45.00",
+    currency: "SGD",
+    occurredOn: "2027-01-25",
+    description: "Gym",
+    accountId,
+    categoryId: null,
+    tags: ["Health"],
+    repeat: { unit: "month", count: 1, endsKind: "after", endsOn: null, endsAfter: 12 },
+    ...overrides,
+  } as NewTransactionValues & { repeat: RepeatValues };
+}
+
+async function ruleIdOf(transactionId: string): Promise<string | null> {
+  const { rows } = await client.query<{ rule: string | null; on: string | null }>(
+    "select recurring_rule_id::text as rule, to_char(recurring_on, 'YYYY-MM-DD') as on from transactions where id = $1",
+    [transactionId],
+  );
+  return rows[0]?.rule ?? null;
+}
+
+describe("Repeat in Add transaction (unit 4.1b)", () => {
+  test("saves the entry and its rule together, linked, with the entry counted", async () => {
+    const userId = randomUUID();
+    const accountId = await accountFor(userId, "SGD");
+    const saved = await createRuleWithFirstEntry(userId, entry(accountId), TODAY);
+    if ("error" in saved) {
+      throw new Error(saved.error);
+    }
+    expect(saved.transaction).toMatchObject({ occurredOn: "2027-01-25", amount: "45.00", tags: ["Health"] });
+    expect(saved.rule).toMatchObject({
+      startsOn: "2027-01-25",
+      postedCount: 1,
+      lastPostedOn: "2027-01-25",
+      nextDueOn: "2027-02-25",
+      occurrenceLimit: 12,
+      description: "Gym",
+    });
+    expect(await ruleIdOf(saved.transaction.id)).toBe(saved.rule.id);
+    const { rows } = await client.query("select to_char(recurring_on, 'YYYY-MM-DD') as on from transactions where id = $1", [
+      saved.transaction.id,
+    ]);
+    expect(rows[0].on).toBe("2027-01-25");
+  });
+
+  test("a refused category saves neither", async () => {
+    const userId = randomUUID();
+    const accountId = await accountFor(userId, "SGD");
+    const { rows } = await client.query<{ id: string }>(
+      "insert into categories (user_id, type, name, updated_at) values ($1, 'income', 'Salary', now()) returning id::text as id",
+      [userId],
+    );
+    expect(await createRuleWithFirstEntry(userId, entry(accountId, { categoryId: rows[0].id }), TODAY)).toEqual({
+      error: "category",
+    });
+    expect(await listRules(userId)).toEqual([]);
+    const count = await client.query("select count(*)::int as n from transactions where user_id = $1", [userId]);
+    expect(count.rows[0].n).toBe(0);
+  });
+
+  test("an archived account is refused; the 51st rule is refused", async () => {
+    const userId = randomUUID();
+    const old = await newAccount(userId, "Old");
+    await setAccountArchived(userId, old, true);
+    expect(await createRuleWithFirstEntry(userId, entry(old), TODAY)).toEqual({ error: "account" });
+    const accountId = await accountFor(userId, "SGD");
+    await client.query(
+      `insert into recurring_rules (user_id, type, amount, currency, account_id, description, interval_unit,
+         interval_count, starts_on, next_due_on, updated_at)
+       select $1, 'expense', 1, 'SGD', $2, 'Bulk ' || n, 'month', 1, '2027-02-01', '2027-02-01', now()
+       from generate_series(1, 50) as n`,
+      [userId, accountId],
+    );
+    expect(await createRuleWithFirstEntry(userId, entry(accountId), TODAY)).toEqual({ error: "limit" });
+  });
+
+  test("another user's account or category is refused", async () => {
+    const userA = randomUUID();
+    const userB = randomUUID();
+    const aAccount = await accountFor(userA, "SGD");
+    expect(await createRuleWithFirstEntry(userB, entry(aAccount), TODAY)).toEqual({ error: "account" });
+    const bAccount = await accountFor(userB, "SGD");
+    const { rows } = await client.query<{ id: string }>(
+      "insert into categories (user_id, type, name, updated_at) values ($1, 'expense', 'Gym', now()) returning id::text as id",
+      [userA],
+    );
+    expect(await createRuleWithFirstEntry(userB, entry(bAccount, { categoryId: rows[0].id }), TODAY)).toEqual({
+      error: "category",
+    });
+    expect(await listRules(userB)).toEqual([]);
+  });
+});
+
+describe("accounts with rules (unit 4.1b, Question H)", () => {
+  test("archiving pauses only that account's active rules, and restoring resumes none", async () => {
+    const userId = randomUUID();
+    const card = await newAccount(userId, "Card");
+    const other = await newAccount(userId, "Other");
+    const active = await createRule(userId, rule(card, { description: "Active" }));
+    const paused = await createRule(userId, rule(card, { description: "Paused" }));
+    await pauseRule(userId, paused.id);
+    const elsewhere = await createRule(userId, rule(other, { description: "Elsewhere" }));
+    expect(await countAccountRules(userId, card)).toEqual({ total: 2, active: 1 });
+
+    expect(await archiveAccount(userId, card)).toEqual({ pausedRules: 1 });
+    expect(await getRule(userId, active.id)).toMatchObject({ paused: true });
+    expect(await getRule(userId, elsewhere.id)).toMatchObject({ paused: false });
+    expect(await countAccountRules(userId, card)).toEqual({ total: 2, active: 0 });
+    // Already archived: a success that pauses nothing.
+    expect(await archiveAccount(userId, card)).toEqual({ pausedRules: 0 });
+
+    expect(await setAccountArchived(userId, card, false)).toBe(true);
+    expect(await getRule(userId, active.id)).toMatchObject({ paused: true });
+    expect(await resumeRule(userId, active.id, TODAY)).toMatchObject({ paused: false });
+  });
+
+  test("an unused account is deleted with its rules", async () => {
     const userId = randomUUID();
     const accountId = await newAccount(userId, "Savings");
     const created = await createRule(userId, rule(accountId));
-    expect(await deleteAccount(userId, accountId, { deleteHistory: false, confirmName: null })).toBe("has-rules");
+    expect(await deleteAccount(userId, accountId, { deleteHistory: false, confirmName: null })).toBe("deleted");
+    expect(await getRule(userId, created.id)).toBeNull();
+  });
+
+  test("an active account with history is still refused, and keeps its rules", async () => {
+    const userId = randomUUID();
+    const accountId = await newAccount(userId, "Wallet");
+    const saved = await createRuleWithFirstEntry(userId, entry(accountId), TODAY);
+    if ("error" in saved) {
+      throw new Error(saved.error);
+    }
+    expect(await deleteAccount(userId, accountId, { deleteHistory: false, confirmName: null })).toBe("in-use");
+    expect(await getRule(userId, saved.rule.id)).not.toBeNull();
+  });
+
+  test("hidden: its rules go, and their entries stay, unlinked", async () => {
+    const userId = randomUUID();
+    const accountId = await newAccount(userId, "Bank");
+    const saved = await createRuleWithFirstEntry(userId, entry(accountId), TODAY);
+    if ("error" in saved) {
+      throw new Error(saved.error);
+    }
     await setAccountArchived(userId, accountId, true);
-    expect(await deleteAccount(userId, accountId, { deleteHistory: true, confirmName: "Savings" })).toBe("has-rules");
-    expect(await getRule(userId, created.id)).not.toBeNull();
-    await deleteRule(userId, created.id);
-    expect(await deleteAccount(userId, accountId, { deleteHistory: true, confirmName: "Savings" })).not.toBe("has-rules");
+    expect(await deleteAccount(userId, accountId, { deleteHistory: false, confirmName: "Bank" })).toBe("deleted");
+    expect(await getRule(userId, saved.rule.id)).toBeNull();
+    expect(await getTransaction(userId, saved.transaction.id)).not.toBeNull();
+    expect(await ruleIdOf(saved.transaction.id)).toBeNull();
+  });
+
+  test("with its history: its rules and their entries go", async () => {
+    const userId = randomUUID();
+    const accountId = await newAccount(userId, "Joint");
+    const saved = await createRuleWithFirstEntry(userId, entry(accountId), TODAY);
+    if ("error" in saved) {
+      throw new Error(saved.error);
+    }
+    await setAccountArchived(userId, accountId, true);
+    expect(await deleteAccount(userId, accountId, { deleteHistory: true, confirmName: "Joint" })).toBe("deleted");
+    expect(await getRule(userId, saved.rule.id)).toBeNull();
+    expect(await getTransaction(userId, saved.transaction.id)).toBeNull();
+    expect(await getAccount(userId, accountId)).toBeNull();
+  });
+
+  test("archiving or deleting never touches another user's rules", async () => {
+    const userA = randomUUID();
+    const userB = randomUUID();
+    const aAccount = await newAccount(userA, "Shared name");
+    const aRule = await createRule(userA, rule(aAccount));
+    expect(await archiveAccount(userB, aAccount)).toBeNull();
+    expect(await deleteAccount(userB, aAccount, { deleteHistory: true, confirmName: "Shared name" })).toBe("missing");
+    expect(await countAccountRules(userB, aAccount)).toEqual({ total: 0, active: 0 });
+    expect(await getRule(userA, aRule.id)).toMatchObject({ paused: false });
   });
 });
 

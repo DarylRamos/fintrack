@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { addAccount, deleteAccounts, openAccount, openAccounts, SAVE_TIMEOUT } from "./accounts-helpers";
 import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
+import { openAddTransaction } from "./transactions-helpers";
 
 // Recurring rules (unit 4.1a). See context/feature-specs/phase-4/4.1a-recurring-rules.md, Tests. The
 // signed-out test runs everywhere, including CI. The signed-in ones use the development test account;
@@ -28,6 +29,11 @@ function plusDays(isoDate: string, days: number): string {
 function shown(isoDate: string): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+// The visible status: a page that Cache Components keep hidden has its own (code-standards.md).
+function visibleStatus(page: Page) {
+  return page.getByRole("status").filter({ visible: true });
 }
 
 function heading(page: Page) {
@@ -67,7 +73,7 @@ async function deleteRules(page: Page, pattern: string) {
     await expect(dialog.getByRole("heading", { name: "Delete this recurring transaction?" })).toBeVisible();
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page).toHaveURL("/transactions/recurring", { timeout: SAVE_TIMEOUT });
-    await expect(page.getByRole("status")).toHaveText("Recurring transaction deleted.");
+    await expect(visibleStatus(page)).toHaveText("Recurring transaction deleted.");
   }
 }
 
@@ -109,7 +115,7 @@ test.describe("signed in", () => {
     }
   });
 
-  test("adds, pauses, resumes, edits and deletes a rule; its account can't be deleted meanwhile", async ({ page, isMobile }) => {
+  test("adds, pauses, resumes, edits and deletes a rule; its account names it", async ({ page, isMobile }) => {
     test.skip(isMobile, "Saves at desktop width only; the runs share one account");
     test.setTimeout(300_000);
     await deleteRules(page, "E2U [0-9a-f]{8} ");
@@ -137,7 +143,7 @@ test.describe("signed in", () => {
       await expect(dialog.getByText(`Next: ${shown(today)}, ${shown(plusDays(today, 3))}, ${shown(plusDays(today, 6))}`)).toBeVisible();
       await expect(dialog.getByText(`Last on ${shown(plusDays(today, 12))} if never paused.`)).toBeVisible();
       await dialog.getByRole("button", { name: "Add recurring transaction" }).click();
-      await expect(page.getByRole("status")).toHaveText("Recurring transaction added.", { timeout: SAVE_TIMEOUT });
+      await expect(visibleStatus(page)).toHaveText("Recurring transaction added.", { timeout: SAVE_TIMEOUT });
       await expect(dialog).toBeHidden();
       const row = ruleLink(page, gym);
       await expect(row).toHaveAccessibleName(new RegExp(`every 3 days, ${cash}, -SGD[ \\u00a0]12\\.50, next ${shown(today)}$`));
@@ -150,28 +156,26 @@ test.describe("signed in", () => {
 
       // 3. Pause, then resume.
       await page.getByRole("button", { name: "Pause", exact: true }).click();
-      await expect(page.getByRole("status")).toHaveText("Paused.", { timeout: SAVE_TIMEOUT });
+      await expect(visibleStatus(page)).toHaveText("Paused.", { timeout: SAVE_TIMEOUT });
       await expect(page.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Resume", exact: true }).click();
-      await expect(page.getByRole("status")).toHaveText(`Resumed. Next on ${shown(today)}.`, { timeout: SAVE_TIMEOUT });
+      await expect(visibleStatus(page)).toHaveText(`Resumed. Next on ${shown(today)}.`, { timeout: SAVE_TIMEOUT });
 
       // 4. Edit the amount: the next date stays.
       await page.getByRole("button", { name: "Edit", exact: true }).click();
       const edit = page.getByRole("dialog");
       await page.locator("#edit-recurring-amount").fill("15");
       await edit.getByRole("button", { name: "Save changes" }).click();
-      await expect(page.getByRole("status")).toHaveText("Changes saved.", { timeout: SAVE_TIMEOUT });
+      await expect(visibleStatus(page)).toHaveText("Changes saved.", { timeout: SAVE_TIMEOUT });
       await expect(page.getByText(`-SGD${" "}15.00`).first()).toBeVisible();
 
-      // 5. Its account can't be deleted while it has the rule.
+      // 5. Its account's page links to it, and the delete dialog says the rule goes too (unit 4.1b).
       await openAccounts(page);
       await openAccount(page, cash);
+      await expect(page.getByRole("link", { name: "1 recurring transaction", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Delete", exact: true }).click();
       const remove = page.getByRole("dialog");
-      await remove.getByRole("button", { name: /^Delete/ }).click();
-      await expect(remove.getByText("This account has recurring transactions. Delete them first.")).toBeVisible({
-        timeout: SAVE_TIMEOUT,
-      });
+      await expect(remove.getByText(/Its recurring transaction is deleted too\./)).toBeVisible();
       await remove.getByRole("button", { name: "Cancel" }).click();
 
       // 6. Delete the rule; no transaction was ever added.
@@ -179,6 +183,72 @@ test.describe("signed in", () => {
       await expect(ruleLink(page, prefix)).toHaveCount(0);
       await page.goto("/transactions");
       await expect(page.getByRole("link", { name: new RegExp(`^${gym}`) })).toHaveCount(0);
+    } finally {
+      await deleteRules(page, `${prefix} `);
+      await deleteAccounts(page, `${prefix} `);
+    }
+  });
+
+  // Unit 4.1b (Questions G and H).
+  test("Repeat in Add transaction adds the entry and its rule; archiving pauses it; deleting the account deletes it", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Saves at desktop width only; the runs share one account");
+    test.setTimeout(300_000);
+    const prefix = `E2U ${randomUUID().slice(0, 8)}`;
+    const bank = `${prefix} Bank`;
+    const rent = `${prefix} Rent`;
+    const today = todayInSingapore();
+    const day = Number(today.slice(8));
+
+    try {
+      await addAccount(page, { name: bank, currency: "SGD", openingBalance: "0" });
+
+      // 1. Add transaction with Repeat: every month, 3 times in all.
+      const add = await openAddTransaction(page);
+      await add.getByLabel("Account", { exact: true }).selectOption({ label: `${bank} · SGD` });
+      await page.locator("#transaction-amount").fill("20");
+      await page.locator("#transaction-date").fill(today);
+      await page.locator("#transaction-description").fill(rent);
+      await expect(page.locator("#transaction-repeat-repeats")).toHaveCount(0);
+      await add.getByRole("checkbox", { name: "Repeat" }).check();
+      await expect(page.locator("#transaction-repeat-repeats")).toHaveValue("month");
+      await add.getByRole("radio", { name: "After" }).check();
+      await page.locator("#transaction-repeat-ends-after").fill("3");
+      await expect(add.getByText(/^Next: /)).toBeVisible();
+      await noHorizontalScroll(page);
+      await add.getByRole("button", { name: "Add transaction" }).filter({ visible: true }).click();
+      await expect(visibleStatus(page)).toHaveText(`Transaction added. It repeats every month on day ${day}.`, {
+        timeout: SAVE_TIMEOUT,
+      });
+
+      // 2. The entry's page names its rule and links to it.
+      await page.getByRole("link", { name: new RegExp(`^${rent}`) }).first().click();
+      await expect(heading(page)).toHaveText(rent);
+      await expect(page.getByText(`Repeats every month on day ${day}.`)).toBeVisible();
+      await page.getByRole("link", { name: "View recurring transaction" }).click();
+      await expect(heading(page)).toHaveText(rent);
+      await expect(page.getByText("After 3 times (1 added)")).toBeVisible();
+
+      // 3. Archiving its account warns first, then pauses it.
+      await openAccounts(page);
+      await openAccount(page, bank);
+      await page.getByRole("button", { name: "Archive", exact: true }).click();
+      const notice = page.getByRole("dialog");
+      await expect(notice.getByRole("heading", { name: `Archive ${bank}?` })).toBeVisible();
+      await expect(notice.getByText("It has 1 active recurring transaction. Archiving pauses it;", { exact: false })).toBeVisible();
+      await notice.getByRole("button", { name: "Archive", exact: true }).click();
+      await expect(visibleStatus(page)).toHaveText("Account archived. 1 recurring transaction paused.", {
+        timeout: SAVE_TIMEOUT,
+      });
+      await openRecurring(page);
+      await expect(ruleLink(page, rent)).toHaveAccessibleName(/, paused$/);
+
+      // 4. Deleting the account, with its history, deletes the rule too.
+      await deleteAccounts(page, `${prefix} `);
+      await openRecurring(page);
+      await expect(ruleLink(page, prefix)).toHaveCount(0);
     } finally {
       await deleteRules(page, `${prefix} `);
       await deleteAccounts(page, `${prefix} `);

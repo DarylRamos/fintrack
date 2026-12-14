@@ -394,6 +394,10 @@
 - `lib/cron/` — The `CRON_SECRET` check for scheduled routes.
 - `lib/recurring/` — Recurring rules' dates (`schedule.ts`) and the app's "today" (`today.ts`), unit 4.1a.
   Pure, so the browser and the server share them.
+- The Add transaction form validates with `newTransactionSchema` (`lib/validation/recurring.ts`, unit
+  4.1b): `transactionSchema`'s fields plus the optional `repeat`. It lives there, not in
+  `transaction.ts`, because `recurring.ts` already imports the transaction fields; a schema module never
+  imports one that imports it. Edit keeps `transactionSchema`, which drops `repeat`.
 - `lib/fx/` — The exchange rate provider interface, the exact-number JSON reader and the Frankfurter
   adapter (`provider.ts`, `exact-json.ts`, `frankfurter.ts`, `index.ts`, unit 3.1); the daily sync
   (`sync.ts`, unit 3.2); the rate rules and the converted figures (`rates.ts`, `conversion.ts`, unit 3.3),

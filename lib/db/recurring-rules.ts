@@ -9,11 +9,11 @@ import {
   type Schedule,
 } from "@/lib/recurring/schedule";
 import type { TransactionType } from "@/lib/validation/transaction";
-import { RULES_MAX, type RuleValues } from "@/lib/validation/recurring";
+import { type NewTransactionValues, type RepeatValues, RULES_MAX, type RuleValues } from "@/lib/validation/recurring";
 
 import { db, type TxClient } from "./client";
 import type { Prisma } from "./generated/prisma/client";
-import { unlinkRuleEntries } from "./transactions";
+import { createRuleEntry, type TransactionView, unlinkRuleEntries } from "./transactions";
 
 // The only code that touches the `recurring_rules` table (unit 4.1a). Every query filters on `userId`,
 // which always comes from the verified session, never from input (invariant 3); single-row reads and
@@ -363,14 +363,111 @@ export async function resumeRule(userId: string, id: string, today: string): Pro
 // first, in the same database transaction. False when it is missing or someone else's.
 export async function deleteRule(userId: string, id: string): Promise<boolean> {
   return db.$transaction(async (tx) => {
-    await unlinkRuleEntries(tx, userId, id);
+    await unlinkRuleEntries(tx, userId, [id]);
     const { count } = await tx.recurringRule.deleteMany({ where: { id, userId } });
     return count > 0;
   }, TRANSACTION_OPTIONS);
 }
 
-// How many rules use one of the user's accounts, paused and ended ones included (unit 4.1a: an account
-// with rules can't be deleted until unit 4.1b; then the account's page shows the count).
-export async function countAccountRules(client: TxClient | typeof db, userId: string, accountId: string): Promise<number> {
-  return client.recurringRule.count({ where: { userId, accountId } });
+// Unit 4.1b, Repeat in Add transaction (Question G): the rule and its first entry, in one database
+// transaction, so either both are saved or neither. The entry's Date is the rule's start; the rule starts
+// with that entry counted (`posted_count` 1, `last_posted_on` the Date) and its next date after it. The
+// 50-rule limit and the active-account check are 4.1a's. A refused account or category comes from the
+// rule's own keys, which are the same as the entry's.
+export interface RuleWithFirstEntry {
+  transaction: TransactionView;
+  rule: RuleView;
+}
+
+export async function createRuleWithFirstEntry(
+  userId: string,
+  values: NewTransactionValues & { repeat: RepeatValues },
+  today: string,
+): Promise<RuleWithFirstEntry | RuleRefused> {
+  const { repeat } = values;
+  const schedule: Schedule = { unit: repeat.unit, count: repeat.count, startsOn: values.occurredOn, endsOn: repeat.endsOn };
+  const nextDueOn = nextDueDate(
+    schedule,
+    { occurrenceLimit: repeat.endsAfter, postedCount: 1, lastPostedOn: values.occurredOn },
+    today,
+  );
+  return orRefused(() =>
+    db.$transaction(async (tx) => {
+      if ((await tx.recurringRule.count({ where: { userId } })) >= RULES_MAX) {
+        throw new Refusal({ error: "limit" });
+      }
+      const row = await refusingKeys(() =>
+        tx.recurringRule.create({
+          data: {
+            userId,
+            type: values.type,
+            amount: values.amount,
+            currency: values.currency,
+            accountId: values.accountId,
+            categoryId: values.categoryId,
+            description: values.description,
+            intervalUnit: repeat.unit,
+            intervalCount: repeat.count,
+            startsOn: toDbDate(values.occurredOn),
+            endsOn: toDbDateOrNull(repeat.endsOn),
+            occurrenceLimit: repeat.endsAfter,
+            postedCount: 1,
+            lastPostedOn: toDbDate(values.occurredOn),
+            nextDueOn: toDbDateOrNull(nextDueOn),
+          },
+          select: { id: true, account: { select: { archivedAt: true } } },
+        }),
+      );
+      if (row.account.archivedAt !== null) {
+        throw new Refusal({ error: "account" });
+      }
+      const transaction = await createRuleEntry(tx, userId, values, row.id);
+      return { transaction, rule: await readView(tx, userId, row.id) };
+    }, TRANSACTION_OPTIONS),
+  );
+}
+
+// How many rules use one of the user's accounts: all of them (paused and ended included) and the active
+// ones (running, with a next date). Unit 4.1b: the account's page and its archive and delete dialogs.
+export interface AccountRuleCounts {
+  total: number;
+  active: number;
+}
+
+const ACTIVE = { pausedAt: null, nextDueOn: { not: null } } as const;
+
+export async function countAccountRules(userId: string, accountId: string): Promise<AccountRuleCounts> {
+  const [total, active] = await Promise.all([
+    db.recurringRule.count({ where: { userId, accountId } }),
+    db.recurringRule.count({ where: { userId, accountId, ...ACTIVE } }),
+  ]);
+  return { total, active };
+}
+
+// Unit 4.1b (Question H): archiving an account pauses its active rules, inside the caller's database
+// transaction (lib/db/accounts.ts's archiveAccount), counted there, so a rule added in another tab is
+// paused too. Returns how many were paused.
+export async function pauseAccountRules(tx: TxClient, userId: string, accountId: string): Promise<number> {
+  const { count } = await tx.recurringRule.updateMany({
+    where: { userId, accountId, ...ACTIVE },
+    data: { pausedAt: new Date() },
+  });
+  return count;
+}
+
+// Unit 4.1b (Question H): deleting an account deletes its rules, inside the caller's database transaction
+// (lib/db/accounts.ts's deleteAccount). Their entries lose their link first, then follow the delete's
+// choice like any other entry. Returns how many were deleted.
+export async function deleteAccountRules(tx: TxClient, userId: string, accountId: string): Promise<number> {
+  const rules = await tx.recurringRule.findMany({ where: { userId, accountId }, select: { id: true } });
+  if (rules.length === 0) {
+    return 0;
+  }
+  await unlinkRuleEntries(
+    tx,
+    userId,
+    rules.map((rule) => rule.id),
+  );
+  const { count } = await tx.recurringRule.deleteMany({ where: { userId, accountId } });
+  return count;
 }

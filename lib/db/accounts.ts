@@ -8,7 +8,7 @@ import { ACCOUNTS_MAX, type AccountValues, nameMatches } from "@/lib/validation/
 
 import { db, type TxClient } from "./client";
 import { Prisma } from "./generated/prisma/client";
-import { countAccountRules } from "./recurring-rules";
+import { deleteAccountRules, pauseAccountRules } from "./recurring-rules";
 import { deleteUnusedTags } from "./tags";
 import { deleteAccountTransactions } from "./transactions";
 import { removeAccountSides } from "./transfers";
@@ -49,9 +49,7 @@ export interface AccountRefused {
   error: "duplicate" | "limit" | "currency-in-use";
 }
 
-// "has-rules" (unit 4.1a): recurring rules use the account. Until unit 4.1b deletes them with it, the user
-// deletes them first.
-export type DeleteAccountResult = "deleted" | "in-use" | "confirm" | "missing" | "has-rules";
+export type DeleteAccountResult = "deleted" | "in-use" | "confirm" | "missing";
 
 const UNIQUE_NAME_INDEX = "accounts_user_id_name_key";
 // The keys that refuse changing a used account's currency or deleting a used account (Restrict).
@@ -60,8 +58,9 @@ const ACCOUNT_KEYS: ReadonlySet<string> = new Set([
   "transfers_from_account_id_user_id_from_currency_fkey",
   "transfers_to_account_id_user_id_to_currency_fkey",
 ]);
-// A recurring rule's key onto its account (unit 4.1a): it keeps a used account's currency fixed too, and
-// refuses deleting the account.
+// A recurring rule's key onto its account (unit 4.1a): it keeps a used account's currency fixed too. Since
+// unit 4.1b deleting an account deletes its rules first, so it refuses a delete only when a racing request
+// adds a rule meanwhile.
 const RULE_ACCOUNT_KEY = "recurring_rules_account_id_user_id_currency_fkey";
 
 // Interactive transactions time out after 5 seconds by default; each round trip from a laptop to the
@@ -292,17 +291,28 @@ export async function updateAccount(
 // Archives (hides from new transactions) or restores one of the user's accounts. False when it is
 // missing or someone else's. Archiving keeps the first archive time.
 export async function setAccountArchived(userId: string, id: string, archived: boolean): Promise<boolean> {
-  const { count } = archived
-    ? await db.account.updateMany({
-        where: { id, userId, archivedAt: null, deletedAt: null },
-        data: { archivedAt: new Date() },
-      })
-    : await db.account.updateMany({ where: { id, userId, deletedAt: null }, data: { archivedAt: null } });
-  if (count > 0) {
-    return true;
+  if (archived) {
+    return (await archiveAccount(userId, id)) !== null;
   }
-  // Archiving an account that is already archived is a success, not a missing account.
-  return archived && (await db.account.count({ where: { id, userId, deletedAt: null } })) > 0;
+  const { count } = await db.account.updateMany({ where: { id, userId, deletedAt: null }, data: { archivedAt: null } });
+  // Restoring resumes no rule (unit 4.1b): each is resumed on its own page.
+  return count > 0;
+}
+
+// Archives one of the user's live accounts and pauses its active recurring rules, in one database
+// transaction (unit 4.1b, Question H), and says how many rules it paused. Archiving an account that is
+// already archived is a success that pauses nothing. Null when it is missing, deleted or someone else's.
+export async function archiveAccount(userId: string, id: string): Promise<{ pausedRules: number } | null> {
+  return db.$transaction(async (tx) => {
+    const { count } = await tx.account.updateMany({
+      where: { id, userId, archivedAt: null, deletedAt: null },
+      data: { archivedAt: new Date() },
+    });
+    if (count === 0) {
+      return (await tx.account.count({ where: { id, userId, deletedAt: null } })) > 0 ? { pausedRules: 0 } : null;
+    }
+    return { pausedRules: await pauseAccountRules(tx, userId, id) };
+  }, TRANSACTION_OPTIONS);
 }
 
 export interface DeleteAccountOptions {
@@ -314,7 +324,6 @@ export interface DeleteAccountOptions {
 
 // Deletes one of the user's live accounts, in one database transaction:
 // - missing, already deleted or someone else's: "missing";
-// - used by a recurring rule (unit 4.1a): "has-rules", whatever else is true;
 // - no transactions and no transfers (active or archived): the row goes;
 // - history, and active: "in-use" (the user archives it first, F3);
 // - history, and archived: `confirmName` must match the name ignoring case and surrounding spaces, or
@@ -322,6 +331,8 @@ export interface DeleteAccountOptions {
 //   - unchecked (F1): the account is hidden with `deleted_at`, and its entries stay;
 //   - checked (F2): its sides of transfers, its transactions (fees included), the tags they leave unused,
 //     and the account itself go.
+// Every delete that goes ahead also deletes the account's recurring rules (unit 4.1b, Question H), their
+// entries unlinked first; a refused one leaves them.
 // Either way no other account's row, opening balance or transfer side changes, so no other balance
 // moves. The counts are read inside the transaction; an entry added by a racing request after that read
 // makes the final delete fail on a foreign key (Restrict), which rolls everything back and answers
@@ -345,9 +356,6 @@ export async function deleteAccount(
       if (!account) {
         return "missing";
       }
-      if ((await countAccountRules(tx, userId, id)) > 0) {
-        return "has-rules";
-      }
       const { transactions, transfersFrom, transfersTo } = account._count;
       if (transactions + transfersFrom + transfersTo > 0) {
         if (account.archivedAt === null) {
@@ -356,6 +364,9 @@ export async function deleteAccount(
         if (confirmName === null || !nameMatches(confirmName, account.name)) {
           return "confirm";
         }
+        // Unit 4.1b (Question H): its recurring rules go with it, whichever delete is chosen; their entries
+        // lose their link first, then follow the choice below.
+        await deleteAccountRules(tx, userId, id);
         if (!deleteHistory) {
           await tx.account.updateMany({ where: { id, userId }, data: { deletedAt: new Date() } });
           return "deleted";
@@ -363,17 +374,16 @@ export async function deleteAccount(
         await removeAccountSides(tx, userId, id);
         await deleteAccountTransactions(tx, userId, id);
         await deleteUnusedTags(tx, userId);
+      } else {
+        await deleteAccountRules(tx, userId, id);
       }
       await tx.account.deleteMany({ where: { id, userId } });
       return "deleted";
     }, TRANSACTION_OPTIONS);
   } catch (error) {
-    if (isUsedByEntries(error)) {
+    // An entry, or a recurring rule, added by a racing request after the reads.
+    if (isUsedByEntries(error) || isUsedByRules(error)) {
       return "in-use";
-    }
-    // A rule added by a racing request after the count.
-    if (isUsedByRules(error)) {
-      return "has-rules";
     }
     throw error;
   }

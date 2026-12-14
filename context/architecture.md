@@ -248,11 +248,20 @@ Resend.
   date comes only from `schedule.ts`. A refusal (account, category, the 50-rule limit, a changed start
   before today, a limit below the entries added, resuming on an archived account) is returned, never
   thrown. Deleting a rule first unlinks its entries (`unlinkRuleEntries` in `lib/db/transactions.ts`).
-  Nothing in 4.1a posts an entry; unit 4.2's daily job will.
+  Nothing in 4.1a posts an entry; unit 4.2's daily job will. Unit 4.1b adds:
+  - `createRuleWithFirstEntry`: Repeat in Add transaction. The rule (`posted_count` 1, `last_posted_on`
+    the entry's Date, its next date after it) and the entry, linked for that date, in one database
+    transaction. The entry is written by `createRuleEntry` in `lib/db/transactions.ts` with the caller's
+    `TxClient`, so each table keeps its one module.
+  - `pauseAccountRules` and `deleteAccountRules`, run inside `lib/db/accounts.ts`'s own database
+    transactions (`archiveAccount`, `deleteAccount`).
+  - `countAccountRules(userId, accountId)`, now `{ total, active }`, for the account's page and dialogs.
+  `lib/db/transactions.ts`'s `getRuleLink` gives an entry's page the rule that added it, read on its own so
+  the history's rows don't pay for it.
 - `components/recurring` (unit 4.1a) — The Recurring page (`rule-list.tsx`, a Server Component behind
   Suspense, and `rule-list-view.tsx`), a rule's page (`rule-details.tsx`, `rule-details-view.tsx`), the
   rule form (`rule-form.tsx`), the schedule fields (`schedule-fields.tsx`: Repeats, Custom, Ends and the
-  preview; 4.1b reuses them in Add transaction), the delete dialog (`delete-rule.tsx`), the Transactions
+  preview; unit 4.1b reuses them under `repeat.` in Add transaction), the delete dialog (`delete-rule.tsx`), the Transactions
   page's Recurring button (`recurring-link.tsx`) and the wording (`recurring-text.ts`). Server Actions in
   `app/(app)/transactions/recurring/actions.ts`.
 - `lib/notifications` — Alert creation and delivery.
@@ -455,8 +464,16 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
     start is today to a year ahead (Question E). The next date is stored and worked out again only when the
     schedule changes or the rule resumes; dates missed while paused are skipped, and "after N times" counts
     only entries added (Question C).
-  - **Accounts, until 4.1b:** an account with rules can't be deleted (`deleteAccount` answers `has-rules`);
-    4.1b replaces this with "deleting an account deletes its rules" and pauses rules on archive.
+  - **Accounts with rules (unit 4.1b, Question H):** archiving an account pauses its active rules in the
+    same database transaction (`archiveAccount`, which counts them itself, so a rule added in another tab
+    is paused too); restoring resumes none. Every account delete that goes ahead deletes its rules, paused
+    and ended ones included; their entries are unlinked first, then follow the delete's choice (kept,
+    hidden with the account, or deleted with its history). A refused delete (an active account with
+    history) leaves them. 4.1a's `has-rules` refusal is gone.
+  - **Repeat in Add transaction (unit 4.1b, Question G):** the entry is the rule's first, saved with it in
+    one database transaction and linked for its own date, so 4.2's unique key never adds that date again.
+    The entry's Date is the rule's start: today to a year ahead in the app's zone; "after N times" needs
+    at least 2. Tags and receipts stay with that entry.
 - **`fx_rates` (unit 3.2):** shared reference data with no owner and no `user_id`. These are the European
   Central Bank's daily reference rates, "1 `base` = `rate` `quote`", EUR-based only.
   - **Columns:** `base` and `quote` (`char(3)`), `rate_date` (`date`, the publication's own date), `rate`

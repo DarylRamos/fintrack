@@ -52,14 +52,18 @@ function errorOf(errors: unknown, name: string): string | undefined {
   return (get(errors, name) as FieldError | undefined)?.message;
 }
 
-export function ScheduleFields<T extends ScheduleFormValues, TOutput extends FieldValues>({
+export function ScheduleFields<T extends FieldValues, TOutput extends FieldValues>({
   form,
   idPrefix,
+  namePrefix = "",
   startsOn,
   progress,
   today,
 }: {
+  // The rule form holds the fields at its top level; unit 4.1b's Repeat option holds them under `repeat`
+  // (`namePrefix` "repeat.").
   form: UseFormReturn<T, unknown, TOutput>;
+  namePrefix?: "" | `${string}.`;
   idPrefix: string;
   // The start date as typed (the preview waits for a real date).
   startsOn: string;
@@ -71,7 +75,7 @@ export function ScheduleFields<T extends ScheduleFormValues, TOutput extends Fie
   const { setValue, register, getValues } = form;
   const isSubmitted = form.formState.isSubmitted;
   const errors = form.formState.errors;
-  const name = (field: string) => field as Path<T>;
+  const name = (field: keyof ScheduleFormValues & string) => `${namePrefix}${field}` as Path<T>;
   const unit = useWatch({ control: form.control, name: name("unit") }) as RecurringUnit;
   const rawCount = useWatch({ control: form.control, name: name("count") }) as unknown;
   const endsKind = useWatch({ control: form.control, name: name("endsKind") }) as ScheduleFormValues["endsKind"];
@@ -84,7 +88,7 @@ export function ScheduleFields<T extends ScheduleFormValues, TOutput extends Fie
   const [custom, setCustom] = useState(() => repeatChoiceFor(getValues(name("unit")), wholeNumber(getValues(name("count"))) ?? 0) === "custom");
   const choice: RepeatChoice = custom ? "custom" : repeatChoiceFor(unit, count ?? 0);
 
-  function set(field: string, value: unknown) {
+  function set(field: keyof ScheduleFormValues & string, value: unknown) {
     setValue(name(field), value as T[Path<T>], { shouldDirty: true, shouldValidate: isSubmitted });
   }
 
@@ -103,10 +107,10 @@ export function ScheduleFields<T extends ScheduleFormValues, TOutput extends Fie
     set("count", preset.count);
   }
 
-  const countError = errorOf(errors, "count");
-  const unitError = errorOf(errors, "unit");
-  const endsOnError = errorOf(errors, "endsOn");
-  const endsAfterError = errorOf(errors, "endsAfter");
+  const countError = errorOf(errors, name("count"));
+  const unitError = errorOf(errors, name("unit"));
+  const endsOnError = errorOf(errors, name("endsOn"));
+  const endsAfterError = errorOf(errors, name("endsAfter"));
 
   // The preview, once the schedule is complete and possible.
   const limit = endsKind === "after" ? wholeNumber(endsAfter) : null;

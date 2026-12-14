@@ -8,6 +8,7 @@ import { useCloseOnBack } from "@/components/app-shell/navigation-history";
 import { FormAlert } from "@/components/auth/form-alert";
 import { FormField } from "@/components/auth/form-field";
 import { authInputClass } from "@/components/auth/styles";
+import { recurringCountText } from "@/components/recurring/recurring-text";
 import { settingsDangerButtonClass, settingsOutlineButtonClass } from "@/components/settings/styles";
 import {
   Dialog,
@@ -59,12 +60,23 @@ export function deleteAccountWording(
   };
 }
 
+// Unit 4.1b (Question H): "Its 2 recurring transactions are deleted too.", whichever delete is chosen.
+export function rulesDeletedText(ruleCount: number): string | null {
+  if (ruleCount === 0) {
+    return null;
+  }
+  return ruleCount === 1 ? "Its recurring transaction is deleted too." : `Its ${recurringCountText(ruleCount)} are deleted too.`;
+}
+
 export function DeleteAccountContent({
   account,
+  ruleCount = 0,
   onCancel,
   onPendingChange,
 }: {
   account: AccountView;
+  // Unit 4.1b: its recurring rules, paused and ended ones included.
+  ruleCount?: number;
   onCancel: () => void;
   onPendingChange: (pending: boolean) => void;
 }) {
@@ -106,6 +118,7 @@ export function DeleteAccountContent({
         <DialogTitle>Delete this account?</DialogTitle>
         <DialogDescription>
           {account.name} is removed from your accounts. Your other accounts keep their balances.
+          {ruleCount > 0 ? <> {rulesDeletedText(ruleCount)}</> : null}
           {confirm ? null : <> This can&apos;t be undone.</>}
         </DialogDescription>
       </DialogHeader>
@@ -179,10 +192,12 @@ export function DeleteAccountContent({
 
 export function DeleteAccountDialog({
   account,
+  ruleCount = 0,
   open,
   onOpenChange,
 }: {
   account: AccountView | null;
+  ruleCount?: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -206,6 +221,7 @@ export function DeleteAccountDialog({
         {account ? (
           <DeleteAccountContent
             account={account}
+            ruleCount={ruleCount}
             onCancel={() => onOpenChange(false)}
             onPendingChange={setPending}
           />

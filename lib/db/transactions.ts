@@ -324,9 +324,52 @@ export async function deleteAccountFees(tx: TxClient, userId: string, accountId:
   await tx.transaction.deleteMany({ where: { userId, accountId, transferId: { not: null } } });
 }
 
-// Clears the link from one of the user's recurring rules to the entries it added, inside the caller's
-// database transaction, so deleting the rule keeps them as plain transactions (unit 4.1a). Only
-// lib/db/recurring-rules.ts uses it. `recurring_on` stays, as a record of the date each was added for.
-export async function unlinkRuleEntries(tx: TxClient, userId: string, ruleId: string): Promise<void> {
-  await tx.transaction.updateMany({ where: { userId, recurringRuleId: ruleId }, data: { recurringRuleId: null } });
+// Clears the link from some of the user's recurring rules to the entries they added, inside the caller's
+// database transaction, so deleting the rules keeps them as plain transactions (unit 4.1a; unit 4.1b: an
+// account's rules). Only lib/db/recurring-rules.ts uses it. `recurring_on` stays, as a record of the date
+// each was added for.
+export async function unlinkRuleEntries(tx: TxClient, userId: string, ruleIds: readonly string[]): Promise<void> {
+  if (ruleIds.length > 0) {
+    await tx.transaction.updateMany({
+      where: { userId, recurringRuleId: { in: [...ruleIds] } },
+      data: { recurringRuleId: null },
+    });
+  }
+}
+
+// Unit 4.1b: a rule's first entry, added with the rule by Repeat in Add transaction, inside the caller's
+// database transaction (lib/db/recurring-rules.ts's createRuleWithFirstEntry). Linked to the rule for its
+// own date, so unit 4.2's job never adds that date again. With its tags.
+export async function createRuleEntry(
+  tx: TxClient,
+  userId: string,
+  input: TransactionValues,
+  ruleId: string,
+): Promise<TransactionView> {
+  const { id } = await tx.transaction.create({
+    data: { userId, ...toDbData(input), recurringRuleId: ruleId, recurringOn: toDbDate(input.occurredOn) },
+    select: { id: true },
+  });
+  await linkTags(tx, userId, id, input.tags);
+  return readView(tx, userId, id);
+}
+
+// Unit 4.1b: the rule that added one of the user's transactions, for the entry's page, or null when none
+// did (or its rule was deleted). Read on its own, so the history's rows don't pay for it.
+export interface RuleLink {
+  ruleId: string;
+  unit: "day" | "week" | "month" | "year";
+  count: number;
+  startsOn: string;
+}
+
+export async function getRuleLink(userId: string, id: string): Promise<RuleLink | null> {
+  const row = await db.transaction.findFirst({
+    where: { id, userId },
+    select: { recurringRule: { select: { id: true, intervalUnit: true, intervalCount: true, startsOn: true } } },
+  });
+  const rule = row?.recurringRule ?? null;
+  return rule === null
+    ? null
+    : { ruleId: rule.id, unit: rule.intervalUnit, count: rule.intervalCount, startsOn: rule.startsOn.toISOString().slice(0, 10) };
 }

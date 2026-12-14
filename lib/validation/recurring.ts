@@ -6,10 +6,13 @@ import { todayInAppZone } from "@/lib/recurring/today";
 import { amountMessage, currencySchema, moneyShape, withCanonicalAmount } from "@/lib/validation/money";
 import {
   accountIdFieldSchema,
+  amountCheckWhen,
   categoryIdSchema,
+  checkAmount,
   descriptionSchema,
   isCalendarDate,
   latestTransactionDate,
+  transactionShape,
   transactionTypeSchema,
 } from "@/lib/validation/transaction";
 
@@ -94,24 +97,31 @@ interface ScheduleFields {
 // The checks that span fields, given the start date: a yearly rule repeats every year (Custom offers
 // days, weeks and months), and the chosen end is complete and possible. Runs even while other fields
 // fail, so one submit shows every problem.
-export function checkSchedule(value: ScheduleFields, startsOn: string | null, ctx: z.RefinementCtx): void {
+// `path` places the issues under a parent key (unit 4.1b's `repeat`).
+export function checkSchedule(
+  value: ScheduleFields,
+  startsOn: string | null,
+  ctx: z.RefinementCtx,
+  path: readonly string[] = [],
+): void {
+  const at = (field: string) => [...path, field];
   if (value.unit === "year" && typeof value.count === "number" && value.count !== 1) {
-    ctx.addIssue({ code: "custom", path: ["count"], message: YEARLY_COUNT_MESSAGE });
+    ctx.addIssue({ code: "custom", path: at("count"), message: YEARLY_COUNT_MESSAGE });
   }
   if (value.endsKind === "on") {
     const endsOn = typeof value.endsOn === "string" ? value.endsOn : "";
     if (!isCalendarDate(endsOn)) {
-      ctx.addIssue({ code: "custom", path: ["endsOn"], message: END_DATE_MESSAGE });
+      ctx.addIssue({ code: "custom", path: at("endsOn"), message: END_DATE_MESSAGE });
     } else if (startsOn !== null && endsOn < startsOn) {
-      ctx.addIssue({ code: "custom", path: ["endsOn"], message: END_BEFORE_START_MESSAGE });
+      ctx.addIssue({ code: "custom", path: at("endsOn"), message: END_BEFORE_START_MESSAGE });
     } else if (endsOn >= ENDS_ON_BEFORE) {
-      ctx.addIssue({ code: "custom", path: ["endsOn"], message: END_TOO_LATE_MESSAGE });
+      ctx.addIssue({ code: "custom", path: at("endsOn"), message: END_TOO_LATE_MESSAGE });
     }
   }
   if (value.endsKind === "after") {
     const limit = wholeNumber(value.endsAfter);
     if (limit === null || limit < OCCURRENCE_LIMIT_MIN || limit > OCCURRENCE_LIMIT_MAX) {
-      ctx.addIssue({ code: "custom", path: ["endsAfter"], message: LIMIT_MESSAGE });
+      ctx.addIssue({ code: "custom", path: at("endsAfter"), message: LIMIT_MESSAGE });
     }
   }
 }
@@ -207,3 +217,49 @@ export type RuleValues = z.output<typeof newRuleSchema>;
 
 // A rule's ID, checked before any query.
 export const ruleIdSchema = z.uuid();
+
+// Unit 4.1b: the Add transaction form's Repeat option (Question G). `repeat` is null (or left out) for a
+// plain entry, which then parses exactly as `transactionSchema`; otherwise it holds the schedule fields,
+// and the entry's Date is the rule's start. With Repeat, the Date is today or later in the app's zone
+// (Question E), and "after N times" counts this entry, so it needs at least 2. The Edit form and
+// `updateTransaction` keep `transactionSchema`, which drops `repeat`. See
+// context/feature-specs/phase-4/4.1b-repeat-option-account-rules.md, Repeat in the Add transaction dialog.
+
+export const REPEAT_FROM_TODAY_MESSAGE = "A repeating entry starts today or later.";
+export const REPEAT_LIMIT_MESSAGE = "This entry is the first; choose at least 2.";
+
+// The schedule a new Repeat starts with: every month, no end.
+export const DEFAULT_REPEAT = { unit: "month", count: 1, endsKind: "never", endsOn: "", endsAfter: "" } as const;
+
+const repeatSchema = z
+  .union([z.null(), z.object(scheduleShape)], { error: "Choose how often it repeats." })
+  .optional()
+  .transform((value) => value ?? null);
+
+export const newTransactionSchema = z
+  .object({ ...transactionShape, repeat: repeatSchema })
+  .superRefine(checkAmount, amountCheckWhen)
+  .superRefine(
+    (value, ctx) => {
+      const repeat = value.repeat as ScheduleFields | null | undefined;
+      if (repeat === null || repeat === undefined || typeof repeat !== "object") {
+        return;
+      }
+      const occurredOn = typeof value.occurredOn === "string" && isCalendarDate(value.occurredOn) ? value.occurredOn : null;
+      checkSchedule(repeat, occurredOn, ctx, ["repeat"]);
+      if (occurredOn !== null && occurredOn < todayInAppZone()) {
+        ctx.addIssue({ code: "custom", path: ["occurredOn"], message: REPEAT_FROM_TODAY_MESSAGE });
+      }
+      const limit = repeat.endsKind === "after" ? wholeNumber(repeat.endsAfter) : null;
+      if (limit === OCCURRENCE_LIMIT_MIN) {
+        ctx.addIssue({ code: "custom", path: ["repeat", "endsAfter"], message: REPEAT_LIMIT_MESSAGE });
+      }
+    },
+    { when: ({ value }) => typeof value === "object" && value !== null },
+  )
+  .transform(withCanonicalAmount)
+  .transform((value) => ({ ...value, repeat: value.repeat === null ? null : normalizeEnds(value.repeat) }));
+
+export type NewTransactionInput = z.input<typeof newTransactionSchema>;
+export type NewTransactionValues = z.output<typeof newTransactionSchema>;
+export type RepeatValues = NonNullable<NewTransactionValues["repeat"]>;

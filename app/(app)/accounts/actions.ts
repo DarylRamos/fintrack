@@ -32,7 +32,6 @@ export type AccountErrorCode =
   | "INVALID_INPUT"
   | "NOT_FOUND"
   | "IN_USE"
-  | "HAS_RULES"
   | "SAVE_FAILED"
   | "DELETE_FAILED";
 
@@ -41,8 +40,6 @@ const MESSAGES: Record<AccountErrorCode, string> = {
   INVALID_INPUT: "Check the highlighted fields.",
   NOT_FOUND: "That account no longer exists.",
   IN_USE: "Transactions use this account. Archive it first to delete it with its transactions.",
-  // Unit 4.1a; unit 4.1b deletes an account's rules with it instead.
-  HAS_RULES: "This account has recurring transactions. Delete them first.",
   SAVE_FAILED: "Couldn't save this account. Try again.",
   DELETE_FAILED: "Couldn't delete this account. Try again.",
 };
@@ -54,6 +51,8 @@ const LIMIT_MESSAGE = `You can have up to ${ACCOUNTS_MAX} accounts.`;
 
 export type AccountActionResult = ActionResult<AccountView, AccountErrorCode>;
 export type AccountChangeResult = ActionResult<null, AccountErrorCode>;
+// Archiving says how many recurring rules it paused (unit 4.1b, Question H); restoring pauses none.
+export type ArchiveResult = ActionResult<{ pausedRules: number }, AccountErrorCode>;
 
 function accountFailure(code: AccountErrorCode, fieldErrors?: FieldErrors) {
   return failure(code, MESSAGES[code], fieldErrors);
@@ -118,7 +117,7 @@ export async function updateAccount(id: unknown, input: unknown): Promise<Accoun
   return "error" in updated ? refusal(updated) : { data: updated };
 }
 
-export async function setAccountArchived(id: unknown, archived: unknown): Promise<AccountChangeResult> {
+export async function setAccountArchived(id: unknown, archived: unknown): Promise<ArchiveResult> {
   const user = await getSignedInUser();
   if (!user) {
     return accountFailure("NOT_SIGNED_IN");
@@ -132,14 +131,18 @@ export async function setAccountArchived(id: unknown, archived: unknown): Promis
     return accountFailure("INVALID_INPUT");
   }
 
-  let changed: boolean;
+  let changed: { pausedRules: number } | null;
   try {
-    changed = await accounts.setAccountArchived(user.userId, parsedId.data, parsedArchived.data);
+    changed = parsedArchived.data
+      ? await accounts.archiveAccount(user.userId, parsedId.data)
+      : (await accounts.setAccountArchived(user.userId, parsedId.data, false))
+        ? { pausedRules: 0 }
+        : null;
   } catch (error) {
     logActionError("accounts", "setAccountArchived", error);
     return accountFailure("SAVE_FAILED");
   }
-  return changed ? { data: null } : accountFailure("NOT_FOUND");
+  return changed ? { data: changed } : accountFailure("NOT_FOUND");
 }
 
 // On success it redirects, so it only ever returns an error. `options` is the dialog's checkbox and typed
@@ -175,8 +178,6 @@ export async function deleteAccount(id: unknown, options: unknown): Promise<Acco
       return accountFailure("NOT_FOUND");
     case "in-use":
       return accountFailure("IN_USE");
-    case "has-rules":
-      return accountFailure("HAS_RULES");
     case "confirm":
       return accountFailure("INVALID_INPUT", { confirmName: [CONFIRM_NAME_MESSAGE] });
   }

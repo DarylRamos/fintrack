@@ -154,3 +154,14 @@ export function nextDates(rule: RuleView): string[] {
 export const RULE_DONE_MESSAGES: Readonly<Record<string, string>> = {
   deleted: "Recurring transaction deleted.",
 };
+
+// Unit 4.1b: an entry's page says which rule added it: "Repeats every month on day 25.".
+export function repeatsLine(rule: Pick<Schedule, "unit" | "count" | "startsOn">): string {
+  const text = describeScheduleShort(rule);
+  return `Repeats ${text.charAt(0).toLowerCase()}${text.slice(1)}.`;
+}
+
+// Unit 4.1b: "1 recurring transaction", "2 recurring transactions".
+export function recurringCountText(count: number): string {
+  return count === 1 ? "1 recurring transaction" : `${count} recurring transactions`;
+}

@@ -139,11 +139,13 @@ export function AddTransactionArea({ lists, children }: { lists: TransactionForm
   }
 
   // After the entry is saved: its receipts, one at a time. Each failure is reported; none undoes the save.
-  async function savedWithReceipts(kind: ReceiptParentKind, id: string) {
+  // Unit 4.1b: an entry that repeats says how often ("Transaction added. It repeats every month.").
+  async function savedWithReceipts(kind: ReceiptParentKind, id: string, repeats?: string) {
     const label = kind === "transaction" ? "Transaction added." : "Transfer added.";
+    const repeatLine = repeats ? ` It repeats ${repeats}.` : "";
     const files = receipts.files;
     if (files.length === 0) {
-      saved(label);
+      saved(label + repeatLine);
       return;
     }
     const failed: string[] = [];
@@ -155,11 +157,14 @@ export function AddTransactionArea({ lists, children }: { lists: TransactionForm
       }
     }
     if (failed.length === 0) {
-      saved(label);
+      saved(label + repeatLine);
       return;
     }
     const count = failed.length === 1 ? "1 receipt wasn't" : `${failed.length} receipts weren't`;
-    saved(`${label.slice(0, -1)}, but ${count} uploaded. Add ${failed.length === 1 ? "it" : "them"} from the ${kind}'s page.`);
+    saved(
+      `${label.slice(0, -1)}, but ${count} uploaded. Add ${failed.length === 1 ? "it" : "them"} from the ${kind}'s page.` +
+        repeatLine,
+    );
   }
 
   const receiptsField = (idPrefix: string) => (
@@ -200,7 +205,7 @@ export function AddTransactionArea({ lists, children }: { lists: TransactionForm
               showType={false}
               {...lists}
               initial={initialValues(lists)}
-              onSaved={(id) => savedWithReceipts("transaction", id)}
+              onSaved={(id, repeats) => savedWithReceipts("transaction", id, repeats)}
               extraFields={receiptsField("transaction")}
               busyLabel={uploadLabel}
               onCancel={() => setOpen(false)}

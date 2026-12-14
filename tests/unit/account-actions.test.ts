@@ -13,6 +13,7 @@ vi.mock("@/lib/db/accounts", () => ({
   createAccount: vi.fn(),
   updateAccount: vi.fn(),
   setAccountArchived: vi.fn(),
+  archiveAccount: vi.fn(),
   deleteAccount: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ refresh: vi.fn(), revalidatePath: vi.fn() }));
@@ -78,6 +79,7 @@ beforeEach(() => {
   vi.mocked(data.createAccount).mockReset().mockResolvedValue(saved);
   vi.mocked(data.updateAccount).mockReset().mockResolvedValue(saved);
   vi.mocked(data.setAccountArchived).mockReset().mockResolvedValue(true);
+  vi.mocked(data.archiveAccount).mockReset().mockResolvedValue({ pausedRules: 0 });
   vi.mocked(data.deleteAccount).mockReset().mockResolvedValue("deleted");
   vi.mocked(refresh).mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -202,28 +204,33 @@ describe("setAccountArchived", () => {
     vi.mocked(getSignedInUser).mockResolvedValue(null);
     expect(await setAccountArchived(id, true)).toEqual(notSignedIn);
     expect(data.setAccountArchived).not.toHaveBeenCalled();
+    expect(data.archiveAccount).not.toHaveBeenCalled();
   });
 
   test("a malformed ID is NOT_FOUND, and a non-boolean is INVALID_INPUT, with no query", async () => {
     expect(await setAccountArchived("x", true)).toEqual(notFound);
     expect(await setAccountArchived(id, "yes")).toMatchObject({ error: { code: "INVALID_INPUT" } });
     expect(data.setAccountArchived).not.toHaveBeenCalled();
+    expect(data.archiveAccount).not.toHaveBeenCalled();
   });
 
-  test("archives and restores for the session's user", async () => {
-    expect(await setAccountArchived(id, true)).toEqual({ data: null });
-    expect(await setAccountArchived(id, false)).toEqual({ data: null });
-    expect(data.setAccountArchived).toHaveBeenNthCalledWith(1, user.userId, id, true);
-    expect(data.setAccountArchived).toHaveBeenNthCalledWith(2, user.userId, id, false);
+  test("archives (saying how many recurring rules it paused, unit 4.1b) and restores for the session's user", async () => {
+    vi.mocked(data.archiveAccount).mockResolvedValue({ pausedRules: 2 });
+    expect(await setAccountArchived(id, true)).toEqual({ data: { pausedRules: 2 } });
+    expect(await setAccountArchived(id, false)).toEqual({ data: { pausedRules: 0 } });
+    expect(data.archiveAccount).toHaveBeenCalledWith(user.userId, id);
+    expect(data.setAccountArchived).toHaveBeenCalledExactlyOnceWith(user.userId, id, false);
   });
 
   test("a missing or other user's account is NOT_FOUND", async () => {
+    vi.mocked(data.archiveAccount).mockResolvedValue(null);
     vi.mocked(data.setAccountArchived).mockResolvedValue(false);
     expect(await setAccountArchived(id, true)).toEqual(notFound);
+    expect(await setAccountArchived(id, false)).toEqual(notFound);
   });
 
   test("a failure returns SAVE_FAILED with safe logging", async () => {
-    vi.mocked(data.setAccountArchived).mockRejectedValue(dbError());
+    vi.mocked(data.archiveAccount).mockRejectedValue(dbError());
     expect(await setAccountArchived(id, true)).toMatchObject({ error: { code: "SAVE_FAILED" } });
     expect(logged()).toContain("[accounts] setAccountArchived failed: PrismaClientKnownRequestError (P1001)");
   });

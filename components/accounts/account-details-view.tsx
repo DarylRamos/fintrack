@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArchiveRestore, ListFilter, Pencil, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ListFilter, Pencil, Repeat, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -9,6 +9,7 @@ import { setAccountArchived } from "@/app/(app)/accounts/actions";
 import { FormAlert } from "@/components/auth/form-alert";
 import { NO_RATE_AVAILABLE } from "@/components/money/conversion-text";
 import { ConvertedAmount } from "@/components/money/converted-amount";
+import { recurringCountText } from "@/components/recurring/recurring-text";
 import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-parts";
 import { settingsDangerButtonClass, settingsOutlineButtonClass } from "@/components/settings/styles";
 import { StatusToast, useStatusMessage } from "@/components/status/status-message";
@@ -16,12 +17,14 @@ import { ACCOUNT_KIND_ICONS, ACCOUNT_KIND_LABELS } from "@/lib/accounts/kinds";
 import { EMPTY_FILTERS } from "@/lib/validation/history";
 import { historyHref } from "@/lib/history/params";
 import type { AccountView } from "@/lib/db/accounts";
+import type { AccountRuleCounts } from "@/lib/db/recurring-rules";
 import type { ConvertedFigure } from "@/lib/fx/conversion";
 import { currencyName, isSupportedCurrency, type CurrencyCode } from "@/lib/money/currencies";
 import { cn } from "@/lib/utils";
 
 import { AccountFormDialog } from "./account-form-dialog";
 import { accountActions, accountMoney, transactionCountText } from "./account-text";
+import { ArchiveAccountDialog, archivedMessage } from "./archive-account-dialog";
 import { DeleteAccountDialog } from "./delete-account-dialog";
 
 // An account's own page (owner's UI change of 2026-11-29; the actions were a row menu in unit 2.4): a
@@ -39,19 +42,27 @@ const buttonWidth = "w-full sm:w-auto";
 
 export const ARCHIVE_FIRST_HINT = "To delete this account, archive it first.";
 
+const NO_RULES: AccountRuleCounts = { total: 0, active: 0 };
+
+const linkClass =
+  "rounded-sm font-medium text-ink underline underline-offset-4 hover:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none";
+
 export function AccountDetailsView({
   account,
   preferredCurrency,
   converted,
+  rules = NO_RULES,
 }: {
   account: AccountView;
   preferredCurrency: CurrencyCode;
   converted: ConvertedFigure;
+  // Unit 4.1b: its recurring rules (all, and active ones).
+  rules?: AccountRuleCounts;
 }) {
   const router = useRouter();
   const { message, messageKey, show } = useStatusMessage();
   const [error, setError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | "archive" | null>(null);
   const [busy, setBusy] = useState(false);
   const [, startTransition] = useTransition();
   const actions = accountActions(account);
@@ -67,7 +78,7 @@ export function AccountDetailsView({
     });
   }
 
-  function open(next: "edit" | "delete") {
+  function open(next: "edit" | "delete" | "archive") {
     show(null);
     setError(null);
     setDialog(next);
@@ -80,6 +91,7 @@ export function AccountDetailsView({
     void setAccountArchived(account.id, archive).then(
       (result) => {
         if ("error" in result) {
+          setDialog(null);
           setError(result.error.message);
           startTransition(() => {
             setBusy(false);
@@ -87,10 +99,11 @@ export function AccountDetailsView({
           });
           return;
         }
-        done(archive ? "Account archived." : "Account restored.");
+        done(archive ? archivedMessage(result.data.pausedRules) : "Account restored.");
       },
       () => {
         // The request itself failed (offline, for example).
+        setDialog(null);
         setBusy(false);
         setError("Couldn't save this account. Try again.");
       },
@@ -124,7 +137,8 @@ export function AccountDetailsView({
             <button
               type="button"
               disabled={busy}
-              onClick={() => setArchived(true)}
+              // Unit 4.1b (Question H): active recurring transactions get a notice first.
+              onClick={() => (rules.active > 0 ? open("archive") : setArchived(true))}
               className={cn(settingsOutlineButtonClass, buttonWidth)}
             >
               <Archive className="size-4" aria-hidden="true" />
@@ -195,6 +209,26 @@ export function AccountDetailsView({
           <p className="border-t border-line pt-4 text-xs text-ink-muted">{ARCHIVE_FIRST_HINT}</p>
         ) : null}
       </DetailCard>
+      {rules.total > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
+          <Repeat className="size-4 shrink-0" aria-hidden="true" />
+          <Link href="/transactions/recurring" className={linkClass}>
+            {recurringCountText(rules.total)}
+          </Link>
+        </p>
+      ) : null}
+      <ArchiveAccountDialog
+        name={account.name}
+        activeRules={rules.active}
+        open={dialog === "archive"}
+        pending={busy}
+        onOpenChange={(next) => {
+          if (!next) {
+            setDialog(null);
+          }
+        }}
+        onArchive={() => setArchived(true)}
+      />
       <AccountFormDialog
         open={dialog === "edit"}
         onOpenChange={(next) => {
@@ -209,6 +243,7 @@ export function AccountDetailsView({
       <DeleteAccountDialog
         open={dialog === "delete"}
         account={account}
+        ruleCount={rules.total}
         onOpenChange={(next) => {
           if (!next) {
             setDialog(null);

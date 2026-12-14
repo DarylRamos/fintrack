@@ -1,12 +1,21 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { AccountDetailsView } from "@/components/accounts/account-details-view";
+import { archivedMessage, archiveNotice } from "@/components/accounts/archive-account-dialog";
+import { DeleteAccountContent, rulesDeletedText } from "@/components/accounts/delete-account-dialog";
 import { RecurringLink } from "@/components/recurring/recurring-link";
 import { endsText, nextDates, ruleRowLabel, ruleStateText, ruleSummary, schedulePreview } from "@/components/recurring/recurring-text";
 import { RuleDetailsView } from "@/components/recurring/rule-details-view";
 import { RuleForm } from "@/components/recurring/rule-form";
 import { RuleListView } from "@/components/recurring/rule-list-view";
+import { TransactionDetailsView } from "@/components/transactions/transaction-details-view";
+import { TransactionForm } from "@/components/transactions/transaction-form";
+import { Dialog } from "@/components/ui/dialog";
+import type { AccountView } from "@/lib/db/accounts";
 import type { RuleView } from "@/lib/db/recurring-rules";
+
+import { transactionView } from "./transfer-fixtures";
 
 // Unit 4.1a: the Recurring page, a rule's page and the rule form, rendered with react-dom/server in Vitest's
 // node environment (code-standards.md). See context/feature-specs/phase-4/4.1a-recurring-rules.md, Where it
@@ -194,5 +203,128 @@ describe("the rule form", () => {
     expect(html).toContain("Next: 10 Apr 2027, 10 May 2027, 10 Jun 2027");
     expect(html).toContain("Add recurring transaction");
     expect(html).toContain("aria-live=\"polite\"");
+  });
+});
+
+// Unit 4.1b: the Repeat option, the entry page's line, and accounts with recurring rules.
+describe("Repeat in Add transaction (unit 4.1b)", () => {
+  const entry = {
+    type: "expense" as const,
+    amount: "",
+    currency: "SGD" as const,
+    occurredOn: "2027-04-10",
+    description: "",
+    accountId: account.id,
+    categoryId: "",
+    tags: [],
+  };
+  const formLists = { ...lists, tagSuggestions: [] };
+
+  test("off: the checkbox and its helper, no schedule fields", () => {
+    const html = renderToStaticMarkup(
+      <TransactionForm mode="new" {...formLists} initial={entry} onSaved={() => {}} onCancel={() => {}} />,
+    );
+    expect(html).toContain('id="transaction-repeat"');
+    expect(html).toContain("Repeat");
+    expect(html).toContain("Tags and receipts stay with this entry; later entries get the rest.");
+    expect(html).not.toContain('id="transaction-repeat-repeats"');
+  });
+
+  test("on: the schedule fields under it, and the preview counts this entry as the first", () => {
+    const html = renderToStaticMarkup(
+      <TransactionForm
+        mode="new"
+        {...formLists}
+        initial={{ ...entry, repeat: { unit: "month", count: 1, endsKind: "after", endsOn: "", endsAfter: "3" } }}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(html).toContain('id="transaction-repeat-repeats"');
+    expect(html).toContain('name="repeat.endsKind"');
+    expect(html).toContain("Next: 10 May 2027, 10 Jun 2027");
+    expect(html).toContain("Last on 10 Jun 2027 if never paused.");
+  });
+
+  test("the Edit dialog has no Repeat", () => {
+    const html = renderToStaticMarkup(
+      <TransactionForm mode="edit" id="t1" {...formLists} initial={entry} onSaved={() => {}} onCancel={() => {}} />,
+    );
+    expect(html).not.toContain("repeat");
+  });
+});
+
+describe("an entry's page (unit 4.1b)", () => {
+  const props = {
+    categories: [],
+    tagSuggestions: [],
+    accounts: [],
+    preferredCurrency: "SGD" as const,
+    receipts: [],
+    converted: { kind: "same" as const },
+  };
+
+  test("an entry added by a rule says so and links to it", () => {
+    const html = renderToStaticMarkup(
+      <TransactionDetailsView
+        transaction={transactionView()}
+        {...props}
+        ruleLink={{ ruleId: rent.id, unit: "month", count: 1, startsOn: "2027-01-31" }}
+      />,
+    );
+    expect(html).toContain("Repeats every month on day 31.");
+    expect(html).toContain(`href="/transactions/recurring/${rent.id}"`);
+    expect(html).toContain("View recurring transaction");
+  });
+
+  test("without a rule (or after its rule was deleted) there is no line", () => {
+    const html = renderToStaticMarkup(<TransactionDetailsView transaction={transactionView()} {...props} ruleLink={null} />);
+    expect(html).not.toContain("Repeats");
+    expect(html).not.toContain("View recurring transaction");
+  });
+});
+
+describe("accounts with recurring rules (unit 4.1b)", () => {
+  const cash: AccountView = {
+    id: account.id,
+    name: "Cash",
+    kind: "cash",
+    currency: "SGD",
+    openingBalance: "0.00",
+    balance: "0.00",
+    archived: false,
+    transactionCount: 0,
+    transferCount: 0,
+  };
+
+  test("the archive notice and status", () => {
+    expect(archiveNotice(1)).toBe("It has 1 active recurring transaction. Archiving pauses it; nothing more is added to this account.");
+    expect(archiveNotice(2)).toBe(
+      "It has 2 active recurring transactions. Archiving pauses them; nothing more is added to this account.",
+    );
+    expect(archivedMessage(0)).toBe("Account archived.");
+    expect(archivedMessage(2)).toBe("Account archived. 2 recurring transactions paused.");
+  });
+
+  test("the account's page links to its rules", () => {
+    const html = renderToStaticMarkup(
+      <AccountDetailsView account={cash} preferredCurrency="SGD" converted={{ kind: "same" }} rules={{ total: 2, active: 1 }} />,
+    );
+    expect(html).toContain('href="/transactions/recurring"');
+    expect(html).toContain("2 recurring transactions");
+    const none = renderToStaticMarkup(<AccountDetailsView account={cash} preferredCurrency="SGD" converted={{ kind: "same" }} />);
+    expect(none).not.toContain("recurring transaction");
+  });
+
+  test("the delete dialog names the rules that go with it", () => {
+    expect(rulesDeletedText(0)).toBeNull();
+    expect(rulesDeletedText(1)).toBe("Its recurring transaction is deleted too.");
+    expect(rulesDeletedText(2)).toBe("Its 2 recurring transactions are deleted too.");
+    const html = renderToStaticMarkup(
+      <Dialog open>
+        <DeleteAccountContent account={cash} ruleCount={2} onCancel={() => {}} onPendingChange={() => {}} />
+      </Dialog>,
+    );
+    expect(html).toContain("Its 2 recurring transactions are deleted too.");
   });
 });

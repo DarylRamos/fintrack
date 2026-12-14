@@ -450,6 +450,9 @@ filters and paging; rows are unchanged.
   side missing); the transfer, its two sides and its fee go together.
 - **A fee's page:** as any transaction's, with no Edit or Delete; under the card, "This fee belongs to a
   transfer." (`ArrowLeftRight`) and a **View transfer** link.
+- **An entry added by a recurring rule** (unit 4.1b): under its cards, a muted `text-sm` line, "Repeats
+  every month on day 25." (`Repeat`), and a **View recurring transaction** link to the rule's page. An
+  entry whose rule was deleted shows nothing. History rows don't change.
 - **Escape in the transaction dialogs:** with the tag suggestions open, Escape closes only the list; the
   dialog and the draft stay. Escape again closes the dialog.
 - **Transaction page** (`/transactions/<id>`, owner's UI change of 2026-11-29; the old `/edit` address
@@ -481,6 +484,14 @@ filters and paging; rows are unchanged.
   muted suffix inside its right edge; no suffix and the placeholder 0.00 until an account is chosen.
 - **Date:** a native `<input type="date">` styled as the inputs (`w-56` from `sm`), so phones use their own
   picker. A new transaction starts at the browser's today.
+- **Repeat** (unit 4.1b, Question G; the Add dialog's Expense and Income tabs only, never Edit or
+  Transfer): a native checkbox after Date (a 44px row on phones), off by default, with the muted `text-xs`
+  helper "Tags and receipts stay with this entry; later entries get the rest." Ticked, the Recurring
+  page's schedule fields follow (Repeats, Custom, Ends and the preview, IDs `transaction-repeat-*`); the
+  Date is the start, so there is no Starts on, and the preview counts this entry as the first. Unticking
+  keeps what was typed for the next tick; the fields stay when switching between Expense and Income.
+  Messages: "A repeating entry starts today or later." (Date) and "This entry is the first; choose at
+  least 2." (After). Status: "Transaction added. It repeats every month on day 25."
 - **Description:** placeholder "What was it for?", at most 100 characters.
 - **Category** (unit 2.3, optional): the Account select's style (`NativeSelect`, `selectClass`), full width
   on phones and `w-72` from `sm`, so phones use their own picker. **No category** first, then the chosen
@@ -609,6 +620,8 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
   Currency ("SGD – Singapore Dollar"), Opening balance and Transactions ("12 transactions"; transfers are
   never counted on Accounts, unit 2.5's Question E). An active account with transactions or transfers
   shows "To delete this account, archive it first." under a divider in the card. Status: "Changes saved.", "Account archived.", "Account restored.", shown with the refreshed page.
+  Unit 4.1b: an account with recurring transactions shows, under the card, a muted `text-sm` line with a
+  `Repeat` icon and a link, "2 recurring transactions", to the Recurring page.
   The tab title is "Account", never the name. No list of the account's transactions (unit 2.6's
   filters).
 - **Empty state:** "No accounts yet. Add the cash, cards and bank accounts you pay with." and **Add
@@ -629,7 +642,15 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
   button **Delete account**; checked, the note says its income, expenses, fees and its side of each
   transfer are deleted for good while the other accounts keep their balances, and the button reads
   **Delete account and transactions**. Either button stays disabled until the name matches, ignoring case
-  and surrounding spaces. **Cancel** keeps the account; a delete goes back to the list.
+  and surrounding spaces. **Cancel** keeps the account; a delete goes back to the list. Unit 4.1b: with
+  recurring transactions, the description adds "Its 2 recurring transactions are deleted too." ("Its
+  recurring transaction is deleted too." for one), whichever delete is chosen.
+- **Archive notice** (unit 4.1b, Question H): **Archive** on an account with active recurring transactions
+  (running, with a next date) first opens a `Dialog` (`rounded-xl`, `sm:max-w-sm`): "Archive <name>?",
+  "It has 2 active recurring transactions. Archiving pauses them; nothing more is added to this account.",
+  **Cancel** and the primary **Archive** ("Archiving…" with a spinner). Without active ones, Archive acts at
+  once. Status: "Account archived. 2 recurring transactions paused." **Restore** resumes nothing; each rule
+  is resumed on its own page.
 
 ### Status Pages (404 and Error)
 
