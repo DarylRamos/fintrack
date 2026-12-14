@@ -20,7 +20,7 @@ import { amountPlaceholder } from "@/lib/money/format";
 // lib/validation/money.ts's `moneyShape` (fields named `amount` and `currency`). The form chooses the
 // starting currency; unit 2.2 starts with the preferred one. What was typed is never reformatted; the
 // schema accepts grouped and ungrouped numbers. See
-// context/feature-specs/2.1-money-module-amount-currency-fields.md, The fields.
+// context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, The fields.
 //
 // Amount only (unit 2.4, the transaction form): with `currencySuffix`, there is no Currency select; the
 // form sets `currency` itself (from the chosen account), and the code shows inside the field's right

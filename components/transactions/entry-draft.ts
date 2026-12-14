@@ -8,7 +8,7 @@ export type AccountOption = Pick<AccountView, "id" | "name" | "currency" | "arch
 // What the Add transaction dialog's tabs share (unit 2.5, Question A): switching between Expense or
 // Income and Transfer carries the account (Account ↔ From), the amount and the date across. Every other
 // field stays with its own form, which stays mounted (hidden) while another tab shows, so it comes back
-// when its tab does. See context/feature-specs/2.5-transfers.md, Add transaction dialog.
+// when its tab does. See context/feature-specs/phase-2/2.5-transfers.md, Add transaction dialog.
 
 export interface EntryDraft {
   accountId: string;

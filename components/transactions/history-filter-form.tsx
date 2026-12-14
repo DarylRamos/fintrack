@@ -29,7 +29,7 @@ import {
 // The history's filter fields, shown in the Filters sheet (history-filters.tsx, which holds the draft and
 // applies it). A select or a complete date applies when it changes, Search on Enter or when it loses
 // focus. Apart from the sheet so it can be render-tested directly (the sheet's content is portalled). See
-// context/feature-specs/2.6-transaction-history-filters.md, Pages and UI.
+// context/feature-specs/phase-2/2.6-transaction-history-filters.md, Pages and UI.
 
 export const FILTER_FORM_ID = "history-filters";
 

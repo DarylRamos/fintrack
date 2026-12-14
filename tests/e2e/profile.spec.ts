@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
 
-// The Profile page (unit 1.5). See context/feature-specs/1.5-profile-and-preferred-currency.md, step 6.
+// The Profile page (unit 1.5). See context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, step 6.
 // The signed-out test runs everywhere, including CI. The signed-in ones use the development test
 // account; saving runs at desktop width only (the desktop and phone runs share the account), and the
 // account's previous values are put back afterwards, even if a step fails.

@@ -13,7 +13,7 @@ import {
 
 // The transaction schema shared by the form and the actions (unit 2.2). "Today" is fixed at
 // 27 Nov 2026 (local time) so the date limits are exact. See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, Validation.
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, Validation.
 
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ["Date"] });

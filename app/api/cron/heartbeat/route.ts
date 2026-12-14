@@ -3,7 +3,7 @@ import { checkDatabase } from "@/lib/db/health";
 
 // The daily heartbeat, run by the `heartbeat` schedule in vercel.json. It checks the CRON_SECRET,
 // then runs a read-only SELECT 1. It changes nothing, so a repeated run is harmless. See
-// context/feature-specs/0.6-vercel-deployment-daily-cron.md.
+// context/feature-specs/phase-0/0.6-vercel-deployment-daily-cron.md.
 
 const noStore = { "Cache-Control": "no-store" };
 

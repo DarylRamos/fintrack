@@ -14,7 +14,7 @@ export type EmailNextPath = "/dashboard" | "/reset-password";
 
 // Where sign-in returns to: any same-origin app page, as path and query only. Separate from
 // safeNextPath, whose email-link allowlist is unchanged. Anything else falls back to the dashboard.
-// See context/feature-specs/1.2a-route-protection-session-helpers.md, Return to the Requested Page.
+// See context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md, Return to the Requested Page.
 const RETURN_PATH_MAX_LENGTH = 2048;
 // Only used to resolve the value; a result on any other origin is refused.
 const PLACEHOLDER_ORIGIN = "http://fintrack.invalid";
@@ -108,7 +108,7 @@ export function emailRedirectUrl(origin: string | null | undefined, next: EmailN
 // The `redirect_to` for Google sign-in: `/auth/callback` on the app's own origin, with `next` already
 // passed through safeReturnPath (the callback checks it again). Supabase only follows it when it
 // matches the project's Redirect URLs. Returns null when the origin is missing or isn't an http(s)
-// URL. See context/feature-specs/1.3-google-sign-in.md.
+// URL. See context/feature-specs/phase-1/1.3-google-sign-in.md.
 export function oauthRedirectUrl(origin: string | null | undefined, next: unknown): string | null {
   return returnUrl(origin, "/auth/callback", safeReturnPath(next));
 }

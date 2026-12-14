@@ -19,7 +19,7 @@ import { TransactionListView } from "./transaction-list-view";
 // lists, read in parallel with the Add dialog's (owner's UI change of 2026-11-30), so the history query
 // only ever sees the user's own IDs; then one page of the history is read (in parallel with the lists
 // when the address holds no ID). A new transaction never lists an archived account (unit 2.4). See
-// context/feature-specs/2.6-transaction-history-filters.md, Pages and UI. Unit 3.3: the totals of the
+// context/feature-specs/phase-2/2.6-transaction-history-filters.md, Pages and UI. Unit 3.3: the totals of the
 // matching incomes and expenses (every page, not just this one), read with the page and converted into the
 // preferred currency at each entry's date's rate.
 async function TransactionHistory({ searchParams }: { searchParams: Promise<SearchParamsRecord> }) {
@@ -74,6 +74,7 @@ function TransactionListSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-hidden="true">
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
+        <Skeleton className="h-11 w-full rounded-lg sm:h-9 sm:w-28" />
         <Skeleton className="h-11 w-full rounded-lg sm:h-9 sm:w-40" />
       </div>
       <div className="flex items-center justify-between gap-3">

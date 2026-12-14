@@ -21,7 +21,7 @@ import { AccountsTotal } from "./accounts-total";
 // `router.refresh()`, which re-reads the list on the server while this component keeps its state (the
 // actions don't refresh, Server Actions); the status and the refreshed list are one transition, so the
 // message appears with the new row. Deleting on an account's page redirects here with `?done=`. Unit 3.3:
-// above the list, the active accounts' total in the preferred currency, with the rate date. See context/feature-specs/2.4-accounts.md,
+// above the list, the active accounts' total in the preferred currency, with the rate date. See context/feature-specs/phase-2/2.4-accounts.md,
 // Pages and UI. Messages show as the lower-right pop-up (owner's UI change of 2026-11-30).
 
 export const ACCOUNT_DONE_MESSAGES: Readonly<Record<string, string>> = {

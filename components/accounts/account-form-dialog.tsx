@@ -31,7 +31,7 @@ import { ACCOUNT_NAME_MAX_LENGTH, accountSchema, type AccountInput } from "@/lib
 // The content is portalled, but React still bubbles its `submit` event up the component tree to an
 // enclosing transaction form, so the dialog's form stops it. On success it hands the saved account to
 // `onSaved`; the caller refreshes or adds it to its own list (no server refresh, Server Actions). See
-// context/feature-specs/2.4-accounts.md, Pages and UI.
+// context/feature-specs/phase-2/2.4-accounts.md, Pages and UI.
 
 export interface AccountFormDialogProps {
   open: boolean;

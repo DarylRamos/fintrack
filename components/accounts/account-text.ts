@@ -4,7 +4,7 @@ import { isSupportedCurrency } from "@/lib/money/currencies";
 import { formatMoney } from "@/lib/money/format";
 
 // The Accounts page's wording (unit 2.4), kept apart from the components so it is unit-tested directly.
-// No hooks or data access. See context/feature-specs/2.4-accounts.md, Pages and UI.
+// No hooks or data access. See context/feature-specs/phase-2/2.4-accounts.md, Pages and UI.
 
 // "No transactions", "1 transaction", "12 transactions".
 export function transactionCountText(count: number): string {

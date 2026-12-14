@@ -9,7 +9,7 @@ import { RECEIPT_TYPES, type ReceiptType, SNIFF_BYTES } from "@/lib/validation/a
 // (supabase/storage-receipts.sql). Paths are worked out here from the user ID, the receipt's ID and its
 // type; nothing a user sent ever becomes part of one. Errors are logged by name, status and Storage
 // code only: never paths, file names, signed URLs, tokens or contents. See
-// context/feature-specs/2.7-receipt-attachments.md, Data Layer.
+// context/feature-specs/phase-2/2.7-receipt-attachments.md, Data Layer.
 
 export const RECEIPTS_BUCKET = "receipts";
 

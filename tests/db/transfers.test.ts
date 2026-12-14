@@ -40,7 +40,7 @@ import { insertAccount } from "./fixtures";
 // Transfers on CI's throwaway Postgres (unit 2.5): the data layer, balances, deleting an account with or
 // without its history, the cross-user test (success criterion 9), and the database's own guards in raw
 // SQL (pg). Fresh random user IDs keep it independent of other runs. See
-// context/feature-specs/2.5-transfers.md, Tests.
+// context/feature-specs/phase-2/2.5-transfers.md, Tests.
 
 vi.mock("server-only", () => ({}));
 

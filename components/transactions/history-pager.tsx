@@ -12,7 +12,7 @@ import { historyRangeText } from "./history-text";
 // there is more than one page. Plain links, so each page is its own entry in the tab's history (Back
 // returns to the previous page of rows) and following one scrolls to the top. A missing end is a
 // disabled button, not a link. No hooks, so it is render-tested directly. See
-// context/feature-specs/2.6-transaction-history-filters.md, Pages and UI.
+// context/feature-specs/phase-2/2.6-transaction-history-filters.md, Pages and UI.
 
 const pagerButtonClass = cn(settingsOutlineButtonClass, "min-w-11 px-3 sm:px-3");
 

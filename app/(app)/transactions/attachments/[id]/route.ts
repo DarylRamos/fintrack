@@ -12,7 +12,7 @@ import { attachmentIdSchema } from "@/lib/validation/attachment";
 // "Open in new tab" / "Open PDF" links point here. A missing or another user's receipt is a plain 404,
 // the same for both. The proxy already sends a signed-out browser to sign-in; this checks again, as
 // every data endpoint does. Never logs the ID, path or link. See
-// context/feature-specs/2.7-receipt-attachments.md, Server Actions and the Open Route.
+// context/feature-specs/phase-2/2.7-receipt-attachments.md, Server Actions and the Open Route.
 
 function noStore(response: NextResponse): NextResponse {
   response.headers.set("Cache-Control", "no-store");

@@ -23,7 +23,7 @@ import {
 // source (Question A), so rates are the ECB's published digits, one date per publication, weekdays
 // only and never revised. Every answer is checked before use; anything unexpected is refused, never
 // repaired. Requests hold only dates and currency codes, never user data. Errors carry only a kind and
-// a status. See context/feature-specs/3.1-fx-provider-frankfurter-adapter.md.
+// a status. See context/feature-specs/phase-3/3.1-fx-provider-frankfurter-adapter.md.
 
 export const FRANKFURTER_RATES_URL = "https://api.frankfurter.dev/v2/rates";
 export const FRANKFURTER_SOURCE = "frankfurter-ecb";

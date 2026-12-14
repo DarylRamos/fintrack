@@ -9,7 +9,7 @@ import { receiptPath, removeFiles } from "@/lib/storage/receipts";
 // gone counts as removed. It never throws: a failure is logged and the rows wait for the next run, which
 // comes after the next removal, delete or upload. There is no scheduled job, because a job has no user
 // session and the app has no secret key (code-standards.md). See
-// context/feature-specs/2.7-receipt-attachments.md, Data Layer.
+// context/feature-specs/phase-2/2.7-receipt-attachments.md, Data Layer.
 export async function removeLeftoverFiles(userId: string): Promise<void> {
   try {
     const removable = await listRemovable(userId);

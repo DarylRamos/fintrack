@@ -3,7 +3,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 // Google sign-in (unit 1.3), signed out, at both widths; runs in CI. The real Google flow is checked
 // by hand. Pressing the button is stopped at Supabase's authorize URL: the request is aborted, so
 // nothing leaves the machine. Locally the build may use the development project's URL, and in CI a
-// placeholder; the pattern matches both. See context/feature-specs/1.3-google-sign-in.md.
+// placeholder; the pattern matches both. See context/feature-specs/phase-1/1.3-google-sign-in.md.
 
 const AUTHORIZE = "**/auth/v1/authorize**";
 const GOOGLE_MESSAGE = "Google sign-in didn't finish. Try again, or use your email and password.";

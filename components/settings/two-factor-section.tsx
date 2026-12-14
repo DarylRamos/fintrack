@@ -28,7 +28,7 @@ import { TwoFactorCodeForm } from "./two-factor-code-form";
 // The "Two-factor authentication" row of Settings → Security (unit 1.4): off, setting up (QR code,
 // setup key, code), or on (with a turn-off dialog that asks for a current code). The setup key is
 // held only in this component's state; it is never part of the page's server render. See
-// context/feature-specs/1.4-authenticator-app-2fa.md, Flows and UI.
+// context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, Flows and UI.
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 

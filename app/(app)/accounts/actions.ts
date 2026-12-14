@@ -25,9 +25,15 @@ import {
 // `refresh()`: the transaction form's fresh key (unit 2.3) would reset a half-filled form when its New
 // account dialog saves, so the account pages call `router.refresh()` themselves and the transaction form
 // adds the returned account to its own list. Never logs account names, balances or IDs. See
-// context/feature-specs/2.4-accounts.md, Server Actions.
+// context/feature-specs/phase-2/2.4-accounts.md, Server Actions.
 
-export type AccountErrorCode = "NOT_SIGNED_IN" | "INVALID_INPUT" | "NOT_FOUND" | "IN_USE" | "SAVE_FAILED" | "DELETE_FAILED";
+export type AccountErrorCode =
+  | "NOT_SIGNED_IN"
+  | "INVALID_INPUT"
+  | "NOT_FOUND"
+  | "IN_USE"
+  | "SAVE_FAILED"
+  | "DELETE_FAILED";
 
 const MESSAGES: Record<AccountErrorCode, string> = {
   NOT_SIGNED_IN: "Your session has ended. Sign in again.",
@@ -39,11 +45,14 @@ const MESSAGES: Record<AccountErrorCode, string> = {
 };
 
 const DUPLICATE_NAME_MESSAGE = "You already have an account called that.";
-const CURRENCY_IN_USE_MESSAGE = "Transactions or transfers use this account, so its currency can't change.";
+const CURRENCY_IN_USE_MESSAGE =
+  "Transactions, transfers or recurring transactions use this account, so its currency can't change.";
 const LIMIT_MESSAGE = `You can have up to ${ACCOUNTS_MAX} accounts.`;
 
 export type AccountActionResult = ActionResult<AccountView, AccountErrorCode>;
 export type AccountChangeResult = ActionResult<null, AccountErrorCode>;
+// Archiving says how many recurring rules it paused (unit 4.1b, Question H); restoring pauses none.
+export type ArchiveResult = ActionResult<{ pausedRules: number }, AccountErrorCode>;
 
 function accountFailure(code: AccountErrorCode, fieldErrors?: FieldErrors) {
   return failure(code, MESSAGES[code], fieldErrors);
@@ -108,7 +117,7 @@ export async function updateAccount(id: unknown, input: unknown): Promise<Accoun
   return "error" in updated ? refusal(updated) : { data: updated };
 }
 
-export async function setAccountArchived(id: unknown, archived: unknown): Promise<AccountChangeResult> {
+export async function setAccountArchived(id: unknown, archived: unknown): Promise<ArchiveResult> {
   const user = await getSignedInUser();
   if (!user) {
     return accountFailure("NOT_SIGNED_IN");
@@ -122,14 +131,18 @@ export async function setAccountArchived(id: unknown, archived: unknown): Promis
     return accountFailure("INVALID_INPUT");
   }
 
-  let changed: boolean;
+  let changed: { pausedRules: number } | null;
   try {
-    changed = await accounts.setAccountArchived(user.userId, parsedId.data, parsedArchived.data);
+    changed = parsedArchived.data
+      ? await accounts.archiveAccount(user.userId, parsedId.data)
+      : (await accounts.setAccountArchived(user.userId, parsedId.data, false))
+        ? { pausedRules: 0 }
+        : null;
   } catch (error) {
     logActionError("accounts", "setAccountArchived", error);
     return accountFailure("SAVE_FAILED");
   }
-  return changed ? { data: null } : accountFailure("NOT_FOUND");
+  return changed ? { data: changed } : accountFailure("NOT_FOUND");
 }
 
 // On success it redirects, so it only ever returns an error. `options` is the dialog's checkbox and typed

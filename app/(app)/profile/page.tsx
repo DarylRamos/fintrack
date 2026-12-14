@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 // The user's display name and preferred currency (unit 1.5). See
-// context/feature-specs/1.5-profile-and-preferred-currency.md.
+// context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md.
 export default function ProfilePage() {
   return (
     <div className="flex flex-col gap-6">

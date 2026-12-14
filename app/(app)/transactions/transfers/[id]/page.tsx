@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 // so the sidebar keeps Transactions active and the phone Back button needs no change. The static
 // `transfers` segment wins over `[id]`; /transactions/transfers alone answers 404. The ID is runtime data
 // under Cache Components, so it is read inside the details' Suspense boundary. See
-// context/feature-specs/2.5-transfers.md, Transfer page.
+// context/feature-specs/phase-2/2.5-transfers.md, Transfer page.
 export default function TransferPage({ params }: PageProps<"/transactions/transfers/[id]">) {
   return (
     <div className="flex flex-col gap-6">

@@ -15,7 +15,7 @@ import {
 // Turning authenticator-app 2FA on and off (unit 1.4). Each action is a public endpoint: it
 // validates its input, requires a session that has finished 2FA, and acts only on a factor that
 // Supabase lists for this user. Codes, setup keys, QR codes and factor IDs are never logged. See
-// context/feature-specs/1.4-authenticator-app-2fa.md, Flows.
+// context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, Flows.
 
 export type SettingsActionResult<T> = { data: T } | AuthActionResult;
 

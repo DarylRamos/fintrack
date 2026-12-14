@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { failure, logActionError } from "@/lib/actions/result";
 
 // The result shape and safe logging shared by the data Server Actions (unit 2.2). See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, Server Actions.
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, Server Actions.
 
 afterEach(() => {
   vi.restoreAllMocks();

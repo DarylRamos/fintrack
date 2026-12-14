@@ -10,7 +10,7 @@ import { errorDigest } from "@/components/status-page/status-page";
 
 // The 404 and error pages' content (unit 1.2b). There is no browser test of the error page (the owner
 // chose no on-demand error route), so these also prove an error's message never reaches the page.
-// See context/feature-specs/1.2b-http-error-pages.md.
+// See context/feature-specs/phase-1/1.2b-http-error-pages.md.
 
 // next/font only works inside the Next.js build.
 vi.mock("@/app/fonts", () => ({ fontVariables: "font-vars" }));

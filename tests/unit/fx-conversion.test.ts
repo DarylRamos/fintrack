@@ -4,7 +4,7 @@ import { convertBalances, convertHistoryTotals, convertLatest, convertOnDate } f
 
 import { fakeLookup, NOW, TABLE } from "./fx-rate-lookup-fake";
 
-// Unit 3.3: the figures the pages show. See context/feature-specs/3.3-conversion-consolidated-totals.md,
+// Unit 3.3: the figures the pages show. See context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md,
 // Design.
 
 const lookup = () => fakeLookup(TABLE);

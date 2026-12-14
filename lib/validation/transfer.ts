@@ -8,7 +8,7 @@ import { occurredOnSchema } from "@/lib/validation/transaction";
 // A transfer's fields (unit 2.5), shared by the Transfer tab (browser) and the transfer actions (server).
 // Holds no secrets. The form sets each currency from the chosen account; whether each account is the
 // user's own, in that currency, is the data layer's check (the composite foreign keys), since the schema
-// can't know. See context/feature-specs/2.5-transfers.md, Validation.
+// can't know. See context/feature-specs/phase-2/2.5-transfers.md, Validation.
 
 export const TRANSFER_NOTE_MAX_LENGTH = 100;
 

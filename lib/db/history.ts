@@ -15,7 +15,7 @@ import { getTransferViews, type TransferView } from "./transfers";
 // transactions.ts and transfers.ts, and the rows' views are built by those modules. Every query filters on
 // `userId`, which always comes from the verified session (invariant 3), and the page passes only the
 // user's own IDs as filters (lib/validation/history.ts's ownFilters), so a slip could only match nothing.
-// Not cached (invariant 9). See context/feature-specs/2.6-transaction-history-filters.md, Data Layer.
+// Not cached (invariant 9). See context/feature-specs/phase-2/2.6-transaction-history-filters.md, Data Layer.
 //
 // Step 1, one `$queryRaw`, picks the page's rows: a UNION ALL of transactions, sent sides and received
 // sides (a side whose account was deleted with its history has no row), each part filtered on its own

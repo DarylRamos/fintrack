@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 // The user's transaction history with its filters (unit 2.6; the most recent transactions since unit
 // 2.2), with Add transaction. The search parameters are passed on as a promise and read inside the list's
 // Suspense, so the page shell stays static (Cache Components). See
-// context/feature-specs/2.6-transaction-history-filters.md.
+// context/feature-specs/phase-2/2.6-transaction-history-filters.md.
 export default function TransactionsPage({ searchParams }: PageProps<"/transactions">) {
   return (
     <div className="flex flex-col gap-6">

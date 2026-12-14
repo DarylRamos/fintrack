@@ -11,7 +11,7 @@ import { AccountsView } from "./accounts-view";
 
 // The Accounts page's content (unit 2.4), read at request time behind Suspense so the page shell stays
 // static; the skeleton keeps the toolbar's and three rows' height. See
-// context/feature-specs/2.4-accounts.md, Pages and UI. Unit 3.3: the active accounts' total in the preferred
+// context/feature-specs/phase-2/2.4-accounts.md, Pages and UI. Unit 3.3: the active accounts' total in the preferred
 // currency, at the latest rates (archived accounts are left out, Question F).
 async function Accounts() {
   const user = await requireUser();

@@ -8,7 +8,7 @@ import { FxSyncError, syncRates, type SyncResult } from "@/lib/fx/sync";
 // It checks the CRON_SECRET, then stores the ECB's new rates and backfills older ones (lib/fx/sync.ts).
 // It only inserts, so a repeated run is harmless and a skipped one is caught up by the next. Logs hold
 // counts, dates of public reference rates and error names only: never a URL, a provider's body or an
-// error message. See context/feature-specs/3.2-daily-fx-rate-sync.md.
+// error message. See context/feature-specs/phase-3/3.2-daily-fx-rate-sync.md.
 
 // Vercel's Hobby limit is 300 seconds; the sync stops starting requests after 40.
 export const maxDuration = 60;

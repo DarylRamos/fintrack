@@ -8,7 +8,7 @@ import { createSupabaseServerClient } from "@/lib/auth/server";
 // Where Google sign-in returns, through Supabase, with a PKCE `code`. The exchange needs the code
 // verifier cookie the sign-in action set, so it only works in the browser that started the sign-in.
 // Every failure goes back to the sign-in page with one message, which never names a reason. See
-// context/feature-specs/1.3-google-sign-in.md.
+// context/feature-specs/phase-1/1.3-google-sign-in.md.
 
 const MAX_CODE_LENGTH = 512;
 const FAILED_PATH = "/sign-in?error=google";

@@ -8,7 +8,7 @@ import { openAddTransaction } from "./transactions-helpers";
 
 // Converted figures (unit 3.3): an account and a transaction in another currency show their value in the
 // preferred currency with the ECB rate's date, the Accounts page shows the active accounts' total, and the
-// history shows totals for its filters. See context/feature-specs/3.3-conversion-consolidated-totals.md,
+// history shows totals for its filters. See context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md,
 // step 5. Signed in with the development test account; saving runs at desktop width only (the desktop and
 // phone runs share the account), then resizes to a phone. Every account this file adds is named "E2C <id>"
 // and deleted afterwards with its history, even if a step fails. Changing the preferred currency is

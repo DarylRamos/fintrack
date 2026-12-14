@@ -3,7 +3,7 @@ import { z } from "zod";
 // A receipt's fields (unit 2.7), shared by the file field and the upload code (browser) and the receipt
 // actions (server). Holds no secrets. The browser's checks only save a round trip: the server checks
 // every value again, then checks the stored file itself (its real size, and its first bytes against
-// its type). See context/feature-specs/2.7-receipt-attachments.md, Validation.
+// its type). See context/feature-specs/phase-2/2.7-receipt-attachments.md, Validation.
 
 // The four types, the bucket's allowed MIME types and the check attachments_content_type_allowed.
 export const RECEIPT_TYPES = {

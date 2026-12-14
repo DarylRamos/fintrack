@@ -19,7 +19,7 @@ import { deleteUnusedTags, resolveTags } from "./tags";
 // apart (checked on 2026-11-29, unit 2.4 step 1).
 // Each round trip counts (about 300ms from a laptop to the pooler), so the work is kept to a few.
 // Returns plain strings, never Prisma objects. Not cached (invariant 9). See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md and
 // 2.4-accounts.md.
 
 export interface TransactionView {
@@ -322,4 +322,96 @@ export async function deleteTransferFees(tx: TxClient, userId: string, transferI
 // history (unit 2.5, F2).
 export async function deleteAccountFees(tx: TxClient, userId: string, accountId: string): Promise<void> {
   await tx.transaction.deleteMany({ where: { userId, accountId, transferId: { not: null } } });
+}
+
+// Clears the link from some of the user's recurring rules to the entries they added, inside the caller's
+// database transaction, so deleting the rules keeps them as plain transactions (unit 4.1a; unit 4.1b: an
+// account's rules). Only lib/db/recurring-rules.ts uses it. `recurring_on` stays, as a record of the date
+// each was added for.
+export async function unlinkRuleEntries(tx: TxClient, userId: string, ruleIds: readonly string[]): Promise<void> {
+  if (ruleIds.length > 0) {
+    await tx.transaction.updateMany({
+      where: { userId, recurringRuleId: { in: [...ruleIds] } },
+      data: { recurringRuleId: null },
+    });
+  }
+}
+
+// Unit 4.1b: a rule's first entry, added with the rule by Repeat in Add transaction, inside the caller's
+// database transaction (lib/db/recurring-rules.ts's createRuleWithFirstEntry). Linked to the rule for its
+// own date, so unit 4.2's job never adds that date again. With its tags.
+export async function createRuleEntry(
+  tx: TxClient,
+  userId: string,
+  input: TransactionValues,
+  ruleId: string,
+): Promise<TransactionView> {
+  const { id } = await tx.transaction.create({
+    data: { userId, ...toDbData(input), recurringRuleId: ruleId, recurringOn: toDbDate(input.occurredOn) },
+    select: { id: true },
+  });
+  await linkTags(tx, userId, id, input.tags);
+  return readView(tx, userId, id);
+}
+
+// Unit 4.2: an entry a rule adds on its date (the daily job, or saving a rule due today), inside the
+// caller's database transaction (lib/db/recurring-rules.ts's postRuleEntry). The rule's fields, dated the
+// schedule date even when added late, linked for that date; no tags or receipts (4.1a Question F).
+// `ON CONFLICT DO NOTHING` (`skipDuplicates`): when the unique (`recurring_rule_id`, `recurring_on`)
+// already holds this date, nothing is added and it returns false (invariant 8).
+export interface ScheduledEntry {
+  ruleId: string;
+  type: TransactionType;
+  // The rule's stored amount, passed through as Prisma's Decimal (never a float).
+  amount: Prisma.Decimal;
+  currency: string;
+  accountId: string;
+  categoryId: string | null;
+  description: string;
+}
+
+export async function createScheduledEntry(
+  tx: TxClient,
+  userId: string,
+  entry: ScheduledEntry,
+  date: string,
+): Promise<boolean> {
+  const { count } = await tx.transaction.createMany({
+    data: [
+      {
+        userId,
+        type: entry.type,
+        amount: entry.amount,
+        currency: entry.currency,
+        occurredOn: toDbDate(date),
+        description: entry.description,
+        categoryId: entry.categoryId,
+        accountId: entry.accountId,
+        recurringRuleId: entry.ruleId,
+        recurringOn: toDbDate(date),
+      },
+    ],
+    skipDuplicates: true,
+  });
+  return count === 1;
+}
+
+// Unit 4.1b: the rule that added one of the user's transactions, for the entry's page, or null when none
+// did (or its rule was deleted). Read on its own, so the history's rows don't pay for it.
+export interface RuleLink {
+  ruleId: string;
+  unit: "day" | "week" | "month" | "year";
+  count: number;
+  startsOn: string;
+}
+
+export async function getRuleLink(userId: string, id: string): Promise<RuleLink | null> {
+  const row = await db.transaction.findFirst({
+    where: { id, userId },
+    select: { recurringRule: { select: { id: true, intervalUnit: true, intervalCount: true, startsOn: true } } },
+  });
+  const rule = row?.recurringRule ?? null;
+  return rule === null
+    ? null
+    : { ruleId: rule.id, unit: rule.intervalUnit, count: rule.intervalCount, startsOn: rule.startsOn.toISOString().slice(0, 10) };
 }

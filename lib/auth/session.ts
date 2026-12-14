@@ -58,7 +58,7 @@ export interface SessionStatus {
 
 // The session and whether its 2FA is done (lib/auth/assurance.ts). An aal1 session asks Supabase
 // for the user's factors; React's cache() shares the answer within one render. See
-// context/feature-specs/1.4-authenticator-app-2fa.md, Session States.
+// context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, Session States.
 export const getSessionStatus = cache(async (): Promise<SessionStatus> => {
   await io();
   const supabase = await createSupabaseServerClient();
@@ -74,7 +74,7 @@ export const getSessionStatus = cache(async (): Promise<SessionStatus> => {
 // to the 2FA step when its code is still owed (unit 1.4). A second line behind the proxy, for a
 // session that changes between the proxy and the render; inside a streamed Suspense boundary,
 // Next.js sends the redirect to the browser. Server Actions use getSignedInUser() instead.
-// See context/feature-specs/1.2a-route-protection-session-helpers.md.
+// See context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md.
 export async function requireUser(): Promise<CurrentUser> {
   const { state, user } = await getSessionStatus();
   if (state === "needs-2fa") {

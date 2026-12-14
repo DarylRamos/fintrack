@@ -2,7 +2,7 @@
 // transaction actions): `{ data }` on success, `{ error: { code, message, fieldErrors? } }` on failure
 // (code-standards.md → API Routes). Each action file keeps its own codes and messages. Holds no secrets
 // and imports nothing server-only, so tests and forms can share the types. See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, Server Actions.
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, Server Actions.
 
 export type FieldErrors = Record<string, string[] | undefined>;
 

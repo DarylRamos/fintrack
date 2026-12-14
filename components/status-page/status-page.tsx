@@ -6,7 +6,7 @@ import { primaryButtonClass } from "@/components/auth/styles";
 // label, the title, one sentence, the actions and an optional reference. The `in-shell` variant (unit
 // 2.2, app/(app)/not-found.tsx and error.tsx) sits inside the app shell, which already has the wordmark
 // and the <main> landmark, so it leaves out both and doesn't fill the viewport. No hooks, so Server and
-// Client Components can both use it. See context/feature-specs/1.2b-http-error-pages.md and
+// Client Components can both use it. See context/feature-specs/phase-1/1.2b-http-error-pages.md and
 // ui-context.md, Status Pages.
 
 // Links and buttons share the auth forms' pill style (ui-context.md, Primary and Secondary buttons).

@@ -20,7 +20,7 @@ import { checkReceiptFile, failureLine, uploadReceipt } from "./receipt-upload";
 // receipts, oldest first, each opening the preview; Add receipt (several files at once, one at a time,
 // each failure on its own line); and Remove, which asks first. Changes apply at once and are separate
 // from the Edit dialog (Question B). Receipts added or removed here show at once, before the page's
-// refreshed data arrives. A fee's page has no card. See context/feature-specs/2.7-receipt-attachments.md,
+// refreshed data arrives. A fee's page has no card. See context/feature-specs/phase-2/2.7-receipt-attachments.md,
 // Pages and UI.
 
 export interface ReceiptsCardProps {

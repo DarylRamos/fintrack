@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // The receipt actions (unit 2.7) with the session, the data layer, Storage and the clean-up mocked: no
-// database, no network. See context/feature-specs/2.7-receipt-attachments.md, Server Actions.
+// database, no network. See context/feature-specs/phase-2/2.7-receipt-attachments.md, Server Actions.
 vi.mock("@/lib/auth/session", () => ({ getSignedInUser: vi.fn() }));
 vi.mock("@/lib/db/attachments", () => ({
   startAttachment: vi.fn(),

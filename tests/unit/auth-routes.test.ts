@@ -4,8 +4,8 @@ import { mainNav, accountNav } from "@/components/app-shell/nav-items";
 import type { SessionState } from "@/lib/auth/assurance";
 import { routeDecision, type RouteRequest } from "@/lib/auth/routes";
 
-// Every row of the Route Rules tables in context/feature-specs/1.2a-route-protection-session-helpers.md
-// and context/feature-specs/1.4-authenticator-app-2fa.md, in all three states.
+// Every row of the Route Rules tables in context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md
+// and context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, in all three states.
 
 function decide(pathname: string, state: SessionState, extra: Partial<RouteRequest> = {}) {
   return routeDecision({ pathname, search: "", method: "GET", state, ...extra });

@@ -6,7 +6,7 @@ import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE, signInWithTestAccount
 
 // The proxy's route rules (unit 1.2a), end to end. The signed-out tests run everywhere, including
 // CI; the signed-in ones need the development test account (see auth-state.ts).
-// See context/feature-specs/1.2a-route-protection-session-helpers.md.
+// See context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md.
 
 const appPages = [...mainNav, ...accountNav].map((item) => item.href);
 

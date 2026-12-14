@@ -12,7 +12,7 @@ import { checkReceiptFile, failureLine, receiptTypeOf } from "./receipt-upload";
 // Receipts (optional) in the Add dialog (unit 2.7, Question B): files are only chosen here; the dialog
 // uploads them after the entry is saved. The chosen list belongs to the dialog, so both tabs' forms
 // show the same files and they go with whichever entry is added. A file that can't be used gets its own
-// line and isn't added. See context/feature-specs/2.7-receipt-attachments.md, Pages and UI.
+// line and isn't added. See context/feature-specs/phase-2/2.7-receipt-attachments.md, Pages and UI.
 
 export interface ChosenReceipts {
   files: readonly File[];

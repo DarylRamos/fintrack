@@ -1,4 +1,4 @@
-# Lint, type check, tests and build. See context/feature-specs/0.5-vitest-playwright-ci.md.
+# Lint, type check, tests and build. See context/feature-specs/phase-0/0.5-vitest-playwright-ci.md.
 # The repository is public, so logs and uploaded reports are public: nothing may print connection
 # details or personal data. No secrets are used.
 name: CI

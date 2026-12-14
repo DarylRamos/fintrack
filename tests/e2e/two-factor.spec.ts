@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
 
 // Authenticator-app 2FA (unit 1.4): the pages, signed out and signed in with 2FA off. See
-// context/feature-specs/1.4-authenticator-app-2fa.md, step 6. The signed-out tests run everywhere,
+// context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, step 6. The signed-out tests run everywhere,
 // including CI. The full on-and-off flow is in two-factor-flow.spec.ts, which runs after these.
 
 function heading(page: Page) {

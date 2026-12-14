@@ -8,7 +8,7 @@ import { getProfile, saveProfile } from "@/lib/db/profiles";
 // The profiles data layer on CI's throwaway Postgres (unit 1.5), including the first cross-user
 // access test (success criterion 9). It goes through lib/db/profiles.ts, never Prisma Client
 // directly; raw SQL (pg) is used only to check the table's own constraints. Fresh random user IDs keep
-// it independent of other runs. See context/feature-specs/1.5-profile-and-preferred-currency.md.
+// it independent of other runs. See context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md.
 
 // Next.js handles `server-only` in its build; outside it, the import needs a stub (vi.mock is hoisted
 // above the imports).

@@ -12,7 +12,7 @@ import {
 
 import { BANK, CASH, transferView } from "./transfer-fixtures";
 
-// A transfer's wording (unit 2.5). See context/feature-specs/2.5-transfers.md, Pages and UI.
+// A transfer's wording (unit 2.5). See context/feature-specs/phase-2/2.5-transfers.md, Pages and UI.
 
 const NBSP = " ";
 

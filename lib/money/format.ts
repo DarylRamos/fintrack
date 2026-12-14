@@ -4,7 +4,7 @@ import { currencyDecimals, type CurrencyCode } from "@/lib/money/currencies";
 // Showing amounts (unit 2.1). The locale is fixed at en-US until Phase 14's regional formats, and the
 // decimal places come from the app's table, so every page, on the server or in a browser, prints the
 // same text. Symbols are Intl's own (Question E): "$" for USD, "A$", "€", "₱"…, or the code, such as
-// "SGD 1,234.50". See context/feature-specs/2.1-money-module-amount-currency-fields.md, Design.
+// "SGD 1,234.50". See context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, Design.
 
 export const MONEY_LOCALE = "en-US";
 

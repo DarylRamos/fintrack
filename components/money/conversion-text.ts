@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/money/format";
 
 // The wording of converted figures (unit 3.3), kept apart from the components so it is unit-tested
 // directly. No hooks or data access. Every converted figure names the rates' source and date (ui-context.md
-// → Money and Data Display). See context/feature-specs/3.3-conversion-consolidated-totals.md, Where
+// → Money and Data Display). See context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md, Where
 // converted figures show.
 
 // How a converted amount carries its sign: as its entry shows it (an expense "-", an income "+"), or as a

@@ -24,8 +24,8 @@ for (const key of ["E2E_USER_EMAIL", "E2E_USER_PASSWORD"] as const) {
 // Runs against a production build (`npm run build` first), as the Next.js testing guide
 // recommends. Chromium only, at desktop and phone width. A setup project signs in once with the
 // development test account, when it is set, and saves the session for the signed-in tests. See
-// context/feature-specs/0.5-vitest-playwright-ci.md and
-// context/feature-specs/1.2a-route-protection-session-helpers.md.
+// context/feature-specs/phase-0/0.5-vitest-playwright-ci.md and
+// context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md.
 export default defineConfig({
   testDir: "tests/e2e",
   forbidOnly: isCI,

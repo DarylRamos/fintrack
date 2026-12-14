@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/money/format";
 // A transfer's wording (unit 2.5), kept apart from the components so it is unit-tested directly. No
 // hooks or data access. In the list each side is its own row (owner's answer G): "Sent to BDO debit"
 // with a minus on the From account, "Received from Cash" with a plus on the To account. The signs show
-// direction only; no total counts a transfer. See context/feature-specs/2.5-transfers.md, Pages and UI.
+// direction only; no total counts a transfer. See context/feature-specs/phase-2/2.5-transfers.md, Pages and UI.
 
 // The other account's name in a row: "Cash", "Cash (deleted)", or "a deleted account" when that side
 // was deleted with its account's history.

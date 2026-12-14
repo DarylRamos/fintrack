@@ -9,7 +9,7 @@ import { db } from "./client";
 // always comes from the verified session (invariant 3). Returns plain values. Not cached (invariant 9).
 // Whether a transaction's category is the user's own, of its type, is checked by the transactions'
 // composite foreign key (lib/db/transactions.ts), not by a read here.
-// See context/feature-specs/2.3-categories-and-tags.md, Data Layer.
+// See context/feature-specs/phase-2/2.3-categories-and-tags.md, Data Layer.
 
 const viewFields = { id: true, type: true, name: true } as const;
 

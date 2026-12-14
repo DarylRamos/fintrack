@@ -16,7 +16,7 @@ import { TRANSFER_ACCOUNT_MESSAGE, transferIdSchema, transferSchema } from "@/li
 // and the page refreshes itself (no server `refresh()`); deleting redirects to the list with a
 // short-lived `done` value, outside every `try`. A side's account that isn't the user's, in that side's
 // currency, is a field error. Never logs amounts, currencies, account names, notes, dates or IDs. See
-// context/feature-specs/2.5-transfers.md, Server Actions.
+// context/feature-specs/phase-2/2.5-transfers.md, Server Actions.
 
 export type TransferErrorCode =
   | "NOT_SIGNED_IN"

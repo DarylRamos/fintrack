@@ -16,7 +16,7 @@ import { socialButtonClass } from "./styles";
 // button shows only the Google "G"; its accessible name (and hover tooltip) is "Continue with Google",
 // or "Redirecting to Google…" while pending. The form posts to the Server Action, so it works without
 // JavaScript too (then without `next`). Errors go to the email form's alert through the shared status.
-// See context/feature-specs/1.3-google-sign-in.md.
+// See context/feature-specs/phase-1/1.3-google-sign-in.md.
 export function GoogleSignIn() {
   const [state, formAction, pending] = useActionState(signInWithGoogle, null);
   const status = useAuthFormStatus();

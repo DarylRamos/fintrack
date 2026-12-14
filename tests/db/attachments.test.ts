@@ -31,7 +31,7 @@ import { EMPTY_FILTERS } from "@/lib/validation/history";
 // forget), the limit of 5, no receipts on a fee, the three delete paths, the 3-hour rules, the
 // cross-user test (success criterion 9), and the table's own guards in raw SQL (pg). The files
 // themselves are in Storage, which CI can't reach; Playwright covers them locally. Fresh random user IDs
-// keep it independent of other runs. See context/feature-specs/2.7-receipt-attachments.md, Tests.
+// keep it independent of other runs. See context/feature-specs/phase-2/2.7-receipt-attachments.md, Tests.
 
 vi.mock("server-only", () => ({}));
 

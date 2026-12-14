@@ -9,7 +9,7 @@ import { createClient } from "@supabase/supabase-js";
 // still owes its 2FA code. The session is read from the context's auth cookie, as @supabase/ssr writes
 // it (possibly in chunks, "base64-" then base64url JSON). The project's URL and publishable key are
 // public values from .env.local. Nothing here prints the token, the user ID or any path. See
-// context/feature-specs/2.7-receipt-attachments.md, step 6.
+// context/feature-specs/phase-2/2.7-receipt-attachments.md, step 6.
 
 const AUTH_COOKIE = /^sb-[a-z0-9]+-auth-token(?:\.(\d+))?$/;
 

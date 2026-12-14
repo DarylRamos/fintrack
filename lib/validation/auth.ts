@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Shared by the auth forms (client) and the auth Server Actions (server), so both check the same
-// rules. Holds no secrets. See context/feature-specs/1.1a-email-sign-up-sign-in-password-reset.md.
+// rules. Holds no secrets. See context/feature-specs/phase-1/1.1a-email-sign-up-sign-in-password-reset.md.
 
 // The same rule is set in both Supabase projects (minimum 8, "Lowercase, uppercase letters and
 // digits"), so a caller that bypasses the app can't set a weaker password. The character sets are
@@ -46,13 +46,13 @@ export const signInActionSchema = signInSchema.extend({
 });
 
 // The Google sign-in action's input: only where to return afterwards, checked like sign-in's. See
-// context/feature-specs/1.3-google-sign-in.md.
+// context/feature-specs/phase-1/1.3-google-sign-in.md.
 export const googleSignInSchema = z.object({
   next: z.string().optional().catch(undefined),
 });
 
 // A 6-digit code from an authenticator app (unit 1.4). Spaces are removed first, since some apps
-// show the code as "123 456". See context/feature-specs/1.4-authenticator-app-2fa.md, Errors.
+// show the code as "123 456". See context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, Errors.
 export const TWO_FACTOR_CODE_MESSAGE = "Enter the 6-digit code from your authenticator app.";
 
 export const twoFactorCodeSchema = z

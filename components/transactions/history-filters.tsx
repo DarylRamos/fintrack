@@ -32,7 +32,7 @@ import { type FilterDraft, HistoryFilterForm, toDraft, toFilters } from "./histo
 // filter) inside a transition, and the page re-renders on the server with the new filters. The sheet
 // closes on Back like every dialog, keeping the address it changed (`keepAddress`). The fields follow the
 // address on every change of it, so a kept page or Back never leaves a field out of step with the rows.
-// See context/feature-specs/2.6-transaction-history-filters.md, Pages and UI.
+// See context/feature-specs/phase-2/2.6-transaction-history-filters.md, Pages and UI.
 
 // A small button (owner's UI change of 2026-12-02): 36px on phones, with the touch area kept at 44px by
 // the `after` box, and 32px from `sm`.

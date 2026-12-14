@@ -8,7 +8,7 @@ import {
   nameMatches,
 } from "@/lib/validation/account";
 
-// An account's fields (unit 2.4). See context/feature-specs/2.4-accounts.md, Validation.
+// An account's fields (unit 2.4). See context/feature-specs/phase-2/2.4-accounts.md, Validation.
 
 const valid = { name: "  BDO debit card  ", kind: "bank", currency: "PHP", openingBalance: "-1,200.5" };
 

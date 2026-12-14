@@ -11,7 +11,7 @@ import {
 import { SUPPORTED_CURRENCIES } from "@/lib/money/currencies";
 
 // Reading typed amounts (unit 2.1). Each row of the spec's table, for SGD (2 decimal places) and JPY
-// (none). See context/feature-specs/2.1-money-module-amount-currency-fields.md, What a user may type.
+// (none). See context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, What a user may type.
 
 type Expected = string | AmountProblem;
 

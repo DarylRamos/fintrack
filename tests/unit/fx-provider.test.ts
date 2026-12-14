@@ -11,7 +11,7 @@ import {
 } from "@/lib/fx/provider";
 
 // The provider interface's pure checks (unit 3.1). See
-// context/feature-specs/3.1-fx-provider-frankfurter-adapter.md.
+// context/feature-specs/phase-3/3.1-fx-provider-frankfurter-adapter.md.
 
 describe("isRateString", () => {
   test.each(["1", "1.0", "137.0", "0.83413", "0.0000000001", "999999999999999999.9999999999"])("accepts %s", (v) => {

@@ -6,7 +6,7 @@ import type { NextRequest } from "next/server";
 // A note, kept in the browser that asked for a password reset, that the reset isn't finished yet.
 // It lets that browser reopen "Set a new password" from a reset link Supabase has already used up.
 // It is only a hint: the confirm route also requires a signed-in session, and a signed-in user can
-// open /reset-password anyway. It holds no secret. See context/feature-specs/1.1b-reset-link-reclick.md.
+// open /reset-password anyway. It holds no secret. See context/feature-specs/phase-1/1.1b-reset-link-reclick.md.
 
 export const RESET_PENDING_COOKIE = "fintrack-reset-pending";
 

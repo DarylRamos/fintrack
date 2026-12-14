@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { assuranceState, unverifiedTotpFactors, verifiedTotpFactor } from "@/lib/auth/assurance";
 
-// The session states in context/feature-specs/1.4-authenticator-app-2fa.md, Session States. No
+// The session states in context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, Session States. No
 // network: getUser is a mock.
 
 const totp = (status: "verified" | "unverified", id = "f1") => ({

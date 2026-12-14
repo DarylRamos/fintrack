@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { ExactNumber, parseJsonExactNumbers } from "@/lib/fx/exact-json";
 
 // JSON with exact numbers (unit 3.1, Question C). See
-// context/feature-specs/3.1-fx-provider-frankfurter-adapter.md.
+// context/feature-specs/phase-3/3.1-fx-provider-frankfurter-adapter.md.
 
 const n = (source: string) => new ExactNumber(source);
 

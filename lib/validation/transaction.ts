@@ -1,10 +1,11 @@
 import { z } from "zod";
 
 import { parseAmountInput } from "@/lib/money/amount";
+import type { CurrencyCode } from "@/lib/money/currencies";
 import { amountMessage, currencySchema, moneyShape, withCanonicalAmount } from "@/lib/validation/money";
 
 // A transaction's fields, shared by the transaction form (browser) and the transaction actions
-// (server). Holds no secrets. See context/feature-specs/2.2-transaction-create-edit-delete.md,
+// (server). Holds no secrets. See context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md,
 // Validation, and 2.4-accounts.md (the required account).
 
 export const TRANSACTION_TYPES = ["expense", "income"] as const;
@@ -149,30 +150,35 @@ export const tagsSchema = z
 // one submit shows every problem; unit 2.1's moneySchema checks it only once the rest passed. The
 // final transform swaps in the canonical string ("1,234.5" becomes "1234.50"). Unknown keys (an `id`
 // or `userId`) are dropped. Parsing the output again gives the same result.
+// The fields, shared with unit 4.1b's Add form schema (lib/validation/recurring.ts adds `repeat`).
+export const transactionShape = {
+  type: transactionTypeSchema,
+  ...moneyShape,
+  occurredOn: occurredOnSchema,
+  description: descriptionSchema,
+  accountId: accountIdFieldSchema,
+  categoryId: categoryIdSchema,
+  tags: tagsSchema,
+};
+
+// The amount's check, and when it runs (shared with unit 4.1b's Add form schema).
+export function checkAmount(value: { amount: string; currency: CurrencyCode }, ctx: z.RefinementCtx): void {
+  const parsed = parseAmountInput(value.amount, value.currency);
+  if (!parsed.ok) {
+    ctx.addIssue({ code: "custom", path: ["amount"], message: amountMessage(parsed.reason, value.currency) });
+  }
+}
+
+export const amountCheckWhen = {
+  when: ({ value }: { value: unknown }) => {
+    const fields = value as { amount?: unknown; currency?: unknown } | null;
+    return typeof fields?.amount === "string" && currencySchema.safeParse(fields.currency).success;
+  },
+};
+
 export const transactionSchema = z
-  .object({
-    type: transactionTypeSchema,
-    ...moneyShape,
-    occurredOn: occurredOnSchema,
-    description: descriptionSchema,
-    accountId: accountIdFieldSchema,
-    categoryId: categoryIdSchema,
-    tags: tagsSchema,
-  })
-  .superRefine(
-    (value, ctx) => {
-      const parsed = parseAmountInput(value.amount, value.currency);
-      if (!parsed.ok) {
-        ctx.addIssue({ code: "custom", path: ["amount"], message: amountMessage(parsed.reason, value.currency) });
-      }
-    },
-    {
-      when: ({ value }) => {
-        const fields = value as { amount?: unknown; currency?: unknown } | null;
-        return typeof fields?.amount === "string" && currencySchema.safeParse(fields.currency).success;
-      },
-    },
-  )
+  .object(transactionShape)
+  .superRefine(checkAmount, amountCheckWhen)
   .transform(withCanonicalAmount);
 
 export type TransactionInput = z.input<typeof transactionSchema>;

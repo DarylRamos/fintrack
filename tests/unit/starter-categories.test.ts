@@ -4,7 +4,7 @@ import { CATEGORY_NAME_MAX_LENGTH, OTHER_CATEGORY, sortCategories, STARTER_CATEG
 import { TRANSACTION_TYPES } from "@/lib/validation/transaction";
 
 // The starter categories every user begins with (unit 2.3, Question B), and their order in the form. See
-// context/feature-specs/2.3-categories-and-tags.md, Starter Categories.
+// context/feature-specs/phase-2/2.3-categories-and-tags.md, Starter Categories.
 
 describe("STARTER_CATEGORIES", () => {
   test("is the approved list", () => {

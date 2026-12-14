@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useS
 // Shared by the email form and the Google button on the sign-in and sign-up pages: while either is
 // working, both are disabled, and both report errors in the form's one alert. Pages without a
 // provider (forgot and reset password) keep each form's own state. See
-// context/feature-specs/1.3-google-sign-in.md, UI.
+// context/feature-specs/phase-1/1.3-google-sign-in.md, UI.
 
 interface AuthFormStatus {
   busy: boolean;

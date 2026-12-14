@@ -3,7 +3,7 @@ import { currencyDecimals, type CurrencyCode } from "@/lib/money/currencies";
 // Reading a typed amount (unit 2.1). String work only: no arithmetic and no `number`, so nothing
 // passes through a float (invariant 1). Holds no secrets and no database code, so forms and the
 // server share it. Messages live in lib/validation/money.ts. See
-// context/feature-specs/2.1-money-module-amount-currency-fields.md, Design.
+// context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, Design.
 
 // At most 999,999,999,999 in any currency (Question C). numeric(19, 4) allows 15 digits before the
 // point; the spare 3 leave room for sums in Postgres and Phase 3's conversions.

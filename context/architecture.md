@@ -233,6 +233,60 @@ Resend.
   `502 FX_PROVIDER_FAILED`, a database failure `503 DATABASE_UNAVAILABLE`, anything else
   `500 FX_SYNC_FAILED`. It logs one line per run: counts and dates, or the error's name (plus an
   `FxProviderError`'s kind and status). `maxDuration` is 60.
+- `app/api/cron/recurring` (unit 4.2) — `POST`, run by the `recurring` schedule. It runs
+  `lib/recurring/posting.ts` with `lib/db/recurring-rules.ts`'s `listDueRules` and `postRuleEntry`, and
+  answers `200` with `{ today, rules, added, alreadyAdded, paused, failed, more }` (counts only). Any rule
+  that failed makes it `500 RECURRING_POSTING_FAILED` with the same counts (so Vercel's run history shows
+  it); listing the due rules failing is `503 DATABASE_UNAVAILABLE`. One log line per run: the counts, and
+  on failure the error names. Never a user ID, rule ID, amount or description. `maxDuration` is 60.
+- `lib/recurring` (unit 4.1a) — Recurring rules' dates. Pure, not server-only.
+  - `schedule.ts`: **the one place that works out the dates a rule falls on.** Each date is counted from
+    the rule's start (the anchor), never from the previous date, so a rule on the 31st falls on the last
+    day of shorter months and comes back to the 31st (Question B); a yearly rule on 29 Feb falls on 28 Feb
+    in other years. `occurrence`, `nextOnOrAfter`, `upcoming`, `nextDueDate` (null once the end date or
+    the limit is reached; never before today or on or before the last date added), `lastDateIfNeverPaused`,
+    `describeSchedule` and `ruleStatus` (paused wins over ended).
+  - `today.ts`: `APP_TIME_ZONE` (`Asia/Singapore`, Question D, until Phase 14's regional settings) and
+    `todayInAppZone()`, **the only source of "today" for rules**, on the server and in the browser.
+  - `posting.ts` (unit 4.2): `postDueEntries`, the daily run. Its store and clock are passed in (as
+    `lib/fx/sync.ts`). It fixes "today" at the start, pages through due rules (100 at a time, by next date
+    then ID) and posts each one date at a time until it is no longer due, so missed dates are caught up
+    oldest first (4.2 Question A). Per run: at most 1,000 entries and none started after 40 seconds; the
+    rest stays due for the next run. One rule's error is counted and the run goes on.
+- `lib/db/recurring-rules.ts` (unit 4.1a) — The only code that touches `recurring_rules`: `listRules`,
+  `getRule`, `createRule`, `updateRule`, `pauseRule`, `resumeRule`, `deleteRule` and
+  `countAccountRules`. Every query filters by `userId`. "Today" is passed in by the caller. The next
+  date comes only from `schedule.ts`. A refusal (account, category, the 50-rule limit, a changed start
+  before today, a limit below the entries added, resuming on an archived account) is returned, never
+  thrown. Deleting a rule first unlinks its entries (`unlinkRuleEntries` in `lib/db/transactions.ts`).
+  Unit 4.2 adds the posting step: `listDueRules` and `postRuleEntry` (below). Unit 4.1b adds:
+  - `createRuleWithFirstEntry`: Repeat in Add transaction. The rule (`posted_count` 1, `last_posted_on`
+    the entry's Date, its next date after it) and the entry, linked for that date, in one database
+    transaction. The entry is written by `createRuleEntry` in `lib/db/transactions.ts` with the caller's
+    `TxClient`, so each table keeps its one module.
+  - `pauseAccountRules` and `deleteAccountRules`, run inside `lib/db/accounts.ts`'s own database
+    transactions (`archiveAccount`, `deleteAccount`).
+  - `countAccountRules(userId, accountId)`, now `{ total, active }`, for the account's page and dialogs.
+  `lib/db/transactions.ts`'s `getRuleLink` gives an entry's page the rule that added it, read on its own so
+  the history's rows don't pay for it. Unit 4.2 adds:
+  - `listDueRules(today, after, limit)`: due rules (running, not ended, next date on or before today)
+    across **every** user, for the daily job only, from `recurring_rules_due_idx`. It returns only each
+    rule's ID, owner and date: the one data-layer read that isn't for one signed-in user (invariant 3's
+    exception).
+  - `postRuleEntry(userId, ruleId, today)`: **the only way a rule's entries are added after its first.**
+    One date per database transaction: the rule's row locked (`FOR UPDATE`), read again; paused, ended,
+    not yet due, missing or another user's adds nothing; an archived or deleted account pauses the rule
+    instead; otherwise `createScheduledEntry` (`lib/db/transactions.ts`, `ON CONFLICT DO NOTHING` on the
+    unique key) adds the entry dated the schedule date, with no tags, and the rule's `posted_count`
+    (only when added), `last_posted_on` and `next_due_on` (the following date, `followingDueDate`, never
+    today's jump) move on. The daily job and the Recurring page's add, edit and resume (when due today,
+    4.2 Question C) both use it.
+- `components/recurring` (unit 4.1a) — The Recurring page (`rule-list.tsx`, a Server Component behind
+  Suspense, and `rule-list-view.tsx`), a rule's page (`rule-details.tsx`, `rule-details-view.tsx`), the
+  rule form (`rule-form.tsx`), the schedule fields (`schedule-fields.tsx`: Repeats, Custom, Ends and the
+  preview; unit 4.1b reuses them under `repeat.` in Add transaction), the delete dialog (`delete-rule.tsx`), the Transactions
+  page's Recurring button (`recurring-link.tsx`) and the wording (`recurring-text.ts`). Server Actions in
+  `app/(app)/transactions/recurring/actions.ts`.
 - `lib/notifications` — Alert creation and delivery.
 - `prisma/` — Prisma schema and migrations, including hand-written RLS SQL. `prisma.config.ts`
   at the project root sets the schema path, migrations path and the CLI's connection.
@@ -282,7 +336,7 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
 - **Database (PostgreSQL)**: `profiles` (exists since unit 1.5), `transactions` (since unit 2.2),
   `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (since unit 2.5),
   `attachments` (since unit 2.7, metadata only), `fx_rates` (since unit 3.2, shared reference data),
-  `recurring_rules`, `budgets`, `goals`, `goal_milestones`, `notifications`,
+  `recurring_rules` (since unit 4.1a), `budgets`, `goals`, `goal_milestones`, `notifications`,
   `categorization_rules`, `investments`, `investment_transactions`, `debts`,
   `debt_payments`.
 - **File storage (private Supabase bucket `receipts`, unit 2.7)**: receipt files, JPEG, PNG, WebP or PDF,
@@ -406,6 +460,49 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   stays keeps its receipts. Phase 12's account deletion must remove the user's Storage files while they are
   still signed in, then `attachments` before `transactions` and `transfers`; full data download must
   include the files.
+- **`recurring_rules` (unit 4.1a):** each user's rules for income or expenses that repeat. Columns: `type`
+  (`transaction_type`), `amount` (`numeric(19, 4)`), `currency` (`char(3)`), `account_id`, `category_id`
+  (optional), `description` (`varchar(100)`); the schedule: `interval_unit` (the enum `recurring_unit`:
+  `day`, `week`, `month`, `year`), `interval_count` (`smallint`, 1 to 99), `starts_on` (`date`, the anchor),
+  and at most one end, `ends_on` (`date`) or `occurrence_limit` (`smallint`, 1 to 999); progress:
+  `posted_count`, `last_posted_on`, `next_due_on` (null once ended) and `paused_at` (null while running);
+  `created_at`, `updated_at`.
+  - **Keys:** (`account_id`, `user_id`, `currency`) → `accounts` and (`category_id`, `user_id`, `type`) →
+    `categories`, both `ON DELETE RESTRICT ON UPDATE RESTRICT`, as on `transactions`: a rule can only use
+    its own user's account in its own currency and category of its own type, and an account with rules
+    can't be deleted, nor its currency changed. A unique (`id`, `user_id`) is the target of the
+    transactions' link.
+  - **Checks:** `recurring_rules_amount_range`, `_currency_format`, `_description_not_blank`,
+    `_interval_count_range`, `_ends_on_after_start`, `_occurrence_limit_range`, `_one_end`,
+    `_posted_count_range` (never above the limit) and `_next_due_on_in_range`. RLS on, no policies.
+  - **Indexes:** (`user_id`, `next_due_on`), (`user_id`, `account_id`), and the partial
+    `recurring_rules_due_idx` on `next_due_on` `WHERE next_due_on IS NOT NULL AND paused_at IS NULL`
+    (hand-added SQL, for 4.2's job).
+  - **The link on `transactions`:** `recurring_rule_id` and `recurring_on` (the rule date an entry was
+    added for), with (`recurring_rule_id`, `user_id`) → `recurring_rules` (`id`, `user_id`), `RESTRICT`
+    both ways, and a unique (`recurring_rule_id`, `recurring_on`), so one date is never added twice (4.2's
+    idempotency). Checks `transactions_recurring_on_present` and `transactions_recurring_not_fee` (a
+    transfer's fee is never a rule's entry). Deleting a rule unlinks its entries first; they stay.
+  - **Rules:** up to 50 per user, counted in the same database transaction as the insert. A new rule's
+    start is today to a year ahead (Question E). The next date is stored and worked out again only when the
+    schedule changes or the rule resumes; dates missed while paused are skipped, and "after N times" counts
+    only entries added (Question C).
+  - **Accounts with rules (unit 4.1b, Question H):** archiving an account pauses its active rules in the
+    same database transaction (`archiveAccount`, which counts them itself, so a rule added in another tab
+    is paused too); restoring resumes none. Every account delete that goes ahead deletes its rules, paused
+    and ended ones included; their entries are unlinked first, then follow the delete's choice (kept,
+    hidden with the account, or deleted with its history). A refused delete (an active account with
+    history) leaves them. 4.1a's `has-rules` refusal is gone.
+  - **Repeat in Add transaction (unit 4.1b, Question G):** the entry is the rule's first, saved with it in
+    one database transaction and linked for its own date, so 4.2's unique key never adds that date again.
+    The entry's Date is the rule's start: today to a year ahead in the app's zone; "after N times" needs
+    at least 2. Tags and receipts stay with that entry.
+  - **Posting (unit 4.2):** every later entry is added by `postRuleEntry`, dated its schedule date even
+    when added late (a skipped run is caught up), with the rule's type, amount, currency, account,
+    category and description and no tags or receipts. The unique (`recurring_rule_id`, `recurring_on`)
+    is what makes a repeated or concurrent run harmless (invariant 8); the row lock only keeps
+    `posted_count` right when two runs meet. A date that is already there counts as already added, and
+    the rule still moves on.
 - **`fx_rates` (unit 3.2):** shared reference data with no owner and no `user_id`. These are the European
   Central Bank's daily reference rates, "1 `base` = `rate` `quote`", EUR-based only.
   - **Columns:** `base` and `quote` (`char(3)`), `rate_date` (`date`, the publication's own date), `rate`
@@ -752,7 +849,9 @@ An off-machine copy is not planned (owner's decision, 2026-12-03).
 - Schedules: `heartbeat` calls `POST /api/cron/heartbeat` at 03:00 `Asia/Singapore` and runs a
   read-only `SELECT 1`. `fx-rates` (unit 3.2) calls `POST /api/cron/fx-rates` at 06:00 `Asia/Singapore`
   (22:00 UTC the day before, 7 to 8 hours after the ECB publishes). Both are path targets with
-  `CRON_SECRET` (3.2 Question D). Later jobs add their own schedule and route.
+  `CRON_SECRET` (3.2 Question D). `recurring` (unit 4.2) calls `POST /api/cron/recurring` at 00:05
+  `Asia/Singapore` (4.2 Question B; 16:05 UTC the day before), so a day's entries are there from its start.
+  About 90 runs a month in all, of Hobby's 5,000. Later jobs add their own schedule and route.
 - A deployment keeps the `CRON_SECRET` it was built with. To rotate it, change it in Vercel, redeploy,
   and check the next run.
 
@@ -913,7 +1012,9 @@ An off-machine copy is not planned (owner's decision, 2026-12-03).
    from the dated `fx_rates` table, so changing the preferred currency never rewrites
    history.
 3. Every user-owned row has a `user_id`, and all queries go through the server-only
-   data layer, which requires it. Prisma Client is never imported outside `lib/db`.
+   data layer, which requires it. Prisma Client is never imported outside `lib/db`. The one exception
+   (unit 4.2): a scheduled job may list rows across users, and only their IDs and owners
+   (`listDueRules`); every write that follows filters on each row's own `id` and `user_id`.
 4. RLS is on for every table, with no public policies, so the browser cannot query
    data directly.
 5. Mutations verify auth and ownership on the server and validate input with Zod

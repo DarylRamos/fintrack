@@ -4,8 +4,8 @@ import { DEFAULT_NEXT_PATH, safeReturnPath, safeTwoFactorNext, twoFactorPath } f
 
 // Where the proxy sends a request, as a pure function so every rule is unit-tested without a
 // request. It decides where a browser goes; it is not the authorization boundary.
-// See context/feature-specs/1.2a-route-protection-session-helpers.md, Route Rules, and
-// context/feature-specs/1.4-authenticator-app-2fa.md, Route Rules (the `needs-2fa` state).
+// See context/feature-specs/phase-1/1.2a-route-protection-session-helpers.md, Route Rules, and
+// context/feature-specs/phase-1/1.4-authenticator-app-2fa.md, Route Rules (the `needs-2fa` state).
 
 export interface RouteRequest {
   pathname: string;

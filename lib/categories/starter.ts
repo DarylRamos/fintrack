@@ -3,7 +3,7 @@ import type { TransactionType } from "@/lib/validation/transaction";
 // The starter categories every user begins with (unit 2.3, Questions A and B), and how the form orders
 // them. The data layer seeds them the first time a user's categories are read; until Phase 14 they can't
 // be changed. Holds no secrets and imports nothing server-only, so the form and tests share it. See
-// context/feature-specs/2.3-categories-and-tags.md, Starter Categories.
+// context/feature-specs/phase-2/2.3-categories-and-tags.md, Starter Categories.
 
 export const CATEGORY_NAME_MAX_LENGTH = 40;
 

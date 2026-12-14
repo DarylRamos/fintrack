@@ -25,7 +25,7 @@ import {
 // is the user's own, in its side's currency, is the composite foreign keys' check: a violation is the
 // refusal, so no read is needed. A side's account is null once that account was deleted with its
 // history; such a transfer can be deleted but not edited. Returns plain strings, never Prisma objects.
-// Not cached (invariant 9). See context/feature-specs/2.5-transfers.md, Data Layer.
+// Not cached (invariant 9). See context/feature-specs/phase-2/2.5-transfers.md, Data Layer.
 
 export interface TransferSide {
   // Null once the account was deleted with its history (F2). A deleted account kept without its history

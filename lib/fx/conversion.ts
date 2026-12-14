@@ -7,7 +7,7 @@ import type { CurrencyCode } from "@/lib/money/currencies";
 // with the rate date beside it; a figure with no usable rate says so instead of guessing. The lookup is
 // passed in (lib/fx/index.ts's getRateLookup() in the app, a fake in tests), so this holds no server code.
 // Plain values only, so a Server Component can pass them to a client view. See
-// context/feature-specs/3.3-conversion-consolidated-totals.md, Design.
+// context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md, Design.
 
 function earlier(a: string | null, b: string): string {
   return a === null || b < a ? b : a;

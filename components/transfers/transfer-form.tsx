@@ -35,7 +35,7 @@ import { TRANSFER_NOTE_MAX_LENGTH, type TransferInput, transferSchema } from "@/
 // chosen in From. Checked on submit and then as the user types. On success it hands over to `onSaved`
 // (the page closes the dialog and refreshes); Cancel is `onCancel`. In the Add transaction dialog it is
 // the Transfer tab, and `ref` carries the shared draft (From, Amount, Date) to and from the transaction
-// form. See context/feature-specs/2.5-transfers.md, Pages and UI.
+// form. See context/feature-specs/phase-2/2.5-transfers.md, Pages and UI.
 
 export interface TransferFormLists {
   // The accounts to offer: active ones, plus an edited transfer's archived or deleted ones.

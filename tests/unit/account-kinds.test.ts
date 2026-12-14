@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { ACCOUNT_KIND_ICONS, ACCOUNT_KIND_LABELS, ACCOUNT_KINDS, DEFAULT_ACCOUNT_KIND } from "@/lib/accounts/kinds";
 
-// The kinds of account (unit 2.4, Question B2). See context/feature-specs/2.4-accounts.md, Data Model.
+// The kinds of account (unit 2.4, Question B2). See context/feature-specs/phase-2/2.4-accounts.md, Data Model.
 
 describe("account kinds", () => {
   test("are the enum's values, in the Kind select's order", () => {

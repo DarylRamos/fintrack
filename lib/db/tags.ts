@@ -5,7 +5,7 @@ import { db, type TxClient } from "./client";
 // The only code that touches the `tags` table (unit 2.3). A tag exists while a transaction uses it: it is
 // created by the first save that names it and deleted by the save or delete that leaves it unused
 // (Question D). Names match ignoring case, keeping the first spelling. Every query filters on `userId`
-// (invariant 3). Not cached (invariant 9). See context/feature-specs/2.3-categories-and-tags.md.
+// (invariant 3). Not cached (invariant 9). See context/feature-specs/phase-2/2.3-categories-and-tags.md.
 
 function byName(a: string, b: string): number {
   return a.localeCompare(b, "en", { sensitivity: "base" });

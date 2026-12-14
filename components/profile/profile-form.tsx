@@ -19,7 +19,7 @@ const SAVED_FOR_MS = 4000;
 
 // The Profile page's form (unit 1.5): display name and preferred currency, one Save button. Checked on
 // submit, then as the user types (as every FinTrack form). See
-// context/feature-specs/1.5-profile-and-preferred-currency.md, UI.
+// context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, UI.
 export function ProfileForm({ initial }: { initial: ProfileView }) {
   // What the last save stored; set only on success, and cleared after a few seconds.
   const [saved, setSaved] = useState<ProfileView | null>(null);

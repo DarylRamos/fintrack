@@ -7,7 +7,7 @@ import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
 import { PDF_BYTES, PNG_BYTES, receiptsBucketFor } from "./storage-session";
 import { openAddTransaction } from "./transactions-helpers";
 
-// Receipts on transactions and transfers (unit 2.7). See context/feature-specs/2.7-receipt-attachments.md,
+// Receipts on transactions and transfers (unit 2.7). See context/feature-specs/phase-2/2.7-receipt-attachments.md,
 // step 6. The signed-out test runs everywhere; CI can't reach Storage, so the rest are local only, with the
 // development test account. Saving runs at desktop width only (the desktop and phone runs share the
 // account). Every account this file adds is named "E2R <id> …" (its own prefix) and deleted afterwards

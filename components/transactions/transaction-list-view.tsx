@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { entryAccountName } from "@/components/accounts/account-text";
+import { RecurringLink } from "@/components/recurring/recurring-link";
 import { receiptCountText } from "@/components/attachments/receipt-text";
 import { transferRowLabel, transferRowText } from "@/components/transfers/transfer-text";
 import type { CategoryView } from "@/lib/categories/starter";
@@ -31,9 +32,10 @@ import type { TransactionFormLists } from "./transaction-form";
 // 2.4). Unit 2.5: a transfer is two rows, sent and received (owner's answer G), both linking to the
 // transfer's page. Add transaction opens a dialog (add-transaction.tsx, owner's UI change of
 // 2026-11-30), which also shows the list's status messages. See
-// context/feature-specs/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md, 2.4-accounts.md,
+// context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md, 2.3-categories-and-tags.md, 2.4-accounts.md,
 // 2.5-transfers.md and 2.6-transaction-history-filters.md. Unit 2.7 (Question E): a paperclip after the
-// muted line on rows with a receipt (both rows of a transfer), and "1 receipt" in the row's name.
+// muted line on rows with a receipt (both rows of a transfer), and "1 receipt" in the row's name. Unit 4.1a:
+// a Recurring button beside Add transaction (under it on phones), to the Recurring page.
 
 // The muted line, with the paperclip after it when the entry has receipts.
 function MutedLine({ children, receipts }: { children: ReactNode; receipts: number }) {
@@ -162,7 +164,10 @@ export function TransactionListView({
         <div className="flex flex-col">
           <section className="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-4 md:p-6">
             <p className="text-sm text-ink">No transactions yet.</p>
-            <AddTransactionButton />
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+              <AddTransactionButton />
+              <RecurringLink />
+            </div>
           </section>
         </div>
       ) : (
@@ -173,7 +178,12 @@ export function TransactionListView({
           tags={filterLists.tags}
           resultText={historyResultText(history.total, filtered)}
           filtered={filtered}
-          toolbar={<AddTransactionButton />}
+          toolbar={
+            <>
+              <AddTransactionButton />
+              <RecurringLink />
+            </>
+          }
         >
           {totals !== null && history.rows.length > 0 ? <HistoryTotals totals={totals} /> : null}
           {history.rows.length === 0 ? (

@@ -22,7 +22,7 @@ import { accountFor, insertAccount } from "./fixtures";
 // test (success criterion 9). It goes through lib/db/transactions.ts, never Prisma Client directly; raw
 // SQL (pg) is used only to check the table's own constraints and stored values. Fresh random user IDs
 // keep it independent of other runs. Since unit 2.4 every transaction has an account in its currency
-// (./fixtures.ts). See context/feature-specs/2.2-transaction-create-edit-delete.md.
+// (./fixtures.ts). See context/feature-specs/phase-2/2.2-transaction-create-edit-delete.md.
 
 // Next.js handles `server-only` in its build; outside it, the import needs a stub (vi.mock is hoisted
 // above the imports).

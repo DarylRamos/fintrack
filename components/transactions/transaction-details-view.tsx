@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Pencil } from "lucide-react";
+import { ArrowLeftRight, Pencil, Repeat } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -9,13 +9,14 @@ import { useCloseOnBack } from "@/components/app-shell/navigation-history";
 import { ReceiptsCard } from "@/components/attachments/receipts-card";
 import { NO_RATE_FOR_DATE } from "@/components/money/conversion-text";
 import { ConvertedAmount } from "@/components/money/converted-amount";
+import { repeatsLine } from "@/components/recurring/recurring-text";
 import type { ReceiptItem } from "@/components/attachments/receipt-text";
 import { settingsOutlineButtonClass } from "@/components/settings/styles";
 import { DetailCard, DetailItem, DetailList } from "@/components/details/detail-parts";
 import { StatusToast, useStatusMessage } from "@/components/status/status-message";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { CategoryView } from "@/lib/categories/starter";
-import type { TransactionView } from "@/lib/db/transactions";
+import type { RuleLink, TransactionView } from "@/lib/db/transactions";
 import type { ConvertedFigure } from "@/lib/fx/conversion";
 import { formatCalendarDate } from "@/lib/dates";
 import type { CurrencyCode } from "@/lib/money/currencies";
@@ -50,6 +51,8 @@ export interface TransactionDetailsViewProps {
   receipts: readonly ReceiptItem[];
   // Unit 3.3: the amount in the preferred currency, at its date's rate.
   converted: ConvertedFigure;
+  // Unit 4.1b: the recurring rule that added it, or null (none, or its rule was deleted).
+  ruleLink?: RuleLink | null;
 }
 
 const linkClass =
@@ -65,6 +68,7 @@ export function TransactionDetailsView({
   preferredCurrency,
   receipts,
   converted,
+  ruleLink = null,
 }: TransactionDetailsViewProps) {
   const router = useRouter();
   const { message, messageKey, show } = useStatusMessage();
@@ -146,6 +150,15 @@ export function TransactionDetailsView({
       {transferId ? null : (
         <ReceiptsCard parent={{ kind: "transaction", id: transaction.id }} receipts={receipts} onStatus={show} />
       )}
+      {ruleLink ? (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
+          <Repeat className="size-4 shrink-0" aria-hidden="true" />
+          {repeatsLine(ruleLink)}
+          <Link href={`/transactions/recurring/${ruleLink.ruleId}`} className={linkClass}>
+            View recurring transaction
+          </Link>
+        </p>
+      ) : null}
       {transferId ? (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
           <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />

@@ -7,7 +7,7 @@ import { db } from "./client";
 // The only code that touches the `profiles` table (unit 1.5). The key is the Supabase auth user's ID,
 // so `id` is the owner column: every query filters on it, and `userId` always comes from the verified
 // session, never from input (invariant 3). Not cached (invariant 9). See
-// context/feature-specs/1.5-profile-and-preferred-currency.md, Data Layer.
+// context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, Data Layer.
 
 export interface ProfileView {
   displayName: string | null;

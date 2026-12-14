@@ -3,7 +3,7 @@ import { z } from "zod";
 import { currencySchema } from "@/lib/validation/money";
 
 // Shared by the Profile form (browser) and updateProfile (server). Holds no secrets. See
-// context/feature-specs/1.5-profile-and-preferred-currency.md, Server Action.
+// context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, Server Action.
 
 export const DISPLAY_NAME_MAX_LENGTH = 50;
 

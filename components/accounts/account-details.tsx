@@ -6,6 +6,7 @@ import { DetailSkeleton } from "@/components/details/detail-parts";
 import { requireUser } from "@/lib/auth/session";
 import { getAccount } from "@/lib/db/accounts";
 import { getProfile } from "@/lib/db/profiles";
+import { countAccountRules } from "@/lib/db/recurring-rules";
 import { convertLatest } from "@/lib/fx/conversion";
 import { getRateLookup } from "@/lib/fx/index";
 import { accountIdSchema } from "@/lib/validation/account";
@@ -25,9 +26,11 @@ async function AccountDetailsContent({ id }: { id: string }) {
   if (!parsedId.success) {
     notFound();
   }
-  const [account, { preferredCurrency }] = await Promise.all([
+  const [account, { preferredCurrency }, rules] = await Promise.all([
     getAccount(user.userId, parsedId.data),
     getProfile(user.userId),
+    // Unit 4.1b: its recurring rules, for the page's line and the archive and delete dialogs.
+    countAccountRules(user.userId, parsedId.data),
   ]);
   if (!account) {
     notFound();
@@ -37,7 +40,7 @@ async function AccountDetailsContent({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={account.name} parent={PARENT} />
-      <AccountDetailsView account={account} preferredCurrency={preferredCurrency} converted={converted} />
+      <AccountDetailsView account={account} preferredCurrency={preferredCurrency} converted={converted} rules={rules} />
     </>
   );
 }

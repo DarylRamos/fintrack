@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { activeFilterCount, historyHref } from "@/lib/history/params";
 import { EMPTY_FILTERS, parseHistoryParams } from "@/lib/validation/history";
 
-// The history's address (unit 2.6). See context/feature-specs/2.6-transaction-history-filters.md.
+// The history's address (unit 2.6). See context/feature-specs/phase-2/2.6-transaction-history-filters.md.
 
 const ACCOUNT = "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c";
 const CATEGORY = "5b1d0a3c-2e4f-4a6b-8c9d-0e1f2a3b4c5d";

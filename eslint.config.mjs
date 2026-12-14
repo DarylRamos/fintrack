@@ -6,7 +6,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   // Generated shadcn/ui files are not hand-edited, so only the rules they fail are turned off,
-  // and only for them. See context/feature-specs/0.2-shadcn-setup-app-shell.md.
+  // and only for them. See context/feature-specs/phase-0/0.2-shadcn-setup-app-shell.md.
   {
     files: ["components/ui/**", "hooks/use-mobile.ts"],
     rules: {
@@ -20,9 +20,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Generated Prisma Client. See context/feature-specs/0.3-supabase-projects-prisma-setup.md.
+    // Generated Prisma Client. See context/feature-specs/phase-0/0.3-supabase-projects-prisma-setup.md.
     "lib/db/generated/**",
-    // Playwright output. See context/feature-specs/0.5-vitest-playwright-ci.md.
+    // Playwright output. See context/feature-specs/phase-0/0.5-vitest-playwright-ci.md.
     "playwright-report/**",
     "test-results/**",
     "blob-report/**",

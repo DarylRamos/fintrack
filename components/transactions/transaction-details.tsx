@@ -9,7 +9,7 @@ import { listAttachments } from "@/lib/db/attachments";
 import { listCategories } from "@/lib/db/categories";
 import { getProfile } from "@/lib/db/profiles";
 import { listTagNames } from "@/lib/db/tags";
-import { getTransaction } from "@/lib/db/transactions";
+import { getRuleLink, getTransaction } from "@/lib/db/transactions";
 import { convertOnDate } from "@/lib/fx/conversion";
 import { getRateLookup } from "@/lib/fx/index";
 import { transactionIdSchema } from "@/lib/validation/transaction";
@@ -31,7 +31,7 @@ async function TransactionDetailsContent({ id }: { id: string }) {
   if (!parsedId.success) {
     notFound();
   }
-  const [transaction, categories, tagSuggestions, allAccounts, { preferredCurrency }, receipts] = await Promise.all([
+  const [transaction, categories, tagSuggestions, allAccounts, { preferredCurrency }, receipts, ruleLink] = await Promise.all([
     getTransaction(user.userId, parsedId.data),
     listCategories(user.userId),
     listTagNames(user.userId),
@@ -39,6 +39,8 @@ async function TransactionDetailsContent({ id }: { id: string }) {
     getProfile(user.userId),
     // Unit 2.7: its receipts (none for a fee, or a missing or another user's transaction).
     listAttachments(user.userId, { kind: "transaction", id: parsedId.data }),
+    // Unit 4.1b: the recurring rule that added it, if any.
+    getRuleLink(user.userId, parsedId.data),
   ]);
   if (!transaction) {
     notFound();
@@ -72,6 +74,7 @@ async function TransactionDetailsContent({ id }: { id: string }) {
         preferredCurrency={preferredCurrency}
         receipts={receipts}
         converted={converted}
+        ruleLink={ruleLink}
       />
     </>
   );

@@ -7,7 +7,7 @@ import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
 import { openAddTransaction } from "./transactions-helpers";
 
 // The transaction history's filters (unit 2.6). See
-// context/feature-specs/2.6-transaction-history-filters.md, step 7. Signed in with the development test
+// context/feature-specs/phase-2/2.6-transaction-history-filters.md, step 7. Signed in with the development test
 // account; saving runs at desktop width only (the desktop and phone runs share the account). Every account
 // this file adds is named "E2H <id> …" (its own prefix) and deleted afterwards with its history, even if a
 // step fails. Each check searches for the run's prefix first, so other files' rows on the shared account

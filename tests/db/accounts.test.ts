@@ -29,7 +29,7 @@ import { insertAccount } from "./fixtures";
 
 // Accounts and balances on CI's throwaway Postgres (unit 2.4), including the cross-user test (success
 // criterion 9), through the data layer and against the database's own constraints in raw SQL (pg). Fresh
-// random user IDs keep it independent of other runs. See context/feature-specs/2.4-accounts.md, Tests.
+// random user IDs keep it independent of other runs. See context/feature-specs/phase-2/2.4-accounts.md, Tests.
 
 vi.mock("server-only", () => ({}));
 

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { moneySchema, moneyShape, withCanonicalAmount } from "@/lib/validation/money";
 
 // The shared amount and currency schema (unit 2.1). See
-// context/feature-specs/2.1-money-module-amount-currency-fields.md, The shared schema.
+// context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, The shared schema.
 
 function issues(input: unknown) {
   const result = moneySchema.safeParse(input);
