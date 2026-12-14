@@ -5,7 +5,16 @@ import { AccountDetailsView } from "@/components/accounts/account-details-view";
 import { archivedMessage, archiveNotice } from "@/components/accounts/archive-account-dialog";
 import { DeleteAccountContent, rulesDeletedText } from "@/components/accounts/delete-account-dialog";
 import { RecurringLink } from "@/components/recurring/recurring-link";
-import { endsText, nextDates, ruleRowLabel, ruleStateText, ruleSummary, schedulePreview } from "@/components/recurring/recurring-text";
+import {
+  endsText,
+  nextDates,
+  resumedMessage,
+  ruleAddedMessage,
+  ruleRowLabel,
+  ruleStateText,
+  ruleSummary,
+  schedulePreview,
+} from "@/components/recurring/recurring-text";
 import { RuleDetailsView } from "@/components/recurring/rule-details-view";
 import { RuleForm } from "@/components/recurring/rule-form";
 import { RuleListView } from "@/components/recurring/rule-list-view";
@@ -326,5 +335,18 @@ describe("accounts with recurring rules (unit 4.1b)", () => {
       </Dialog>,
     );
     expect(html).toContain("Its 2 recurring transactions are deleted too.");
+  });
+});
+
+describe("status after a save that adds today's entry (unit 4.2, Question C)", () => {
+  test("adding a rule", () => {
+    expect(ruleAddedMessage(true)).toBe("Recurring transaction added. Today's entry is added too.");
+    expect(ruleAddedMessage(false)).toBe("Recurring transaction added.");
+  });
+
+  test("resuming a rule", () => {
+    expect(resumedMessage("2027-02-10", true)).toBe("Resumed. Today's entry is added.");
+    expect(resumedMessage("2027-02-10", false)).toBe("Resumed. Next on 10 Feb 2027.");
+    expect(resumedMessage(null, false)).toBe("Resumed. It has no more dates.");
   });
 });

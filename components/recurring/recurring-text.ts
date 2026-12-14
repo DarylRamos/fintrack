@@ -165,3 +165,16 @@ export function repeatsLine(rule: Pick<Schedule, "unit" | "count" | "startsOn">)
 export function recurringCountText(count: number): string {
   return count === 1 ? "1 recurring transaction" : `${count} recurring transactions`;
 }
+
+// Unit 4.2 (Question C): the status after adding a rule; a rule due today gets today's entry at once.
+export function ruleAddedMessage(postedToday: boolean): string {
+  return postedToday ? "Recurring transaction added. Today's entry is added too." : "Recurring transaction added.";
+}
+
+// The status after resuming a rule: today's entry when it was due today (unit 4.2), else its next date.
+export function resumedMessage(nextDueOn: string | null, postedToday: boolean): string {
+  if (postedToday) {
+    return "Resumed. Today's entry is added.";
+  }
+  return nextDueOn === null ? "Resumed. It has no more dates." : `Resumed. Next on ${formatCalendarDate(nextDueOn)}.`;
+}

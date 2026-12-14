@@ -14,7 +14,7 @@ import type { CurrencyCode } from "@/lib/money/currencies";
 import { cn } from "@/lib/utils";
 import type { RuleInput } from "@/lib/validation/recurring";
 
-import { RULE_DONE_MESSAGES } from "./recurring-text";
+import { RULE_DONE_MESSAGES, ruleAddedMessage } from "./recurring-text";
 import { RuleForm, type RuleFormLists } from "./rule-form";
 import { RuleRow } from "./rule-row";
 
@@ -102,10 +102,10 @@ export function RuleListView({ rules, lists }: { rules: readonly RuleView[]; lis
             mode="new"
             {...lists}
             initial={initialValues(lists)}
-            onSaved={() => {
+            onSaved={(_id, postedToday) => {
               setAdding(false);
               startTransition(() => {
-                show("Recurring transaction added.");
+                show(ruleAddedMessage(postedToday));
                 router.refresh();
               });
             }}

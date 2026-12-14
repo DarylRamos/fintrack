@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   describeSchedule,
   describeScheduleShort,
+  followingDueDate,
   indexOnOrAfter,
   lastDateIfNeverPaused,
   nextDueDate,
@@ -178,5 +179,30 @@ describe("ruleStatus", () => {
     expect(ruleStatus({ paused: true, nextDueOn: null })).toBe("paused");
     expect(ruleStatus({ paused: false, nextDueOn: null })).toBe("ended");
     expect(ruleStatus({ paused: false, nextDueOn: "2027-01-01" })).toBe("active");
+  });
+});
+
+describe("followingDueDate (unit 4.2)", () => {
+  const monthly31 = { unit: "month" as const, count: 1, startsOn: "2027-01-31", endsOn: null };
+
+  test("the date after the one just added, through month ends and back (catch-up never jumps to today)", () => {
+    const progress = { occurrenceLimit: null, postedCount: 1 };
+    expect(followingDueDate(monthly31, { ...progress, lastPostedOn: "2027-01-31" })).toBe("2027-02-28");
+    expect(followingDueDate(monthly31, { ...progress, lastPostedOn: "2027-02-28" })).toBe("2027-03-31");
+    expect(followingDueDate(monthly31, { ...progress, lastPostedOn: "2027-03-31" })).toBe("2027-04-30");
+  });
+
+  test("29 Feb yearly", () => {
+    const yearly = { unit: "year" as const, count: 1, startsOn: "2028-02-29", endsOn: null };
+    const progress = { occurrenceLimit: null, postedCount: 1 };
+    expect(followingDueDate(yearly, { ...progress, lastPostedOn: "2028-02-29" })).toBe("2029-02-28");
+    expect(followingDueDate(yearly, { ...progress, lastPostedOn: "2031-02-28" })).toBe("2032-02-29");
+  });
+
+  test("null once the end date or the limit is reached", () => {
+    const ending = { ...monthly31, endsOn: "2027-03-30" };
+    expect(followingDueDate(ending, { occurrenceLimit: null, postedCount: 2, lastPostedOn: "2027-02-28" })).toBeNull();
+    expect(followingDueDate(monthly31, { occurrenceLimit: 2, postedCount: 2, lastPostedOn: "2027-02-28" })).toBeNull();
+    expect(followingDueDate(monthly31, { occurrenceLimit: 3, postedCount: 2, lastPostedOn: "2027-02-28" })).toBe("2027-03-31");
   });
 });

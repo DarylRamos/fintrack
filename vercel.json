@@ -11,6 +11,11 @@
       "schedule": "0 6 * * *",
       "timezone": "Asia/Singapore",
       "path": "/api/cron/fx-rates"
+    },
+    "recurring": {
+      "schedule": "5 0 * * *",
+      "timezone": "Asia/Singapore",
+      "path": "/api/cron/recurring"
     }
   },
   "git": {

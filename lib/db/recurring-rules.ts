@@ -1,7 +1,9 @@
 import "server-only";
 
 import { currencyDecimals, isSupportedCurrency } from "@/lib/money/currencies";
+import type { DueCursor, DueRule, PostOutcome } from "@/lib/recurring/posting";
 import {
+  followingDueDate,
   nextDueDate,
   type RecurringUnit,
   ruleStatus,
@@ -13,7 +15,7 @@ import { type NewTransactionValues, type RepeatValues, RULES_MAX, type RuleValue
 
 import { db, type TxClient } from "./client";
 import type { Prisma } from "./generated/prisma/client";
-import { createRuleEntry, type TransactionView, unlinkRuleEntries } from "./transactions";
+import { createRuleEntry, createScheduledEntry, type TransactionView, unlinkRuleEntries } from "./transactions";
 
 // The only code that touches the `recurring_rules` table (unit 4.1a). Every query filters on `userId`,
 // which always comes from the verified session, never from input (invariant 3); single-row reads and
@@ -470,4 +472,108 @@ export async function deleteAccountRules(tx: TxClient, userId: string, accountId
   );
   const { count } = await tx.recurringRule.deleteMany({ where: { userId, accountId } });
   return count;
+}
+
+// --- Unit 4.2: the daily posting job ---
+
+// Due rules across **every** user, for the daily job only (lib/recurring/posting.ts): running (not
+// paused), not ended, next date on or before `today`; oldest first, then by ID, a page at a time from
+// `recurring_rules_due_idx`. This is the one read in the data layer that isn't for one signed-in user, so
+// it returns only each rule's ID, its owner and its date, never an amount or a description; every write
+// that follows filters on that rule's own `id` and `userId` (architecture.md, invariant 3's exception).
+export async function listDueRules(today: string, after: DueCursor | null, limit: number): Promise<DueRule[]> {
+  const where: Prisma.RecurringRuleWhereInput = {
+    pausedAt: null,
+    nextDueOn: { not: null, lte: toDbDate(today) },
+  };
+  if (after !== null) {
+    const afterDate = toDbDate(after.nextDueOn);
+    where.OR = [{ nextDueOn: { gt: afterDate } }, { nextDueOn: afterDate, id: { gt: after.id } }];
+  }
+  const rows = await db.recurringRule.findMany({
+    where,
+    orderBy: [{ nextDueOn: "asc" }, { id: "asc" }],
+    take: limit,
+    select: { id: true, userId: true, nextDueOn: true },
+  });
+  return rows.flatMap((row) => (row.nextDueOn === null ? [] : [{ id: row.id, userId: row.userId, nextDueOn: fromDbDate(row.nextDueOn) }]));
+}
+
+// Adds one due date of one of the user's rules, in one database transaction (unit 4.2): the daily job,
+// and the Recurring page's add, edit and resume when the rule is due today (Question C).
+//  1. The rule's row is locked, so two runs at once take turns; the second then sees the moved date.
+//  2. Paused, ended, due after `today`, missing or someone else's: nothing happens ("not-due").
+//  3. An archived or deleted account: the rule is paused instead ("paused"). Archiving already pauses an
+//     account's rules (unit 4.1b), so this is only a safety net.
+//  4. The entry for the rule's next date, dated that date (lib/db/transactions.ts's createScheduledEntry).
+//     If the unique key already holds that date, nothing is added ("already-added") and `posted_count`
+//     doesn't grow, but the rule still moves on, so it never sticks.
+//  5. `posted_count`, `last_posted_on` and `next_due_on` (the following date, never today's jump: missed
+//     dates are caught up, Question A; null once ended).
+export async function postRuleEntry(userId: string, ruleId: string, today: string): Promise<PostOutcome> {
+  return db.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM recurring_rules WHERE id = ${ruleId}::uuid AND user_id = ${userId}::uuid FOR UPDATE`;
+    if (locked.length === 0) {
+      return { result: "not-due" };
+    }
+    const rule = await tx.recurringRule.findFirstOrThrow({
+      where: { id: ruleId, userId },
+      select: {
+        type: true,
+        amount: true,
+        currency: true,
+        accountId: true,
+        categoryId: true,
+        description: true,
+        intervalUnit: true,
+        intervalCount: true,
+        startsOn: true,
+        endsOn: true,
+        occurrenceLimit: true,
+        postedCount: true,
+        nextDueOn: true,
+        pausedAt: true,
+        account: { select: { archivedAt: true, deletedAt: true } },
+      },
+    });
+    if (rule.pausedAt !== null || rule.nextDueOn === null || fromDbDate(rule.nextDueOn) > today) {
+      return { result: "not-due" };
+    }
+    if (rule.account.archivedAt !== null || rule.account.deletedAt !== null) {
+      await tx.recurringRule.updateMany({ where: { id: ruleId, userId }, data: { pausedAt: new Date() } });
+      return { result: "paused" };
+    }
+
+    const date = fromDbDate(rule.nextDueOn);
+    const added = await createScheduledEntry(
+      tx,
+      userId,
+      {
+        ruleId,
+        type: rule.type,
+        amount: rule.amount,
+        currency: rule.currency,
+        accountId: rule.accountId,
+        categoryId: rule.categoryId,
+        description: rule.description,
+      },
+      date,
+    );
+    const postedCount = rule.postedCount + (added ? 1 : 0);
+    const nextDueOn = followingDueDate(
+      {
+        unit: rule.intervalUnit,
+        count: rule.intervalCount,
+        startsOn: fromDbDate(rule.startsOn),
+        endsOn: fromDbDateOrNull(rule.endsOn),
+      },
+      { occurrenceLimit: rule.occurrenceLimit, postedCount, lastPostedOn: date },
+    );
+    await tx.recurringRule.updateMany({
+      where: { id: ruleId, userId },
+      data: { postedCount, lastPostedOn: toDbDate(date), nextDueOn: toDbDateOrNull(nextDueOn) },
+    });
+    return { result: added ? "added" : "already-added", nextDueOn };
+  }, TRANSACTION_OPTIONS);
 }

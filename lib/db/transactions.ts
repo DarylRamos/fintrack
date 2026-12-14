@@ -354,6 +354,48 @@ export async function createRuleEntry(
   return readView(tx, userId, id);
 }
 
+// Unit 4.2: an entry a rule adds on its date (the daily job, or saving a rule due today), inside the
+// caller's database transaction (lib/db/recurring-rules.ts's postRuleEntry). The rule's fields, dated the
+// schedule date even when added late, linked for that date; no tags or receipts (4.1a Question F).
+// `ON CONFLICT DO NOTHING` (`skipDuplicates`): when the unique (`recurring_rule_id`, `recurring_on`)
+// already holds this date, nothing is added and it returns false (invariant 8).
+export interface ScheduledEntry {
+  ruleId: string;
+  type: TransactionType;
+  // The rule's stored amount, passed through as Prisma's Decimal (never a float).
+  amount: Prisma.Decimal;
+  currency: string;
+  accountId: string;
+  categoryId: string | null;
+  description: string;
+}
+
+export async function createScheduledEntry(
+  tx: TxClient,
+  userId: string,
+  entry: ScheduledEntry,
+  date: string,
+): Promise<boolean> {
+  const { count } = await tx.transaction.createMany({
+    data: [
+      {
+        userId,
+        type: entry.type,
+        amount: entry.amount,
+        currency: entry.currency,
+        occurredOn: toDbDate(date),
+        description: entry.description,
+        categoryId: entry.categoryId,
+        accountId: entry.accountId,
+        recurringRuleId: entry.ruleId,
+        recurringOn: toDbDate(date),
+      },
+    ],
+    skipDuplicates: true,
+  });
+  return count === 1;
+}
+
 // Unit 4.1b: the rule that added one of the user's transactions, for the entry's page, or null when none
 // did (or its rule was deleted). Read on its own, so the history's rows don't pay for it.
 export interface RuleLink {

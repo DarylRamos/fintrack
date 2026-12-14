@@ -44,7 +44,8 @@ export interface RuleFormLists {
 }
 
 type RuleFormProps = RuleFormLists & {
-  onSaved: (id: string) => void;
+  // `postedToday`: the rule was due today, and today's entry was added with the save (unit 4.2).
+  onSaved: (id: string, postedToday: boolean) => void;
   onCancel: () => void;
   onAccountCreated?: (account: AccountView) => void;
 } & (
@@ -73,7 +74,7 @@ export function RuleForm(props: RuleFormProps) {
       if ("error" in result) {
         return result;
       }
-      props.onSaved(result.data.id);
+      props.onSaved(result.data.id, result.data.postedToday);
       return undefined;
     },
     { ...props.initial, startsOn: props.initial.startsOn || today },

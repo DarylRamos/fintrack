@@ -578,11 +578,13 @@ Transactions page's **Recurring** button; no navigation item.
   with a "Paused" or "Ended" tag; Type, Repeats ("Every month on day 31 (the last day in shorter months)"),
   Starts, Ends ("Never", "31 Dec 2027" or "After 12 times (3 added)"), Next date, Account (a link) and
   Category. Under it, "Next dates": up to three (none while paused or ended). Pause and Resume act at once:
-  "Paused." and "Resumed. Next on 25 Dec 2026."; an archived account's rule can't resume (a form alert says
-  why).
+  "Paused." and "Resumed. Next on 25 Dec 2026." ("Resumed. Today's entry is added." when it was due today,
+  unit 4.2); an archived account's rule can't resume (a form alert says why).
 - **Delete dialog:** "Delete this recurring transaction?", "No more entries will be added. Entries already
   added stay as they are. This can't be undone."; then the Recurring page with "Recurring transaction
-  deleted.". Other pop-ups: "Recurring transaction added." and "Changes saved.".
+  deleted.". Other pop-ups: "Recurring transaction added." ("Recurring transaction added. Today's entry is
+  added too." when it starts today, unit 4.2) and "Changes saved." (an edit that makes it due today adds
+  today's entry without saying more; the next date shows the move).
 
 ### Accounts
 

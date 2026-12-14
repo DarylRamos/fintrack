@@ -23,7 +23,7 @@ import { describeSchedule } from "@/lib/recurring/schedule";
 import { cn } from "@/lib/utils";
 
 import { DeleteRule } from "./delete-rule";
-import { endsText, nextDates, ruleAmount, STATUS_TAG } from "./recurring-text";
+import { endsText, nextDates, resumedMessage, ruleAmount, STATUS_TAG } from "./recurring-text";
 import { RuleForm } from "./rule-form";
 
 // A recurring rule's own page (unit 4.1a): a toolbar with Edit, Pause or Resume, and Delete (status messages
@@ -76,8 +76,7 @@ export function RuleDetailsView({
           setError(result.error.message);
           return;
         }
-        const next = result.data.nextDueOn;
-        show(next === null ? "Resumed. It has no more dates." : `Resumed. Next on ${formatCalendarDate(next)}.`);
+        show(resumedMessage(result.data.nextDueOn, result.data.postedToday));
       } else {
         const result = await pauseRecurringRule(rule.id);
         if ("error" in result) {

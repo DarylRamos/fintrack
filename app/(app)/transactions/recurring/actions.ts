@@ -19,7 +19,9 @@ import { ACCOUNT_MESSAGE, CATEGORY_MESSAGE } from "@/lib/validation/transaction"
 // Adding, changing, pausing, resuming and deleting the user's recurring rules (unit 4.1a). Each is a public
 // endpoint: a session that finished 2FA first (invariant 6), then Zod, then the data layer with the
 // session's user ID (never one from input) and the app's "today" (lib/recurring/today.ts, Question D).
-// None posts a transaction. Adding and editing happen in dialogs, so they return the rule's ID and the page
+// Unit 4.2 (Question C): when a saved, edited or resumed rule is due today, today's entry is added straight
+// after the save, through the daily job's own step (postRuleEntry); if that fails, the save still stands
+// and the job adds the entry that night. Adding and editing happen in dialogs, so they return the rule's ID and the page
 // refreshes itself (the actions never call the server `refresh()`, as on Accounts); deleting redirects to
 // the Recurring page with a short-lived `done` value (`redirect` runs outside every `try`). Never logs
 // amounts, descriptions, dates, names or IDs. See context/feature-specs/phase-4/4.1a-recurring-rules.md.
@@ -43,8 +45,29 @@ const MESSAGES: Record<RuleErrorCode, string> = {
 
 const LIMIT_MESSAGE = `You can have up to ${RULES_MAX} recurring transactions.`;
 
-export type SaveRuleResult = ActionResult<{ id: string }, RuleErrorCode>;
-export type RuleChangeResult = ActionResult<{ nextDueOn: string | null }, RuleErrorCode>;
+// `postedToday`: today's entry was added with the save (unit 4.2, Question C).
+export type SaveRuleResult = ActionResult<{ id: string; postedToday: boolean }, RuleErrorCode>;
+export type RuleChangeResult = ActionResult<{ nextDueOn: string | null; postedToday: boolean }, RuleErrorCode>;
+
+// Adds today's entry when the rule is running and due today. The rule's next date afterwards, or
+// undefined when nothing was added (an error is logged by name only, and the job adds it that night).
+async function postIfDueToday(
+  userId: string,
+  rule: rules.RuleView,
+  today: string,
+  action: string,
+): Promise<{ nextDueOn: string | null } | undefined> {
+  if (rule.paused || rule.nextDueOn !== today) {
+    return undefined;
+  }
+  try {
+    const outcome = await rules.postRuleEntry(userId, rule.id, today);
+    return outcome.result === "added" ? { nextDueOn: outcome.nextDueOn } : undefined;
+  } catch (error) {
+    logActionError("recurring", action, error);
+    return undefined;
+  }
+}
 
 function ruleFailure(code: RuleErrorCode, fieldErrors?: FieldErrors): ActionError<RuleErrorCode> {
   return failure(code, MESSAGES[code], fieldErrors);
@@ -80,14 +103,19 @@ export async function createRecurringRule(input: unknown): Promise<SaveRuleResul
     return ruleFailure("INVALID_INPUT", z.flattenError(parsed.error).fieldErrors);
   }
 
+  const today = todayInAppZone();
   let created: Awaited<ReturnType<typeof rules.createRule>>;
   try {
-    created = await rules.createRule(user.userId, parsed.data, todayInAppZone());
+    created = await rules.createRule(user.userId, parsed.data, today);
   } catch (error) {
     logActionError("recurring", "createRecurringRule", error);
     return ruleFailure("SAVE_FAILED");
   }
-  return "error" in created ? refusal(created) : { data: { id: created.id } };
+  if ("error" in created) {
+    return refusal(created);
+  }
+  const posted = await postIfDueToday(user.userId, created, today, "createRecurringRule");
+  return { data: { id: created.id, postedToday: posted !== undefined } };
 }
 
 export async function updateRecurringRule(id: unknown, input: unknown): Promise<SaveRuleResult> {
@@ -105,9 +133,10 @@ export async function updateRecurringRule(id: unknown, input: unknown): Promise<
     return ruleFailure("INVALID_INPUT", z.flattenError(parsed.error).fieldErrors);
   }
 
+  const today = todayInAppZone();
   let updated: Awaited<ReturnType<typeof rules.updateRule>>;
   try {
-    updated = await rules.updateRule(user.userId, parsedId.data, parsed.data, todayInAppZone());
+    updated = await rules.updateRule(user.userId, parsedId.data, parsed.data, today);
   } catch (error) {
     logActionError("recurring", "updateRecurringRule", error);
     return ruleFailure("SAVE_FAILED");
@@ -120,7 +149,8 @@ export async function updateRecurringRule(id: unknown, input: unknown): Promise<
     const posted = updated.error === "occurrence-limit" ? ((await rules.getRule(user.userId, parsedId.data))?.postedCount ?? 0) : 0;
     return refusal(updated, posted);
   }
-  return { data: { id: updated.id } };
+  const postedNow = await postIfDueToday(user.userId, updated, today, "updateRecurringRule");
+  return { data: { id: updated.id, postedToday: postedNow !== undefined } };
 }
 
 export async function pauseRecurringRule(id: unknown): Promise<RuleChangeResult> {
@@ -140,7 +170,7 @@ export async function pauseRecurringRule(id: unknown): Promise<RuleChangeResult>
     logActionError("recurring", "pauseRecurringRule", error);
     return ruleFailure("SAVE_FAILED");
   }
-  return paused ? { data: { nextDueOn: null } } : ruleFailure("NOT_FOUND");
+  return paused ? { data: { nextDueOn: null, postedToday: false } } : ruleFailure("NOT_FOUND");
 }
 
 export async function resumeRecurringRule(id: unknown): Promise<RuleChangeResult> {
@@ -153,9 +183,10 @@ export async function resumeRecurringRule(id: unknown): Promise<RuleChangeResult
     return ruleFailure("NOT_FOUND");
   }
 
+  const today = todayInAppZone();
   let resumed: Awaited<ReturnType<typeof rules.resumeRule>>;
   try {
-    resumed = await rules.resumeRule(user.userId, parsedId.data, todayInAppZone());
+    resumed = await rules.resumeRule(user.userId, parsedId.data, today);
   } catch (error) {
     logActionError("recurring", "resumeRecurringRule", error);
     return ruleFailure("SAVE_FAILED");
@@ -163,7 +194,11 @@ export async function resumeRecurringRule(id: unknown): Promise<RuleChangeResult
   if (!resumed) {
     return ruleFailure("NOT_FOUND");
   }
-  return "error" in resumed ? refusal(resumed) : { data: { nextDueOn: resumed.nextDueOn } };
+  if ("error" in resumed) {
+    return refusal(resumed);
+  }
+  const posted = await postIfDueToday(user.userId, resumed, today, "resumeRecurringRule");
+  return { data: { nextDueOn: posted ? posted.nextDueOn : resumed.nextDueOn, postedToday: posted !== undefined } };
 }
 
 // On success it redirects, so it only ever returns an error.

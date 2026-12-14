@@ -141,6 +141,14 @@ export function nextDueDate(schedule: Schedule, progress: RuleProgress, today: s
   return nextOnOrAfter(schedule, afterLast > today ? afterLast : today);
 }
 
+// Unit 4.2: the rule's next date once the entry for `progress.lastPostedOn` has been added (with
+// `postedCount` already counting it): the first schedule date after that one, or null once the rule has
+// ended. Unlike a resume, it never jumps to today, so the daily job catches up dates a skipped run missed
+// (4.2 Question A), oldest first.
+export function followingDueDate(schedule: Schedule, progress: RuleProgress & { lastPostedOn: string }): string | null {
+  return nextDueDate(schedule, progress, progress.lastPostedOn);
+}
+
 // With a limit, the last date the rule would add if it is never paused, counting from its next date; null
 // with no limit or no next date.
 export function lastDateIfNeverPaused(schedule: Schedule, progress: RuleProgress, nextDue: string | null): string | null {

@@ -216,6 +216,8 @@
 - Every step a scheduled route runs is idempotent, since a run can be repeated or skipped. A job that
   can't finish in one run (unit 3.2's backfill) caps its own work per run (requests and time, under the
   route's `maxDuration`) and continues from what is stored on the next run.
+- Only a scheduled job may read rows across users, and only their IDs and owners (unit 4.2's
+  `listDueRules`); everything it then reads or writes filters on each row's own `id` and `userId`.
 - `proxy.ts` must not run on, or redirect, `/api/cron/*`; the route's secret check is its authorization.
   Its matcher excludes it.
 
@@ -281,6 +283,8 @@
 - A recurring rule's dates come only from `lib/recurring/schedule.ts`, counted from the rule's start, and
   "today" for rules only from `todayInAppZone()` (`lib/recurring/today.ts`, `Asia/Singapore`), never from
   `new Date()` or the browser's date. Data-layer functions take "today" as an argument (unit 4.1a).
+- A rule's entries after its first are added only through `postRuleEntry` (`lib/db/recurring-rules.ts`),
+  one date per database transaction, by the daily job or an action saving a rule due today (unit 4.2).
 - Secrets stay in server-only environment variables, are never committed, and never use the
   `NEXT_PUBLIC_` prefix. This includes `DATABASE_URL`, `DIRECT_URL` and `CRON_SECRET`.
 - The only `NEXT_PUBLIC_` variables are `NEXT_PUBLIC_SUPABASE_URL` and
@@ -392,7 +396,8 @@
 - `lib/utils.ts` — Generated `cn()` helper. Not hand-edited.
 - `lib/` — Server and shared logic: `db`, `auth`, `cron`, `money`, `fx`, `notifications`.
 - `lib/cron/` — The `CRON_SECRET` check for scheduled routes.
-- `lib/recurring/` — Recurring rules' dates (`schedule.ts`) and the app's "today" (`today.ts`), unit 4.1a.
+- `lib/recurring/` — Recurring rules' dates (`schedule.ts`) and the app's "today" (`today.ts`), unit 4.1a;
+  the daily posting run (`posting.ts`), unit 4.2.
   Pure, so the browser and the server share them.
 - The Add transaction form validates with `newTransactionSchema` (`lib/validation/recurring.ts`, unit
   4.1b): `transactionSchema`'s fields plus the optional `repeat`. It lives there, not in
