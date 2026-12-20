@@ -23,13 +23,15 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <AppSidebar />
       {/* SidebarInset renders the <main> landmark, so the skip target is a div inside it. min-w-0 lets
           it shrink beside the sidebar instead of growing to fit long text, so truncated text (such as a
-          transaction's description, unit 2.2) truncates and the page never scrolls sideways. */}
+          transaction's description, unit 2.2) truncates and the page never scrolls sideways. Every page
+          shares this column: up to 1280px wide (owner's request, 2026-12-21: between the old 1152px,
+          too narrow, and 1536px, too wide), with forms and details keeping their own narrower widths. */}
       <SidebarInset className="min-w-0">
         <MobileTopBar />
         <div
           id="main"
           tabIndex={-1}
-          className="relative mx-auto w-full max-w-6xl px-4 py-6 outline-none md:px-6 lg:px-8"
+          className="relative mx-auto w-full max-w-7xl px-4 py-6 outline-none md:px-6 lg:px-8"
         >
           {/* Rendered here, not in each page's header, so it stays mounted across navigations and
               never shows its skeleton again. One copy for every width: on phones it is fixed at the

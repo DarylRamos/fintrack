@@ -9,7 +9,7 @@ import { balanceTotalNote, TOTAL_LABEL } from "@/components/money/conversion-tex
 export function AccountsTotal({ total }: { total: BalanceTotal }) {
   const note = balanceTotalNote(total);
   return (
-    <section aria-labelledby="accounts-total-heading" className="flex flex-col gap-1 rounded-xl border border-line bg-surface p-4 md:p-6">
+    <section aria-labelledby="accounts-total-heading" className="flex flex-col gap-1 rounded-lg border border-line bg-surface p-4 md:p-6">
       <h2 id="accounts-total-heading" className="text-xs font-normal text-ink-muted">
         {TOTAL_LABEL}
       </h2>

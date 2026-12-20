@@ -1,5 +1,5 @@
 import { datedConversions, isNoRate, latestConversions, rateKey, type RateLookup } from "@/lib/fx/rates";
-import { convertAmount, sumConverted, type ConversionPart } from "@/lib/money/convert";
+import { convertAmount, roundExact, sumConverted, sumConvertedExact, type ConversionPart } from "@/lib/money/convert";
 import type { CurrencyCode } from "@/lib/money/currencies";
 
 // The converted figures the pages show (unit 3.3, Questions C to E), built from lib/fx/rates.ts's rules and
@@ -45,8 +45,11 @@ export interface HistoryTotals {
   income: string | null;
   expenses: string | null;
   rateDates: { first: string; last: string } | null;
-  // Entries with no usable rate, left out of both totals (Question C).
+  // Entries with no usable rate, left out of both totals (Question C), and how many of them were incomes and
+  // expenses (unit 5.1: the dashboard says "Not available" when every entry of a type was left out).
   leftOut: number;
+  leftOutIncome: number;
+  leftOutExpenses: number;
 }
 
 export async function convertLatest(
@@ -138,7 +141,8 @@ export async function convertHistoryTotals(
   );
   const income: ConversionPart[] = [];
   const expenses: ConversionPart[] = [];
-  let leftOut = 0;
+  let leftOutIncome = 0;
+  let leftOutExpenses = 0;
   let first: string | null = null;
   let last: string | null = null;
   for (const sum of sums) {
@@ -147,7 +151,11 @@ export async function convertHistoryTotals(
     if (result === undefined || result === "same") {
       list.push({ amount: sum.amount });
     } else if (isNoRate(result)) {
-      leftOut += sum.count;
+      if (sum.type === "income") {
+        leftOutIncome += sum.count;
+      } else {
+        leftOutExpenses += sum.count;
+      }
     } else {
       list.push({ amount: sum.amount, rates: { fromRate: result.fromRate, toRate: result.toRate } });
       first = earlier(first, result.rateDate);
@@ -159,6 +167,133 @@ export async function convertHistoryTotals(
     income: income.length > 0 ? sumConverted(income, target) : null,
     expenses: expenses.length > 0 ? sumConverted(expenses, target) : null,
     rateDates: first !== null && last !== null ? { first, last } : null,
-    leftOut,
+    leftOut: leftOutIncome + leftOutExpenses,
+    leftOutIncome,
+    leftOutExpenses,
   };
+}
+
+// Unit 5.2 (the dashboard's charts). One part of a breakdown: incomes or expenses of one group (a category)
+// in one currency on one date, as lib/db/history.ts's sumByCategory gives them.
+export interface GroupSum {
+  key: string;
+  currency: string;
+  occurredOn: string;
+  amount: string;
+  count: number;
+}
+
+// A group converted: its exact, unrounded value (for ranking and shares) and its amount, rounded once.
+export interface ConvertedGroup {
+  key: string;
+  exact: string;
+  amount: string;
+}
+
+export interface ConvertedGroups {
+  // The groups with anything converted, in the order first seen.
+  groups: ConvertedGroup[];
+  // Every converted part summed at full precision and rounded once, as convertHistoryTotals rounds its
+  // totals, so a chart's total is the card's figure. Null when nothing was converted.
+  total: string | null;
+  // Entries with no usable rate, left out.
+  leftOut: number;
+  rateDates: { first: string; last: string } | null;
+}
+
+// Each group's sums in `target`, every part at its own date's rate (as convertHistoryTotals does), one
+// rounding per group at the end.
+export async function convertGroups(
+  lookup: RateLookup,
+  sums: readonly GroupSum[],
+  target: CurrencyCode,
+  now: Date,
+): Promise<ConvertedGroups> {
+  const conversions = await datedConversions(
+    lookup,
+    sums.map((sum) => ({ currency: sum.currency, date: sum.occurredOn })),
+    target,
+    now,
+  );
+  const parts = new Map<string, ConversionPart[]>();
+  const all: ConversionPart[] = [];
+  let leftOut = 0;
+  let first: string | null = null;
+  let last: string | null = null;
+  for (const sum of sums) {
+    const result = conversions.get(rateKey(sum.currency, sum.occurredOn));
+    let part: ConversionPart;
+    if (result === undefined || result === "same") {
+      part = { amount: sum.amount };
+    } else if (isNoRate(result)) {
+      leftOut += sum.count;
+      continue;
+    } else {
+      part = { amount: sum.amount, rates: { fromRate: result.fromRate, toRate: result.toRate } };
+      first = earlier(first, result.rateDate);
+      last = later(last, result.rateDate);
+    }
+    const list = parts.get(sum.key) ?? [];
+    list.push(part);
+    parts.set(sum.key, list);
+    all.push(part);
+  }
+  return {
+    groups: [...parts].map(([key, list]) => {
+      const exact = sumConvertedExact(list);
+      return { key, exact, amount: roundExact(exact, target) };
+    }),
+    total: all.length > 0 ? sumConverted(all, target) : null,
+    leftOut,
+    rateDates: first !== null && last !== null ? { first, last } : null,
+  };
+}
+
+// One account's balance in `target` at the latest rate: exact and rounded once.
+export interface ConvertedBalance {
+  id: string;
+  exact: string;
+  amount: string;
+}
+
+export interface ConvertedBalances {
+  accounts: ConvertedBalance[];
+  // The accounts whose currency has no usable rate, left out.
+  missing: string[];
+  // The oldest latest rate used, or null when nothing was converted (every account in `target`).
+  rateDate: string | null;
+}
+
+// Each account's balance in `target` at the latest rate, as the Accounts page converts them.
+export async function convertAccountBalances(
+  lookup: RateLookup,
+  accounts: readonly { id: string; balance: string; currency: string }[],
+  target: CurrencyCode,
+  now: Date,
+): Promise<ConvertedBalances> {
+  const conversions = await latestConversions(
+    lookup,
+    accounts.map((account) => account.currency),
+    target,
+    now,
+  );
+  const converted: ConvertedBalance[] = [];
+  const missing: string[] = [];
+  let rateDate: string | null = null;
+  for (const account of accounts) {
+    const result = conversions.get(account.currency);
+    let part: ConversionPart;
+    if (result === undefined || result === "same") {
+      part = { amount: account.balance };
+    } else if (isNoRate(result)) {
+      missing.push(account.id);
+      continue;
+    } else {
+      part = { amount: account.balance, rates: { fromRate: result.fromRate, toRate: result.toRate } };
+      rateDate = earlier(rateDate, result.rateDate);
+    }
+    const exact = sumConvertedExact([part]);
+    converted.push({ id: account.id, exact, amount: roundExact(exact, target) });
+  }
+  return { accounts: converted, missing, rateDate };
 }

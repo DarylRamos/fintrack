@@ -1,0 +1,404 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { addAccount, deleteAccounts, SAVE_TIMEOUT } from "./accounts-helpers";
+import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
+import { openAddTransaction } from "./transactions-helpers";
+
+// The dashboard's summary (unit 5.1 and its revision 1): the Month, Year and All time tabs with their dropdowns,
+// Income, Expenses and Savings, the Investments card,
+// and each card's link to the Transactions page for the same dates. See
+// context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md, step 5. Signed in with the development test
+// account; saving runs at desktop width only (the runs share the account), then resizes to a phone. Other
+// files add entries dated today in parallel, so the figures are checked for what always holds (Savings is
+// Income minus Expenses as shown), not for exact amounts. Every account this file adds is named "E2D <id>"
+// and deleted afterwards with its history, even if a step fails.
+
+function heading(page: Page) {
+  return page.getByRole("heading", { level: 1 });
+}
+
+// "Today" in the app's time zone (Asia/Singapore), as the server works it out.
+function appToday(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Singapore",
+  }).format(new Date());
+}
+
+async function preferredCurrency(page: Page): Promise<string> {
+  await page.goto("/profile");
+  return page.getByRole("region", { name: "Personal details" }).getByLabel("Preferred currency").inputValue();
+}
+
+async function noHorizontalScroll(page: Page) {
+  const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(scrolls).toBe(false);
+}
+
+// A card's link: "Income this month, SGD 1,234.50. View transactions."
+function cardLink(page: Page, label: string) {
+  return page
+    .getByRole("link", {
+      name: new RegExp(`^${label} (this month|this year|all time|in [A-Z][a-z]+ \\d{4}|in \\d{4}), `),
+    })
+    .filter({ visible: true });
+}
+
+// "-SGD 1,234.50" → -123450 (in the currency's smallest unit), or null for "Not available". Test code only:
+// it compares the figures the page printed.
+function minorUnits(text: string): bigint | null {
+  if (text === "Not available") {
+    return null;
+  }
+  const negative = text.trim().startsWith("-");
+  const digits = text.replace(/[^0-9]/g, "");
+  return BigInt(negative ? -1 : 1) * BigInt(digits);
+}
+
+async function addEntry(
+  page: Page,
+  account: string,
+  currency: string,
+  type: "Expense" | "Income",
+  amount: string,
+  description: string,
+  category: string | null = null,
+) {
+  const dialog = await openAddTransaction(page);
+  if (type === "Income") {
+    await dialog.getByRole("group", { name: "Type" }).getByText("Income", { exact: true }).click();
+  }
+  await dialog.getByLabel("Account", { exact: true }).selectOption({ label: `${account} · ${currency}` });
+  await dialog.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill(amount);
+  if (category !== null) {
+    await dialog.getByLabel("Category").selectOption({ label: category });
+  }
+  await dialog.getByLabel("Description").fill(description);
+  await dialog.getByRole("button", { name: "Add transaction" }).click();
+  await expect(dialog).toBeHidden({ timeout: SAVE_TIMEOUT });
+}
+
+test.describe("signed in", () => {
+  test.skip(!hasTestAccount, NO_TEST_ACCOUNT);
+  test.use({ storageState: SIGNED_IN_STATE });
+
+  test("the summary for each period, its links, and phone width", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Saves at desktop width only; the runs share one account");
+    test.setTimeout(180_000);
+    await deleteAccounts(page, "E2D [0-9a-f]{8}");
+    const name = `E2D ${randomUUID().slice(0, 8)}`;
+    const income = `${name} pay`;
+    const currency = await preferredCurrency(page);
+    const today = appToday();
+    const monthStart = `${today.slice(0, 7)}-01`;
+
+    try {
+      await addAccount(page, { name, currency });
+      await addEntry(page, name, currency, "Income", "1000", income);
+      await addEntry(page, name, currency, "Expense", "1", `${name} coffee`);
+
+      // This month by default: the Month tab, the month and year dropdowns below it, the range beside them, four cards.
+      await page.goto("/dashboard");
+      await expect(heading(page)).toHaveText("Dashboard");
+      const picker = page.getByRole("navigation", { name: "Period" });
+      await expect(picker.getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "true");
+      const monthSelect = page.getByLabel("Month", { exact: true }).filter({ visible: true });
+      const yearSelect = page.getByLabel("Year", { exact: true }).filter({ visible: true });
+      await expect(monthSelect).toHaveValue(today.slice(5, 7));
+      await expect(yearSelect).toHaveValue(today.slice(0, 4));
+      const values = (select: typeof monthSelect) =>
+        select.locator("option").evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
+      // This year's months up to this one, January first, never a future month; years newest first.
+      const months = await values(monthSelect);
+      expect(months.at(-1)).toBe(today.slice(5, 7));
+      expect([...months].sort()).toEqual(months);
+      const years = await values(yearSelect);
+      expect(years[0]).toBe(today.slice(0, 4));
+      expect([...years].sort().reverse()).toEqual(years);
+      // The tabs above; the dates on the dropdowns' row, beside them.
+      const range = page
+        .getByRole("main")
+        .getByText(/^\d{1,2}\s–\s\d{1,2} [A-Z][a-z]{2} \d{4}$/)
+        .filter({ visible: true })
+        .first();
+      const [tabsBox, yearBox, rangeBox] = await Promise.all([
+        picker.boundingBox(),
+        yearSelect.boundingBox(),
+        range.boundingBox(),
+      ]);
+      expect(yearBox!.y).toBeGreaterThan(tabsBox!.y + tabsBox!.height - 1);
+      expect(rangeBox!.x).toBeGreaterThan(yearBox!.x + yearBox!.width - 1);
+      expect(Math.abs(rangeBox!.y + rangeBox!.height / 2 - (yearBox!.y + yearBox!.height / 2))).toBeLessThan(4);
+      await expect(cardLink(page, "Income")).toBeVisible();
+      await expect(cardLink(page, "Expenses")).toBeVisible();
+      await expect(cardLink(page, "Savings")).toBeVisible();
+      await expect(page.getByText("No investments yet", { exact: true }).filter({ visible: true })).toBeVisible();
+
+      // Savings is Income minus Expenses as shown.
+      const [incomeText, expensesText, savingsText] = await Promise.all(
+        ["Income", "Expenses", "Savings"].map((label) => cardLink(page, label).innerText()),
+      );
+      const [incomeValue, expensesValue, savingsValue] = [incomeText, expensesText, savingsText].map(minorUnits);
+      expect(incomeValue).not.toBeNull();
+      expect(expensesValue).not.toBeNull();
+      expect(savingsValue).toBe(incomeValue! - expensesValue!);
+      // At least the 1,000 just added.
+      expect(incomeValue! > BigInt(0)).toBe(true);
+
+      // The Income card opens the history for this month's incomes, which lists the new one.
+      await cardLink(page, "Income").click();
+      await expect(page).toHaveURL(`/transactions?from=${monthStart}&to=${today}&type=income`);
+      await expect(heading(page)).toHaveText("Transactions");
+      await expect(page.getByRole("link", { name: new RegExp(`^${income},`) }).filter({ visible: true })).toBeVisible();
+
+      // The Year tab: this year, with the year dropdown.
+      await page.goto("/dashboard");
+      await picker.getByRole("link", { name: "Year" }).click();
+      await expect(page).toHaveURL(`/dashboard?year=${today.slice(0, 4)}`);
+      await expect(picker.getByRole("link", { name: "Year" })).toHaveAttribute("aria-current", "true");
+      await expect(page.getByLabel("Year", { exact: true }).filter({ visible: true })).toHaveValue(today.slice(0, 4));
+      await expect(
+        page
+          .getByRole("main")
+          .getByText(/^1 Jan/)
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
+      await expect(cardLink(page, "Income")).toHaveAccessibleName(/^Income this year, /);
+      await expect(cardLink(page, "Income")).toHaveAttribute(
+        "href",
+        `/transactions?from=${today.slice(0, 4)}-01-01&to=${today}&type=income`,
+      );
+
+      // All time: no dropdown, from the earliest entry to today.
+      await picker.getByRole("link", { name: "All time" }).click();
+      await expect(page).toHaveURL("/dashboard?period=all");
+      await expect(page.getByLabel(/^(Month|Year)$/).filter({ visible: true })).toHaveCount(0);
+      await expect(cardLink(page, "Income")).toHaveAccessibleName(/^Income all time, /);
+      await expect(cardLink(page, "Income")).toHaveAttribute(
+        "href",
+        new RegExp(`^/transactions\\?from=\\d{4}-\\d{2}-\\d{2}&to=${today}&type=income$`),
+      );
+
+      // A past month from the dropdowns, when the account has one: its whole range.
+      if (months.length > 1 || years.length > 1) {
+        await picker.getByRole("link", { name: "Month" }).click();
+        await expect(page).toHaveURL("/dashboard");
+        let past: string;
+        if (months.length > 1) {
+          past = `${today.slice(0, 4)}-${months.at(-2)}`;
+          await monthSelect.selectOption(months.at(-2)!);
+        } else {
+          // January with a past year: the previous year keeps January when it can.
+          await yearSelect.selectOption(years[1]);
+          await expect(page).toHaveURL(new RegExp(`/dashboard\\?month=${years[1]}-\\d{2}$`));
+          past = new URL(page.url()).searchParams.get("month")!;
+        }
+        await expect(page).toHaveURL(`/dashboard?month=${past}`);
+        await expect(monthSelect).toHaveValue(past.slice(5, 7));
+        await expect(yearSelect).toHaveValue(past.slice(0, 4));
+        await expect(cardLink(page, "Expenses")).toHaveAccessibleName(/^Expenses in [A-Z][a-z]+ \d{4}, /);
+        await expect(cardLink(page, "Expenses")).toHaveAttribute(
+          "href",
+          new RegExp(`^/transactions\\?from=${past}-01&to=${past}-\\d{2}&type=expense$`),
+        );
+      }
+
+      // 5.1's first addresses still work; an unknown period or a future month shows this month.
+      await page.goto("/dashboard?period=this-year");
+      await expect(picker.getByRole("link", { name: "Year" })).toHaveAttribute("aria-current", "true");
+      await page.goto("/dashboard?period=yesterday");
+      await expect(picker.getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "true");
+      await expect(monthSelect).toHaveValue(today.slice(5, 7));
+      await page.goto(`/dashboard?month=${Number(today.slice(0, 4)) + 1}-01`);
+      await expect(monthSelect).toHaveValue(today.slice(5, 7));
+      await expect(yearSelect).toHaveValue(today.slice(0, 4));
+
+      // Phone width: the cards stack, with no horizontal scroll.
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto("/dashboard");
+      await expect(cardLink(page, "Income")).toBeVisible();
+      const [tabs, dropdown, yearDropdown] = await Promise.all([
+        picker.boundingBox(),
+        monthSelect.boundingBox(),
+        yearSelect.boundingBox(),
+      ]);
+      expect(dropdown!.y).toBeGreaterThan(tabs!.y);
+      // The two dropdowns side by side.
+      expect(Math.abs(yearDropdown!.y - dropdown!.y)).toBeLessThan(2);
+      const [first, second] = await Promise.all([
+        cardLink(page, "Income").boundingBox(),
+        cardLink(page, "Expenses").boundingBox(),
+      ]);
+      expect(second!.y).toBeGreaterThan(first!.y);
+      await noHorizontalScroll(page);
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await deleteAccounts(page, "E2D [0-9a-f]{8}");
+    }
+  });
+});
+
+// Unit 5.2: the Breakdown. Its own "E2B <id>" accounts, so it never deletes the summary test's. Other files add
+// entries in parallel, so the amounts here are large enough to always be among the five named slices, and the
+// figures are checked for what always holds.
+test.describe("signed in, the breakdown", () => {
+  test.skip(!hasTestAccount, NO_TEST_ACCOUNT);
+  test.use({ storageState: SIGNED_IN_STATE });
+
+  test("category lists with Others, the labelled assets ring with links, the owing note, keyboard, phone width and hiding", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Saves at desktop width only; the runs share one account");
+    test.setTimeout(240_000);
+    await deleteAccounts(page, "E2B [0-9a-f]{8}");
+    const id = randomUUID().slice(0, 8);
+    const bank = `E2B ${id} bank`;
+    const card = `E2B ${id} card`;
+    const currency = await preferredCurrency(page);
+    const today = appToday();
+    const monthStart = `${today.slice(0, 7)}-01`;
+
+    try {
+      await addAccount(page, {
+        name: bank,
+        currency,
+        openingBalance: "9000000",
+      });
+      await addAccount(page, { name: card, currency, openingBalance: "-250" });
+      // A second account with money in it, so the assets ring has at least two slices for the keyboard checks.
+      await addAccount(page, { name: `E2B ${id} wallet`, currency, openingBalance: "8000000" });
+      await addEntry(page, bank, currency, "Expense", "900000", `${bank} course`, "Education");
+      await addEntry(page, bank, currency, "Expense", "800000", `${bank} spa`, "Personal care");
+      await addEntry(page, bank, currency, "Expense", "5", `${bank} no category`);
+
+      await page.goto("/dashboard");
+      const breakdown = page.getByRole("region", { name: "Breakdown" });
+      await expect(breakdown).toBeVisible();
+      const expenses = breakdown.getByRole("region", { name: "Expenses", exact: true });
+      const assets = breakdown.getByRole("region", {
+        name: "Assets by account",
+      });
+      await expect(breakdown.getByRole("region", { name: "Income", exact: true })).toBeVisible();
+
+      // The categories are lists, not charts (owner's change of 2026-12-21), Income above Expenses in the first
+      // column, Assets beside them; no rate line.
+      await expect(expenses.getByRole("figure")).toHaveCount(0);
+      const income = breakdown.getByRole("region", { name: "Income", exact: true });
+      const [incomeBox, expensesBox, assetsBox] = await Promise.all([
+        income.boundingBox(),
+        expenses.boundingBox(),
+        assets.boundingBox(),
+      ]);
+      expect(expensesBox!.y).toBeGreaterThan(incomeBox!.y + incomeBox!.height - 1);
+      expect(assetsBox!.x).toBeGreaterThan(expensesBox!.x + expensesBox!.width - 1);
+      expect(assetsBox!.width).toBeGreaterThan(expensesBox!.width * 1.5);
+      await expect(breakdown.getByText(/ECB rate/)).toHaveCount(0);
+
+      // The two categories' rows link to the filtered history; Others (no category) is a plain row, last.
+      const education = expenses.getByRole("link", {
+        name: /^Education, .+%\. View transactions\.$/,
+      });
+      await expect(education).toBeVisible();
+      await expect(expenses.getByRole("link", { name: /^Personal care, / })).toBeVisible();
+      // The link is the name, stretched over its row, which also holds the amount and the share.
+      await expect(expenses.getByRole("row", { name: /^Education, / })).toContainText("%");
+      // A table with column headers; the first row is the header.
+      await expect(expenses.getByRole("columnheader")).toHaveText(["Category", "Amount", "Share"]);
+      const rows = expenses.getByRole("row");
+      await expect(rows.last()).toContainText("Others");
+      await expect(rows.last().getByRole("link")).toHaveCount(0);
+
+      // Assets: the bank is a slice linking to its page; the card that owes is a note, not a slice.
+      const bankLink = assets.getByRole("link", {
+        name: new RegExp(`^${bank}, `),
+      });
+      await expect(bankLink).toHaveAttribute("href", /^\/accounts\/[0-9a-f-]{36}$/);
+      await expect(assets.getByRole("link", { name: new RegExp(`^${card}, `) })).toHaveCount(0);
+      await expect(assets.getByText(/^Doesn't count \d+ accounts? that owes? /)).toBeVisible();
+      await expect(assets.getByText("As of today", { exact: true })).toBeVisible();
+
+      // Keyboard: Tab reaches the assets chart, which pops its largest slice out. No percentage is printed on
+      // the ring itself; every slice is labelled beside it.
+      const chart = assets.getByRole("figure");
+      await expect(chart).toHaveAccessibleName(new RegExp(`^Assets by account, .+ in total: .*${bank} \\d+%`));
+      await expect(chart.locator("svg text").filter({ hasText: "%" })).toHaveCount(0);
+      await expect(chart.locator("[data-slot=slice-label]").first()).toBeVisible();
+      await expenses.getByRole("link").last().focus();
+      await page.keyboard.press("Tab");
+      await expect(chart).toBeFocused();
+      const active = chart.locator("[data-active=true]");
+      await expect(active).toHaveAttribute("data-index", "0");
+      // The arrow keys move to the next slice; Escape puts it back; Tab moves on to the labels' links.
+      await page.keyboard.press("ArrowRight");
+      await expect(active).toHaveAttribute("data-index", "1");
+      await page.keyboard.press("Escape");
+      await expect(active).toHaveCount(0);
+      await page.keyboard.press("Tab");
+      await expect(chart.getByRole("link").first()).toBeFocused();
+      await expect(active).toHaveAttribute("data-index", "0");
+      // Hovering a label pops its slice too.
+      await chart.locator("[data-slot=slice-label]").nth(1).hover();
+      await expect(active).toHaveAttribute("data-index", "1");
+
+      // A category's link opens the history for this month's expenses in it, which lists the entry.
+      await education.click();
+      await expect(page).toHaveURL(
+        new RegExp(`^.*/transactions\\?from=${monthStart}&to=${today}&type=expense&category=[0-9a-f-]{36}$`),
+      );
+      await expect(
+        page.getByRole("link", { name: new RegExp(`^${bank} course,`) }).filter({ visible: true }),
+      ).toBeVisible();
+
+      // Another period changes the category charts, never the assets chart.
+      await page.goto(`/dashboard?year=${today.slice(0, 4)}`);
+      await expect(page.getByRole("region", { name: "Expenses", exact: true }).getByText(/^1 Jan/)).toBeVisible();
+      await expect(
+        page.getByRole("region", { name: "Assets by account" }).getByText("As of today", { exact: true }),
+      ).toBeVisible();
+
+      // Phone width: the cards stack (Income, Expenses, Assets), nothing scrolls sideways.
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto("/dashboard");
+      const [first, second, third] = await Promise.all([
+        page.getByRole("region", { name: "Income", exact: true }).boundingBox(),
+        page.getByRole("region", { name: "Expenses", exact: true }).boundingBox(),
+        page.getByRole("region", { name: "Assets by account" }).boundingBox(),
+      ]);
+      expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1);
+      expect(third!.y).toBeGreaterThan(second!.y + second!.height - 1);
+      await noHorizontalScroll(page);
+
+      // Hidden for a moment (a browser's device toolbar switching views), the charts step aside instead of
+      // drawing at 0x0, which made Recharts warn, and come back once the page shows again.
+      const sizeWarnings: string[] = [];
+      page.on("console", (message) => {
+        if (message.text().includes("should be greater than 0")) {
+          sizeWarnings.push(message.text());
+        }
+      });
+      const charts = page.locator("[data-slot=chart]");
+      await expect(charts.first()).toBeVisible();
+      const drawn = await charts.count();
+      await page.evaluate(() => {
+        document.body.style.display = "none";
+      });
+      await expect(charts).toHaveCount(0);
+      await page.evaluate(() => {
+        document.body.style.display = "";
+      });
+      await expect(charts).toHaveCount(drawn);
+      expect(sizeWarnings).toEqual([]);
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await deleteAccounts(page, "E2B [0-9a-f]{8}");
+    }
+  });
+});
+
+test("signed out, the dashboard goes to sign-in", async ({ page }) => {
+  await page.goto("/dashboard?period=this-year");
+  await expect(page).toHaveURL(/\/sign-in/);
+});

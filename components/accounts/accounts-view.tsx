@@ -84,7 +84,7 @@ export function AccountsView({
     return (
       <div className="flex flex-col">
         <StatusToast message={message} messageKey={messageKey} onDismiss={() => show(null)} />
-        <section className="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-4 md:p-6">
+        <section className="flex flex-col items-start gap-4 rounded-lg border border-line bg-surface p-4 md:p-6">
           <p className="text-sm text-ink">No accounts yet. Add the cash, cards and bank accounts you pay with.</p>
           <AddAccountButton onClick={openAdd} />
         </section>
@@ -101,7 +101,7 @@ export function AccountsView({
       </div>
       {total !== null && active.length > 0 ? <AccountsTotal total={total} /> : null}
       {active.length > 0 ? (
-        <section aria-labelledby="active-accounts-heading" className="overflow-hidden rounded-xl border border-line bg-surface">
+        <section aria-labelledby="active-accounts-heading" className="overflow-hidden rounded-lg border border-line bg-surface">
           <h2 id="active-accounts-heading" className="sr-only">
             Your accounts
           </h2>
@@ -117,7 +117,7 @@ export function AccountsView({
           <h2 id="archived-accounts-heading" className="text-base font-semibold text-ink">
             Archived
           </h2>
-          <div className="overflow-hidden rounded-xl border border-line bg-surface">
+          <div className="overflow-hidden rounded-lg border border-line bg-surface">
             <ul className="divide-y divide-line">
               {archived.map((account) => (
                 <AccountRow key={account.id} account={account} />

@@ -67,7 +67,7 @@ describe("conversion wording", () => {
   });
 
   test("the history totals' note", () => {
-    const base = { currency: "SGD" as const, income: "1.00", expenses: "1.00" };
+    const base = { currency: "SGD" as const, income: "1.00", expenses: "1.00", leftOutIncome: 0, leftOutExpenses: 0 };
     expect(historyTotalsNote({ ...base, rateDates: { first: "2025-01-02", last: "2026-12-08" }, leftOut: 0 })).toBe(
       "In SGD at each entry's ECB rate, 2 Jan 2025 to 8 Dec 2026",
     );
@@ -166,6 +166,8 @@ describe("HistoryTotals", () => {
           expenses: "3118.45",
           rateDates: { first: "2025-01-02", last: "2026-12-08" },
           leftOut: 0,
+          leftOutIncome: 0,
+          leftOutExpenses: 0,
         }}
       />,
     );
@@ -177,12 +179,12 @@ describe("HistoryTotals", () => {
 
   test("only the matched type, and only the count when nothing had a rate", () => {
     const expenses = renderToStaticMarkup(
-      <HistoryTotals totals={{ currency: "SGD", income: null, expenses: "1.00", rateDates: null, leftOut: 0 }} />,
+      <HistoryTotals totals={{ currency: "SGD", income: null, expenses: "1.00", rateDates: null, leftOut: 0, leftOutIncome: 0, leftOutExpenses: 0 }} />,
     );
     expect(expenses).toContain("Expenses");
     expect(expenses).not.toContain("Income");
     const none = renderToStaticMarkup(
-      <HistoryTotals totals={{ currency: "SGD", income: null, expenses: null, rateDates: null, leftOut: 2 }} />,
+      <HistoryTotals totals={{ currency: "SGD", income: null, expenses: null, rateDates: null, leftOut: 2, leftOutIncome: 2, leftOutExpenses: 0 }} />,
     );
     expect(none).not.toContain("<dl");
     expect(none).toContain("Leaves out 2 entries with no exchange rate.");

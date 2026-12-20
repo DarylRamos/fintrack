@@ -49,7 +49,7 @@ export function ProfileCard() {
   return (
     <section
       aria-labelledby="personal-details-heading"
-      className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-4 md:p-6"
+      className="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 md:p-6"
     >
       <h2 id="personal-details-heading" className="text-base font-semibold text-ink">
         Personal details

@@ -64,14 +64,7 @@ function canonical(value: Decimal, currency: CurrencyCode): string {
 // The exact sum of every part converted into `currency`, rounded once: a signed canonical amount
 // ("-1200.00", "1500" in JPY). An empty list is zero.
 export function sumConverted(parts: readonly ConversionPart[], currency: CurrencyCode): string {
-  let total = new Exact(0);
-  for (const part of parts) {
-    const amount = exactAmount(part.amount);
-    total = total.plus(
-      part.rates ? amount.times(exactRate(part.rates.toRate)).dividedBy(exactRate(part.rates.fromRate)) : amount,
-    );
-  }
-  return canonical(total, currency);
+  return canonical(exactTotal(parts), currency);
 }
 
 // One amount converted into `currency` and rounded: a signed canonical amount.
@@ -79,7 +72,83 @@ export function convertAmount(amount: string, fromRate: string, toRate: string, 
   return sumConverted([{ amount, rates: { fromRate, toRate } }], currency);
 }
 
+// `a` minus `b`, both amounts in `currency`, as a signed canonical amount rounded to its places (unit 5.1: the
+// dashboard's Savings is Income minus Expenses as shown, so the three figures visibly add up).
+export function subtractAmounts(a: string, b: string, currency: CurrencyCode): string {
+  return canonical(exactAmount(a).minus(exactAmount(b)), currency);
+}
+
 // Whether a canonical amount is zero, which carries no sign.
 export function isZeroAmount(amount: string): boolean {
   return /^-?0(?:\.0+)?$/.test(amount);
+}
+
+// Unit 5.2 (the dashboard's charts): exact, unrounded values, so slices are ranked and shared out on what was
+// converted rather than on rounded cents. An exact value is a plain decimal string with EXACT_PLACES decimal
+// places (far finer than any currency or share needs); it is never shown, only ranked, added, shared out or
+// rounded once into a canonical amount. See context/feature-specs/phase-5/5.2-category-and-asset-charts.md.
+
+const EXACT_PLACES = 20;
+
+function exactString(value: Decimal): string {
+  const fixed = value.toFixed(EXACT_PLACES);
+  return /^-0\.0+$/.test(fixed) ? fixed.slice(1) : fixed;
+}
+
+function exactTotal(parts: readonly ConversionPart[]): Decimal {
+  let total = new Exact(0);
+  for (const part of parts) {
+    const amount = exactAmount(part.amount);
+    total = total.plus(
+      part.rates ? amount.times(exactRate(part.rates.toRate)).dividedBy(exactRate(part.rates.fromRate)) : amount,
+    );
+  }
+  return total;
+}
+
+// The exact sum of every part converted, unrounded. An empty list is zero.
+export function sumConvertedExact(parts: readonly ConversionPart[]): string {
+  return exactString(exactTotal(parts));
+}
+
+// Exact values added, unrounded.
+export function addExact(values: readonly string[]): string {
+  return exactString(values.reduce((total, value) => total.plus(exactAmount(value)), new Exact(0)));
+}
+
+// An exact value rounded once into a canonical amount in `currency`.
+export function roundExact(value: string, currency: CurrencyCode): string {
+  return canonical(exactAmount(value), currency);
+}
+
+// -1, 0 or 1 as `a` is less than, equal to or more than `b` (amounts or exact values).
+export function compareAmounts(a: string, b: string): -1 | 0 | 1 {
+  return exactAmount(a).comparedTo(exactAmount(b)) as -1 | 0 | 1;
+}
+
+// Whether an amount or exact value is above zero.
+export function isPositiveAmount(amount: string): boolean {
+  return exactAmount(amount).greaterThan(0);
+}
+
+// `part` as a share of `total` (both exact values or amounts, total not negative), from 0 to 1, rounded to 6
+// decimal places ("0.421875"). A zero total gives "0.000000".
+export function shareOf(part: string, total: string): string {
+  const whole = exactAmount(total);
+  if (whole.isZero()) {
+    return "0.000000";
+  }
+  if (whole.isNegative()) {
+    throw new RangeError("A share needs a total that isn't negative.");
+  }
+  return exactAmount(part).dividedBy(whole).toFixed(6, Exact.ROUND_HALF_UP);
+}
+
+// A share as a whole percentage: "42%", "100%", "0%", or "<1%" when above zero but under half a percent.
+export function percentText(share: string): string {
+  const percent = exactAmount(share).times(100);
+  if (percent.greaterThan(0) && percent.lessThan(0.5)) {
+    return "<1%";
+  }
+  return `${percent.toDecimalPlaces(0, Exact.ROUND_HALF_UP).toFixed(0)}%`;
 }

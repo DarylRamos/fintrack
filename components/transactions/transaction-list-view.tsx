@@ -162,7 +162,7 @@ export function TransactionListView({
     <AddTransactionArea lists={lists}>
       {history.total === 0 && !filtered ? (
         <div className="flex flex-col">
-          <section className="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-4 md:p-6">
+          <section className="flex flex-col items-start gap-4 rounded-lg border border-line bg-surface p-4 md:p-6">
             <p className="text-sm text-ink">No transactions yet.</p>
             <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <AddTransactionButton />
@@ -187,7 +187,7 @@ export function TransactionListView({
         >
           {totals !== null && history.rows.length > 0 ? <HistoryTotals totals={totals} /> : null}
           {history.rows.length === 0 ? (
-            <section className="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-4 md:p-6">
+            <section className="flex flex-col items-start gap-4 rounded-lg border border-line bg-surface p-4 md:p-6">
               <p className="text-sm text-ink">{NO_MATCH_TEXT}</p>
               <Link
                 href={HISTORY_PATH}
@@ -201,7 +201,7 @@ export function TransactionListView({
           ) : (
             <section
               aria-labelledby="transaction-history-heading"
-              className="overflow-hidden rounded-xl border border-line bg-surface"
+              className="overflow-hidden rounded-lg border border-line bg-surface"
             >
               <h2 id="transaction-history-heading" className="sr-only">
                 Transaction history

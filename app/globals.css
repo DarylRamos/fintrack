@@ -25,6 +25,15 @@
   --chart-primary: #373d49;
   --chart-secondary: #8a94a3;
 
+  /* Categorical slices (unit 5.2), only inside charts and always with a legend: muted, none of the state
+     colours, each at least 3:1 against --bg-surface, told apart under protan, deutan and tritan simulation
+     (CIEDE2000 12.5 or more between any two, "Others" grey included). See ui-context.md → Charts. */
+  --chart-cat-1: #373d49;
+  --chart-cat-2: #577fb3;
+  --chart-cat-3: #5e4c7e;
+  --chart-cat-4: #916576;
+  --chart-cat-5: #655114;
+
   --state-error: #b91c1c;
   --state-warning: #b45309;
   --state-success: #15803d;
@@ -52,6 +61,12 @@
 
     --chart-primary: #f4f5f7;
     --chart-secondary: #7c8594;
+
+    --chart-cat-1: #f4f5f7;
+    --chart-cat-2: #77b2fd;
+    --chart-cat-3: #9377c3;
+    --chart-cat-4: #ed9fbd;
+    --chart-cat-5: #d0bf91;
 
     --state-error: #f87171;
     --state-warning: #fbbf24;
@@ -114,6 +129,11 @@
 
   --color-chart-primary: var(--chart-primary);
   --color-chart-secondary: var(--chart-secondary);
+  --color-chart-cat-1: var(--chart-cat-1);
+  --color-chart-cat-2: var(--chart-cat-2);
+  --color-chart-cat-3: var(--chart-cat-3);
+  --color-chart-cat-4: var(--chart-cat-4);
+  --color-chart-cat-5: var(--chart-cat-5);
 
   --color-error: var(--state-error);
   --color-warning: var(--state-warning);

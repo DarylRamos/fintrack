@@ -70,14 +70,14 @@ export function RuleListView({ rules, lists }: { rules: readonly RuleView[]; lis
     <div className="flex flex-col gap-4">
       <StatusToast message={message} messageKey={messageKey} onDismiss={() => show(null)} />
       {rules.length === 0 ? (
-        <section className="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-4 md:p-6">
+        <section className="flex flex-col items-start gap-4 rounded-lg border border-line bg-surface p-4 md:p-6">
           <p className="text-sm text-ink">No recurring transactions yet.</p>
           {addButton}
         </section>
       ) : (
         <>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end">{addButton}</div>
-          <section aria-labelledby="recurring-rules-heading" className="overflow-hidden rounded-xl border border-line bg-surface">
+          <section aria-labelledby="recurring-rules-heading" className="overflow-hidden rounded-lg border border-line bg-surface">
             <h2 id="recurring-rules-heading" className="sr-only">
               Your recurring transactions
             </h2>

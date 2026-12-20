@@ -132,7 +132,7 @@ export function ReceiptsCard({ parent, receipts, onStatus }: ReceiptsCardProps) 
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 md:p-6"
+      className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 md:p-6"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 id={headingId} className="text-base font-semibold text-ink">
