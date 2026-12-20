@@ -28,7 +28,7 @@ function TwoFactorRowSkeleton() {
 
 export function SecurityCard() {
   return (
-    <section aria-labelledby="security-heading" className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-4 md:p-6">
+    <section aria-labelledby="security-heading" className="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 md:p-6">
       <h2 id="security-heading" className="text-base font-semibold text-ink">
         Security
       </h2>

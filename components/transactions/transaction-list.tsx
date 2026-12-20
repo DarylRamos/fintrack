@@ -81,7 +81,7 @@ function TransactionListSkeleton() {
         <Skeleton className="h-4 w-48" />
         <Skeleton className="h-9 w-24 rounded-lg sm:h-8" />
       </div>
-      <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+      <div className="divide-y divide-line rounded-lg border border-line bg-surface">
         {[0, 1, 2, 3, 4].map((index) => (
           <div key={index} className="flex min-h-14 items-center justify-between gap-4 px-4 py-3 md:px-6">
             <div className="flex flex-col gap-1.5">

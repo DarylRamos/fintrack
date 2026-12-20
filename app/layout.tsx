@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { IosInputZoomGuard } from "@/components/ios-input-zoom-guard";
+import { IosInputZoomGuard } from "@/components/layout/ios-input-zoom-guard";
 
 import { fontVariables } from "./fonts";
 import "./globals.css";

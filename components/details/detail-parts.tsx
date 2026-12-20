@@ -31,7 +31,7 @@ export function DetailItem({ label, children }: { label: string; children: React
 
 // The card that holds the headline figure and the details.
 export function DetailCard({ children }: { children: ReactNode }) {
-  return <section className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-4 md:p-6">{children}</section>;
+  return <section className="flex flex-col gap-6 rounded-lg border border-line bg-surface p-4 md:p-6">{children}</section>;
 }
 
 // While the page reads its data: the breadcrumb up to the list (known before the data), then
@@ -68,7 +68,7 @@ export function DetailSkeleton({ parent, buttons }: { parent: { title: string; h
             <Skeleton key={index} className="h-11 w-full rounded-lg sm:h-9 sm:w-24" />
           ))}
         </div>
-        <div className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-4 md:p-6">
+        <div className="flex flex-col gap-6 rounded-lg border border-line bg-surface p-4 md:p-6">
           <div className="flex flex-col gap-2">
             <Skeleton className="h-3 w-16" />
             <Skeleton className="h-8 w-40" />

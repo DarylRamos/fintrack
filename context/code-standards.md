@@ -17,6 +17,10 @@
   includes form data, provider responses, CSV imports and `$queryRaw` results.
 - Represent money crossing to the client as decimal strings, and never use `number` for
   it. Calculations go through `lib/money`.
+- **The drawing exception** (unit 5.2, the owner's answer R-H): a chart slice's or bar's size may be a
+  `number`, made only by `chartValue` (`lib/dashboard/breakdown.ts`) from an exact share (`shareOf` in
+  `lib/money/convert.ts`). It is never shown, summed or stored; every amount and percentage shown comes from
+  the exact strings, and a chart's tooltip reads them from the slice's data, never from its drawn value.
 - Amounts come in only through `parseAmountInput` (via `moneySchema`, or `moneyShape` plus
   `.transform(withCanonicalAmount)` in a larger schema, `lib/validation/money.ts`) and go out only through
   `formatMoney` (`lib/money/format.ts`), never `Number(amount)`, `parseFloat` or `toLocaleString`
@@ -282,7 +286,7 @@
 - Store a transaction's original amount and currency. Do not store converted totals.
 - A recurring rule's dates come only from `lib/recurring/schedule.ts`, counted from the rule's start, and
   "today" for rules only from `todayInAppZone()` (`lib/recurring/today.ts`, `Asia/Singapore`), never from
-  `new Date()` or the browser's date. Data-layer functions take "today" as an argument (unit 4.1a).
+  `new Date()` or the browser's date. The dashboard's periods use the same "today" (unit 5.1). Data-layer functions take "today" as an argument (unit 4.1a).
 - A rule's entries after its first are added only through `postRuleEntry` (`lib/db/recurring-rules.ts`),
   one date per database transaction, by the daily job or an action saving a rule due today (unit 4.2).
 - Secrets stay in server-only environment variables, are never committed, and never use the
@@ -341,6 +345,8 @@
 
 - `app/` — Routes, layouts and feature Server Actions.
 - `components/ui/` — Generated shadcn/ui components.
+- `components/layout/` — App-wide pieces the root layout mounts once that belong to no feature, such as
+  `ios-input-zoom-guard.tsx`. Nothing sits loose at the root of `components/`.
 - `components/app-shell/` — The sidebar, phone top bar, page header and account area (the user menu,
   rendered once by the app layout: beside the page header from `md`, in the top bar on phones) shared by
   signed-in pages; the phone Back button (`back-button.tsx`) and the history behind it and the dialogs'
@@ -389,6 +395,14 @@
 - `components/money/` — The Amount and Currency fields (`money-fields.tsx`, unit 2.1); the converted line
   and the conversion wording (`converted-amount.tsx`, `conversion-text.ts`, unit 3.3). The select style
   they share with the Profile form is `selectClass` in `components/auth/styles.ts`.
+- `components/dashboard/` — The Dashboard page's summary: the Server Component, the view and the wording
+  (unit 5.1); the Breakdown (unit 5.2): its Server Component, the card, the wording, and `donut-chart.tsx`,
+  the only file that imports Recharts directly (through shadcn's `components/ui/chart.tsx`).
+- `lib/dashboard/` — The dashboard's periods and summary figures (`period.ts`, `summary.ts`, unit 5.1) and
+  breakdowns (`breakdown.ts`, unit 5.2: ranking, "Others", shares, colour slots, `chartValue`); pure.
+  Its figures come only from `sumHistory` and `convertHistoryTotals`, so the dashboard and the Transactions
+  page can't disagree. Its months and years (revision 1) are worked out on `YYYY-MM-DD` strings, never with
+  the local time zone.
 - `components/status-page/` — The 404 and error pages' shared layout (`StatusPage`) and error content
   (`ErrorStatus`).
 - `components/<feature>/` — Feature-specific components.

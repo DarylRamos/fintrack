@@ -68,6 +68,8 @@ Resend.
 - `app/api/cron` — Scheduled job routes, one per job, each run by its own schedule in `vercel.json`.
   The first is `heartbeat` (unit 0.6). Each checks `CRON_SECRET` through `lib/cron`.
 - `components/ui` — Generated shadcn/ui components.
+- `components/layout` — App-wide pieces mounted once by the root layout (`app/layout.tsx`), on signed-in
+  and auth pages alike, that belong to no feature: `ios-input-zoom-guard.tsx` (`IosInputZoomGuard`).
 - `components/<feature>` — Feature-specific components.
 - `lib/db` — Prisma Client and all database access. Server-only. The shared client is
   `lib/db/client.ts`, and the generated client is in `lib/db/generated/` (git-ignored). One module per
@@ -220,8 +222,38 @@ Resend.
   - `conversion.ts` (pure): the figures pages show, all in the preferred currency: `convertLatest` (an
     account's balance), `convertOnDate` (a transaction at its own date), `convertBalances` (the Accounts
     total of active accounts), `convertHistoryTotals` (the history's income and expense totals, entries with
-    no rate left out and counted).
+    no rate left out and counted, in all and per type since unit 5.1).
   - `index.ts` also gives `getRateLookup()`, the real lookup over `lib/db/fx-rates.ts`. Not cached.
+- `lib/dashboard` (unit 5.1, pure) — `period.ts` (revision 1, 2026-12-17): the dashboard's period, a month
+  (`?month=2026-11`; plain `/dashboard` is this month), a year (`?year=2025`) or All time (`?period=all`),
+  checked against "today" and the user's earliest entry (anything else, or a month or year outside that span,
+  means this month; 5.1's first `?period=last-month` and `?period=this-year` still work); its range (a
+  current month or year runs to today, a past one is whole, All time runs from the earliest entry to today),
+  the dropdowns' options, the addresses, the wording and the range label. Calendar arithmetic on
+  `YYYY-MM-DD` strings only. `summary.ts`: `buildSummary`
+  turns the history's sums for a period into Income, Expenses and Savings (Income − Expenses as shown,
+  through `subtractAmounts`) with `convertHistoryTotals`; a type whose every entry has no rate is
+  "unavailable", and so is Savings. Its rate lookup is passed in, as `lib/fx`'s. `breakdown.ts` (unit 5.2):
+  the Breakdown's three charts from `sumByCategory` (Expenses and Income by category) and `listAccounts`
+  (Assets by account, active accounts at the latest rate), converted with `convertGroups` and
+  `convertAccountBalances`; it ranks by exact value, keeps five named slices and puts the rest, entries with
+  no category and the user's own "Other" category into "Others", computes exact shares (`shareOf`) and
+  percentages, and is the only place a share becomes a `number` (`chartValue`, for drawing only).
+- `components/dashboard` (unit 5.1) — The Dashboard page's summary: `dashboard-summary.tsx` (the Server
+  Component: reads the address inside `Suspense`, the profile and `earliestEntryDate` in parallel, then
+  `sumHistory` with only From and To, then `buildSummary`; per-user, never cached),
+  `dashboard-summary-view.tsx` (the Month, Year and All time tabs as links, the four cards, the rate line; no
+  hooks), `period-select.tsx` (the only client file: the Month tab's month and year dropdowns and the Year tab's year dropdown, which navigates on change and
+  is a `GET` form without JavaScript) and `dashboard-text.ts` (the wording). The figures are the history's own
+  sums, so the two pages always agree; the only dashboard query of its own is `earliestEntryDate` in
+  `lib/db/history.ts` (the user's smallest `occurred_on`). Unit 5.2 adds `dashboard-breakdown.tsx` (the
+  Breakdown's Server Component in its own `Suspense`: `sumByCategory` with the summary's period and
+  `listAccounts` in parallel), `breakdown-card.tsx`, `breakdown-text.ts` and `donut-chart.tsx` (client: the
+  only file importing Recharts, through shadcn's chart component; it gets text and drawing numbers only).
+  `dashboard-data.ts` shares the profile, the earliest entry and "today" between the two sections within one
+  render (React's `cache()`, as `lib/auth/session.ts` does); nothing outlives the request. `sumByCategory`
+  (`lib/db/history.ts`) uses `sumHistory`'s own conditions grouped by category too, with the category's name
+  from a `LEFT JOIN` on the user's categories, so a chart's total is always its card's figure.
 - `lib/db/fx-rates.ts` (unit 3.2) — The only code that touches `fx_rates`: `getRateCoverage(base)` and
   `saveRates(publications, source)` (`createMany` with `skipDuplicates`). No `userId`: the table has no
   owner. Unit 3.3 added two read-only lookups, each one `$queryRaw` over `unnest` and a `LATERAL … ORDER BY
@@ -247,7 +279,8 @@ Resend.
     the limit is reached; never before today or on or before the last date added), `lastDateIfNeverPaused`,
     `describeSchedule` and `ruleStatus` (paused wins over ended).
   - `today.ts`: `APP_TIME_ZONE` (`Asia/Singapore`, Question D, until Phase 14's regional settings) and
-    `todayInAppZone()`, **the only source of "today" for rules**, on the server and in the browser.
+    `todayInAppZone()`, **the only source of "today" for rules**, on the server and in the browser. Since
+    unit 5.1 it is also the server's "today" for the dashboard's periods (the file stays here until Phase 14).
   - `posting.ts` (unit 4.2): `postDueEntries`, the daily run. Its store and clock are passed in (as
     `lib/fx/sync.ts`). It fixes "today" at the start, pages through due rules (100 at a time, by next date
     then ID) and posts each one date at a time until it is no longer due, so missed dates are caught up

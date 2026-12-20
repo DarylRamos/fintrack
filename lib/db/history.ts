@@ -45,6 +45,18 @@ export interface HistoryPage {
 
 export const HISTORY_PAGE_SIZE = 50;
 
+// One group of the dashboard's category sums (unit 5.2): incomes or expenses of one category (null: none) in
+// one currency on one date.
+export interface CategorySum {
+  type: "income" | "expense";
+  categoryId: string | null;
+  categoryName: string | null;
+  currency: string;
+  occurredOn: string;
+  amount: string;
+  count: number;
+}
+
 const orderRowSchema = z.object({
   kind: z.enum(["transaction", "transfer"]),
   id: z.uuid(),
@@ -218,4 +230,49 @@ export async function sumHistory(userId: string, filters: HistoryFilters): Promi
       amount: row.amount,
       count: row.count,
     }));
+}
+
+const categorySumRowSchema = sumRowSchema.extend({
+  category_id: z.uuid().nullable(),
+  category_name: z.string().nullable(),
+});
+
+// The sums by category behind the dashboard's category charts (unit 5.2): the same conditions as sumHistory
+// (so a chart and its card can't disagree), grouped by type, category, currency and date. The category's name
+// comes from the user's own categories; an entry with no category (every transfer fee among them) has null
+// for both. Only sums and counts leave the query, never rows.
+export async function sumByCategory(userId: string, filters: HistoryFilters): Promise<CategorySum[]> {
+  if (filters.type === "transfer") {
+    return [];
+  }
+  const rows: unknown = await db.$queryRaw`
+    SELECT t.type::text AS type, t.category_id::text AS category_id, c.name AS category_name,
+      t.currency::text AS currency, to_char(t.occurred_on, 'YYYY-MM-DD') AS occurred_on,
+      sum(t.amount)::text AS amount, count(*)::int AS count
+    FROM transactions t
+    LEFT JOIN categories c ON c.id = t.category_id AND c.user_id = ${userId}::uuid
+    WHERE ${transactionConditions(userId, filters)}
+    GROUP BY t.type, t.category_id, c.name, t.currency, t.occurred_on`;
+  return z
+    .array(categorySumRowSchema)
+    .parse(rows)
+    .map((row) => ({
+      type: row.type,
+      categoryId: row.category_id,
+      categoryName: row.category_id === null ? null : row.category_name,
+      currency: row.currency,
+      occurredOn: row.occurred_on,
+      amount: row.amount,
+      count: row.count,
+    }));
+}
+
+// The date of the user's earliest income or expense (YYYY-MM-DD), or null with none: where the dashboard's
+// month and year lists and All time begin (unit 5.1, revision 1). Every account counts, archived ones and the
+// history of deleted ones, as in the figures; transfer sides don't (they never change the figures). One
+// `min` on the (user_id, occurred_on) index.
+export async function earliestEntryDate(userId: string): Promise<string | null> {
+  const result = await db.transaction.aggregate({ where: { userId }, _min: { occurredOn: true } });
+  const earliest = result._min.occurredOn;
+  return earliest === null ? null : earliest.toISOString().slice(0, 10);
 }

@@ -28,12 +28,12 @@ function AccountListSkeleton() {
       <div className="flex sm:justify-end">
         <Skeleton className="h-11 w-full rounded-lg sm:h-9 sm:w-36" />
       </div>
-      <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4 md:p-6">
+      <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 md:p-6">
         <Skeleton className="h-3 w-36" />
         <Skeleton className="h-8 w-44" />
         <Skeleton className="h-3 w-56 max-w-full" />
       </div>
-      <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+      <div className="divide-y divide-line rounded-lg border border-line bg-surface">
         {[0, 1, 2].map((index) => (
           <div key={index} className="flex min-h-16 items-center gap-3 px-4 py-3 md:px-6">
             <Skeleton className="size-9 shrink-0 rounded-lg" />

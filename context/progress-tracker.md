@@ -4,6 +4,50 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+- **Phase 4 (Recurring transactions) is complete (2026-12-15):** units 4.1a, 4.1b and 4.2 reached
+  production together (pull request #19, `06ae599`; the migration `20261213003701_recurring_rules`
+  applied; production checks passed). Next: Phase 5, Dashboard.
+- **Phase 5 started 2026-12-16:** unit 5.1, dashboard summary metrics
+  (`context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`), was approved with the owner's answers
+  (A: a period picker, This month, Last month and This year; C: an Investments card reading "No investments
+  yet"; B, D and E as recommended) and **built on `development` (2026-12-16)**, no migration. 1,408 unit tests,
+  168 database tests on a throwaway local Postgres, the whole Playwright suite (191 passed), lint, typecheck and
+  build pass. Not committed.
+- **2026-12-17, before the hand checks:** the owner asked for an All time period, any past month or year, and
+  pie charts for categories and assets. Answers R-A to R-H all as recommended (R-H: ordinary numbers for
+  drawing only). 5.1 gains **revision 1** (Month / Year / All time tabs with a month or year dropdown); the
+  charts are a new unit **5.2, category and asset charts**
+  (`context/feature-specs/phase-5/5.2-category-and-asset-charts.md`); the trend charts move to 5.3. Both specs
+  are written; 5.1's **revision 1 is built on `development` (2026-12-17)**, no migration: 1,424 unit tests,
+  171 database tests, the whole Playwright suite (191 passed), lint, typecheck and build pass; waiting for the
+  owner's hand checks, not committed. **2026-12-18:** at the owner's request, before the hand checks, the
+  dropdowns moved below the tabs with the range beside them, and the Month tab now has separate month and year
+  dropdowns (see the 5.1 spec, Layout Change); unit tests, lint, typecheck, build and the dashboard Playwright
+  spec pass. **5.2 is built on `development` (2026-12-18)** after its go signal: three donut charts under
+  the summary (Expenses and Income by category for the period, Assets by account as of today), no migration
+  or new dependency; 1,461 unit tests, 174 database tests, the whole Playwright suite (192 passed), lint,
+  typecheck and build pass; waiting for the owner's hand checks with 5.1's, not committed. Its O-1 was
+  answered before the build (the user's "Other" category folds into the "Others" slice). The builds use the UI UX Pro Max and shadcn skills.
+  Follow-ups after the owner's first look (not committed): a React `key` console error from the ring labels
+  and a Recharts zero-size warning were fixed (2026-12-18/19); then, at the owner's request (2026-12-19), the
+  ring no longer prints percentages, slices are separated by a 1px line, and hovering (or the keyboard) shows
+  a pointer with the name, amount and percentage instead of a tooltip box (see the 5.2 spec's notes).
+  Then (2026-12-20, owner's requests): a thicker ring with only the total in the hole, and the shared page
+  column in `app/(app)/layout.tsx` widened from `max-w-6xl` to `max-w-screen-2xl` (1536px) so every sidebar
+  page keeps only its side padding on wide screens (`ui-context.md` → Content → Container).
+  **2026-12-21:** the owner's hand checks for 5.1 and 5.2 passed; then, at their request, before the commit:
+  every slice is labelled beside the ring with a line (no legend, no assets rate line; hover still pops the
+  slice), the dashboard's spacing is tighter, and the page column is `max-w-7xl` (1280px), between the two
+  earlier widths. Then (same day): the category charts became lists stacked in the first column (Income on
+  top), Assets by account keeps its labelled ring across the other two columns, and the summary cards are
+  tighter top and bottom. Unit tests, lint, typecheck, build and the Playwright suite pass.
+  Later (same day): hand checks passed again; then, at the owner's request: the category lists are a table
+  (Category | Amount | Share, column dividers), titled "Income" and "Expenses", and the dashboard's cards are
+  `rounded-lg`; then the same `rounded-lg` for the cards on every page (dialogs and the status toast
+  keep `rounded-xl`). Unit tests, lint, typecheck, build and the Playwright suite pass. Hand checks passed;
+  **committed on `development` (`02a0a19`, 2026-12-21)**, with the Phase 4 production records and the zoom-guard
+  move committed just before it (`b4200c0`). Next: push, CI, merge to `main` and the production checks (no
+  migration, no backup step).
 - Phase 3 (Multi-currency) is complete (2026-12-10): unit 3.1 (2026-12-08), unit 3.2 (in production
   2026-12-09) and unit 3.3, conversion and consolidated totals
   (`context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md`, in production 2026-12-10). Phases 0
@@ -16,8 +60,8 @@ Update this file after every meaningful implementation change.
   built, hand-checked and committed on `development` (2026-12-14)**; both are pushed, and CI passed (`96cf092`, 2026-12-14). **4.2, the daily posting job**
   (`context/feature-specs/phase-4/4.2-daily-recurring-posting.md`), was approved with every recommended
   answer and **built on `development` (2026-12-14)**; the owner's hand checks passed, including the local run against
-  development (2026-12-15). Committed and pushed 2026-12-15; waiting for CI.
-  Then 4.1a, 4.1b and 4.2 reach production together.
+  development (2026-12-15). Committed and pushed 2026-12-15; CI passed (`4260cf6`). All three are in
+  production (2026-12-15).
 
 ## Current Goal
 
@@ -42,7 +86,10 @@ Update this file after every meaningful implementation change.
   passed, migrated and merged into `main` with 3.1, 2026-12-09; the first production run inserted 14,384
   rates from 2024-12-31 and completed the backfill). Unit 3.3, conversion and consolidated totals, is complete
   and in production (`9f0ad01`, hand checks and CI passed, merged into `main` with no migration, production
-  checks passed, 2026-12-10). This completes Phase 3. Next: Phase 4, Recurring transactions.
+  checks passed, 2026-12-10). This completes Phase 3. Units 4.1a (recurring rules), 4.1b (the Repeat option and accounts with
+  rules) and 4.2 (the daily posting job) are complete and in production (pull request #19, `06ae599`,
+  2026-12-15; backup, migration and check query done; production checks passed). This completes
+  Phase 4. Next: Phase 5, Dashboard.
 
 ## Completed
 
@@ -231,6 +278,12 @@ Update this file after every meaningful implementation change.
     identity in Supabase, but email and password sign-in works.
 
 ## In Progress
+
+- **Phase 4: units 4.1a, 4.1b and 4.2** (`context/feature-specs/phase-4/`). Complete and in production
+  2026-12-15 (pull request #19, `06ae599`): the owner took the backup, applied
+  `20261213003701_recurring_rules` with `migrate deploy` (the `prisma` string), ran the check query,
+  merged `development` into `main`, and the production checks of all three specs passed, including the
+  `recurring` schedule at 00:05 `Asia/Singapore`, the 401 refusal and a Run Schedule answering 200.
 
 - **Unit 3.3: conversion and consolidated totals** (`context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md`;
   approved 2026-12-10: F, active accounts only; A to E and G as recommended; a Profile toggle was asked for and
@@ -681,26 +734,35 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 
 **Phase 4: Recurring transactions**
 
-- [ ] Recurring rule create, edit, pause and delete (unit 4.1a,
+- [x] Recurring rule create, edit, pause and delete (unit 4.1a,
       `context/feature-specs/phase-4/4.1a-recurring-rules.md`: built on development 2026-12-13; the migration
       `20261213003701_recurring_rules` is applied to development only. 1,325 unit tests, 147 database tests on a
       throwaway local Postgres, the Playwright recurring spec ("E2U"), lint, typecheck and build pass. The
-      owner's hand checks passed; committed 2026-12-13 and pushed with 4.1b; CI passed)
-- [ ] Repeat option in Add transaction; archiving pauses an account's rules, deleting deletes them (unit 4.1b,
+      owner's hand checks passed; committed 2026-12-13 and pushed with 4.1b; CI passed; complete and in
+      production 2026-12-15)
+- [x] Repeat option in Add transaction; archiving pauses an account's rules, deleting deletes them (unit 4.1b,
       `context/feature-specs/phase-4/4.1b-repeat-option-account-rules.md`: built on development 2026-12-13, no
       migration. 1,346 unit tests, 156 database tests on a throwaway local Postgres, the Playwright recurring
-      spec, lint, typecheck and build pass. The owner's hand checks passed; committed and pushed 2026-12-14; CI passed)
-- [ ] Idempotent daily posting job (unit 4.2,
+      spec, lint, typecheck and build pass. The owner's hand checks passed; committed and pushed 2026-12-14; CI passed; complete
+      and in production 2026-12-15)
+- [x] Idempotent daily posting job (unit 4.2,
       `context/feature-specs/phase-4/4.2-daily-recurring-posting.md`: approved and built on development
       2026-12-14, no migration. 1,380 unit tests, 166 database tests on a throwaway local Postgres (including
       two runs at once and the cross-user test), the Playwright recurring spec, lint, typecheck and build
       pass. The owner's hand checks passed; the local run against development added 1 entry and a second
-      run added 0 (2026-12-15); committed and pushed 2026-12-15)
+      run added 0 (2026-12-15); committed and pushed 2026-12-15; CI passed; complete and in production
+      2026-12-15)
 
 **Phase 5: Dashboard**
 
-- [ ] Summary metrics for income, expenses, savings and investments
-- [ ] Spending and income trend charts
+- [ ] Summary metrics for income, expenses, savings and investments (unit 5.1,
+      `context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`: approved and built on development
+      2026-12-16, no migration; revision 1, All time and any past month or year, built 2026-12-17; layout change
+      (dropdowns below the tabs, separate month and year) 2026-12-18; tests pass; waiting for the owner's hand checks)
+- [ ] Category and asset charts (unit 5.2, `context/feature-specs/phase-5/5.2-category-and-asset-charts.md`:
+      spec written 2026-12-17, O-1 answered; built on development 2026-12-18, tests pass, waiting for the
+      owner's hand checks)
+- [ ] Spending and income trend charts (unit 5.3)
 
 **Phase 6: Budgets and alerts**
 
@@ -1117,3 +1179,7 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - Unit 0.5 (2026-11-15): the first CI run failed at `typecheck` because `LayoutProps` and `next-env.d.ts`
   are generated and git-ignored. `typecheck` now runs `next typegen` first. Commits `8188483` and
   `1804d93` are on `development`; `main` is unchanged.
+- Folder tidy (2026-12-15): `IosInputZoomGuard` moved from the root of `components/` to
+  `components/layout/ios-input-zoom-guard.tsx`, the new home for app-wide pieces the root layout mounts
+  that belong to no feature (owner's choice). `architecture.md` and `code-standards.md` list the folder;
+  nothing sits loose at the root of `components/` any more.

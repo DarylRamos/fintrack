@@ -10,8 +10,17 @@ import {
   listFilterAccounts,
   setAccountArchived,
 } from "@/lib/db/accounts";
+import { type DashboardPeriod, periodRange } from "@/lib/dashboard/period";
 import { listCategories } from "@/lib/db/categories";
-import { HISTORY_PAGE_SIZE, type HistoryFilters, type HistoryRow, listHistory, sumHistory } from "@/lib/db/history";
+import {
+  earliestEntryDate,
+  HISTORY_PAGE_SIZE,
+  type HistoryFilters,
+  type HistoryRow,
+  listHistory,
+  sumByCategory,
+  sumHistory,
+} from "@/lib/db/history";
 import { getProfile, saveProfile } from "@/lib/db/profiles";
 import { listTags } from "@/lib/db/tags";
 import {
@@ -548,6 +557,162 @@ describe("sumHistory (unit 3.3)", () => {
       expect(await sums(userB, filters)).toEqual([]);
     }
     expect((await sums(s.userId)).some((sum) => sum.occurredOn === "2026-11-20")).toBe(false);
+  });
+});
+
+describe("the dashboard's period sums (unit 5.1)", () => {
+  const TODAY = "2026-06-15";
+  const THIS_MONTH: DashboardPeriod = { kind: "month", month: "2026-06" };
+
+  async function periodSums(userId: string, period: DashboardPeriod) {
+    const range = periodRange(period, TODAY, "2000-01-01");
+    if (range === null) {
+      throw new Error("These periods always have a range.");
+    }
+    return (await sumHistory(userId, { ...EMPTY_FILTERS, ...range })).sort((a, b) =>
+      `${a.occurredOn}${a.type}`.localeCompare(`${b.occurredOn}${b.type}`),
+    );
+  }
+
+  test("a period covers its first day to its last, never the day before or after; archived accounts count", async () => {
+    const userId = randomUUID();
+    const cash = await createAccount(userId, "Cash");
+    const old = await createAccount(userId, "Old card");
+    await addTransaction(userId, cash, { amount: "1.00", occurredOn: "2026-05-31" });
+    await addTransaction(userId, cash, { amount: "2.00", occurredOn: "2026-06-01" });
+    await addTransaction(userId, cash, { type: "income", amount: "50.00", occurredOn: "2026-06-15", description: "Pay" });
+    await addTransaction(userId, old, { amount: "4.00", occurredOn: "2026-06-15" });
+    await addTransaction(userId, cash, { amount: "8.00", occurredOn: "2026-06-16" });
+    await setAccountArchived(userId, old.id, true);
+
+    expect(await periodSums(userId, THIS_MONTH)).toEqual([
+      { type: "expense", currency: "SGD", occurredOn: "2026-06-01", amount: "2.0000", count: 1 },
+      { type: "expense", currency: "SGD", occurredOn: "2026-06-15", amount: "4.0000", count: 1 },
+      { type: "income", currency: "SGD", occurredOn: "2026-06-15", amount: "50.0000", count: 1 },
+    ]);
+    expect(await periodSums(userId, { kind: "month", month: "2026-05" })).toEqual([
+      { type: "expense", currency: "SGD", occurredOn: "2026-05-31", amount: "1.0000", count: 1 },
+    ]);
+    // This year: 1 Jan to today, so the 16th still doesn't count.
+    expect((await periodSums(userId, { kind: "year", year: 2026 })).reduce((total, sum) => total + sum.count, 0)).toBe(4);
+  });
+
+  test("one user's period sums never include another user's entries in the same period", async () => {
+    const userA = randomUUID();
+    const userB = randomUUID();
+    const aCash = await createAccount(userA, "Cash");
+    const bCash = await createAccount(userB, "Cash");
+    await addTransaction(userA, aCash, { amount: "3.00", occurredOn: "2026-06-10" });
+    await addTransaction(userB, bCash, { amount: "9.00", occurredOn: "2026-06-10" });
+    expect(await periodSums(userA, THIS_MONTH)).toEqual([
+      { type: "expense", currency: "SGD", occurredOn: "2026-06-10", amount: "3.0000", count: 1 },
+    ]);
+    expect(await periodSums(userB, THIS_MONTH)).toEqual([
+      { type: "expense", currency: "SGD", occurredOn: "2026-06-10", amount: "9.0000", count: 1 },
+    ]);
+    expect(await periodSums(randomUUID(), { kind: "year", year: 2026 })).toEqual([]);
+  });
+});
+
+describe("earliestEntryDate (unit 5.1, revision 1)", () => {
+  test("null with no entries; otherwise the earliest income or expense on any account, archived ones too", async () => {
+    const userId = randomUUID();
+    expect(await earliestEntryDate(userId)).toBeNull();
+    const cash = await createAccount(userId, "Cash");
+    const old = await createAccount(userId, "Old card");
+    await addTransaction(userId, cash, { occurredOn: "2026-03-10" });
+    expect(await earliestEntryDate(userId)).toBe("2026-03-10");
+    await addTransaction(userId, old, { type: "income", occurredOn: "2025-12-31", description: "Refund" });
+    await setAccountArchived(userId, old.id, true);
+    await addTransaction(userId, cash, { occurredOn: "2027-01-05" });
+    expect(await earliestEntryDate(userId)).toBe("2025-12-31");
+  });
+
+  test("a transfer's sides don't count; its fee is an expense, so it does", async () => {
+    const userId = randomUUID();
+    const cash = await createAccount(userId, "Cash");
+    const bank = await createAccount(userId, "Bank");
+    await addTransaction(userId, cash, { occurredOn: "2026-05-01" });
+    await addTransfer(userId, cash, bank, { occurredOn: "2026-02-01" });
+    expect(await earliestEntryDate(userId)).toBe("2026-05-01");
+    await addTransfer(userId, cash, bank, { occurredOn: "2026-01-15", fee: "1.00" });
+    expect(await earliestEntryDate(userId)).toBe("2026-01-15");
+  });
+
+  test("one user's earliest date never comes from another user's entries", async () => {
+    const userA = randomUUID();
+    const userB = randomUUID();
+    await addTransaction(userA, await createAccount(userA, "Cash"), { occurredOn: "2020-01-01" });
+    await addTransaction(userB, await createAccount(userB, "Cash"), { occurredOn: "2026-06-01" });
+    expect(await earliestEntryDate(userB)).toBe("2026-06-01");
+    expect(await earliestEntryDate(userA)).toBe("2020-01-01");
+    expect(await earliestEntryDate(randomUUID())).toBeNull();
+  });
+});
+
+describe("sumByCategory (unit 5.2)", () => {
+  test("groups by type, category, currency and date with the category's name; no category and fees are null", async () => {
+    const userId = randomUUID();
+    const cash = await createAccount(userId, "Cash");
+    const bank = await createAccount(userId, "Bank");
+    const usd = await createAccount(userId, "Dollars", "USD");
+    const groceries = await categoryId(userId, "expense", "Groceries");
+    const salary = await categoryId(userId, "income", "Salary");
+    await addTransaction(userId, cash, { amount: "12.50", categoryId: groceries, occurredOn: "2026-12-03" });
+    await addTransaction(userId, bank, { amount: "7.50", categoryId: groceries, occurredOn: "2026-12-03" });
+    await addTransaction(userId, usd, { amount: "4.00", currency: "USD", categoryId: groceries, occurredOn: "2026-12-03" });
+    await addTransaction(userId, cash, { amount: "3.00", occurredOn: "2026-12-04" });
+    await addTransaction(userId, bank, { type: "income", amount: "4000.00", categoryId: salary, occurredOn: "2026-12-01" });
+    // A transfer's sides never count; its fee is an expense with no category.
+    await addTransfer(userId, cash, bank, { occurredOn: "2026-12-05", fee: "1.25" });
+    // Outside the range.
+    await addTransaction(userId, cash, { amount: "99.00", categoryId: groceries, occurredOn: "2026-11-30" });
+
+    const sums = await sumByCategory(userId, { ...EMPTY_FILTERS, from: "2026-12-01", to: "2026-12-31" });
+    const rows = sums
+      .map((row) => [row.type, row.categoryName, row.currency, row.occurredOn, row.amount, row.count])
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    expect(rows).toEqual([
+      ["expense", "Groceries", "SGD", "2026-12-03", "20.0000", 2],
+      ["expense", "Groceries", "USD", "2026-12-03", "4.0000", 1],
+      ["expense", null, "SGD", "2026-12-04", "3.0000", 1],
+      ["expense", null, "SGD", "2026-12-05", "1.2500", 1],
+      ["income", "Salary", "SGD", "2026-12-01", "4000.0000", 1],
+    ]);
+    expect(sums.find((row) => row.categoryName === "Salary")?.categoryId).toBe(salary);
+    expect(sums.filter((row) => row.categoryName === null).every((row) => row.categoryId === null)).toBe(true);
+  });
+
+  test("adds up to sumHistory for the same filters, so a chart always equals its card", async () => {
+    const userId = randomUUID();
+    const cash = await createAccount(userId, "Cash");
+    const bank = await createAccount(userId, "Bank");
+    const rent = await categoryId(userId, "expense", "Rent");
+    await addTransaction(userId, cash, { amount: "1200.00", categoryId: rent, occurredOn: "2026-10-01" });
+    await addTransaction(userId, cash, { amount: "15.10", occurredOn: "2026-10-02" });
+    await addTransfer(userId, cash, bank, { occurredOn: "2026-10-03", fee: "0.40" });
+    const filters = { ...EMPTY_FILTERS, from: "2026-10-01", to: "2026-10-31" };
+    const total = (rows: { amount: string }[]) =>
+      rows.reduce((cents, row) => cents + BigInt(row.amount.replace(".", "")), BigInt(0)).toString();
+    expect(total(await sumByCategory(userId, filters))).toBe(total(await sumHistory(userId, filters)));
+    expect(await sumByCategory(userId, { ...filters, type: "transfer" })).toEqual([]);
+  });
+
+  test("one user's category sums never include another user's entries or category names", async () => {
+    const userA = randomUUID();
+    const userB = randomUUID();
+    const cashA = await createAccount(userA, "Cash");
+    const cashB = await createAccount(userB, "Cash");
+    const travelA = await categoryId(userA, "expense", "Travel");
+    await addTransaction(userA, cashA, { amount: "800.00", categoryId: travelA, occurredOn: "2026-12-02" });
+    await addTransaction(userB, cashB, { amount: "5.00", occurredOn: "2026-12-02" });
+    const range = { ...EMPTY_FILTERS, from: "2026-12-01", to: "2026-12-31" };
+    const sumsB = await sumByCategory(userB, range);
+    expect(sumsB.map((row) => [row.categoryName, row.amount])).toEqual([[null, "5.0000"]]);
+    // Even asked for A's category, B gets nothing of A's.
+    expect(await sumByCategory(userB, { ...range, categoryId: travelA })).toEqual([]);
+    expect(await sumByCategory(randomUUID(), range)).toEqual([]);
+    expect((await sumByCategory(userA, range)).map((row) => row.categoryName)).toEqual(["Travel"]);
   });
 });
 

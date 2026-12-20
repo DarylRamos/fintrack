@@ -119,7 +119,7 @@ variables above in the Tailwind theme.
   `text-2xl` or `text-3xl` for key totals; `text-4xl` for the sign-in panel heading.
 - **Minimum:** 12px for any text, including helper links and breadcrumbs.
 - **Inputs:** `text-sm` at every width (owner's choice on 2026-11-27, replacing `text-base` on phones). iOS
-  Safari zooms in on a field under 16px, so `IosInputZoomGuard` (root layout) adds `maximum-scale=1` to the
+  Safari zooms in on a field under 16px, so `IosInputZoomGuard` (`components/layout/`, root layout) adds `maximum-scale=1` to the
   viewport on iOS only, where pinch zoom still works; other browsers never get it (Android's Chrome would
   block pinch zoom).
 - **Weights:** `font-normal` for body, `font-medium` for labels and navigation, and
@@ -133,7 +133,8 @@ variables above in the Tailwind theme.
 | Inputs, small UI, state tags, the setup key box                | `rounded-md`   |
 | Navigation items and icon tiles                                | `rounded-lg`   |
 | In-app buttons and icon buttons, inner panels, the QR tile     | `rounded-lg`   |
-| In-app cards and dialogs                                       | `rounded-xl`   |
+| In-app cards (every page, owner's request 2026-12-21)          | `rounded-lg`   |
+| Dialogs and the status toast (they float above the page)       | `rounded-xl`   |
 | Sign-in picture cards (decorative)                             | `rounded-2xl`  |
 | Buttons on sign-in and error pages, the Google button, avatar  | `rounded-full` |
 
@@ -163,7 +164,7 @@ navigation.
   above and a 2px `--focus-ring` on focus. On error, add a `--state-error` border.
 - **Forms:** one column, with labels never replaced by placeholders, and errors directly under the
   field. Submit buttons show loading and then a success or error result.
-- **Cards:** surface color, 1px border and `rounded-xl` inside the app.
+- **Cards:** surface color, 1px border and `rounded-lg` inside the app.
 - **Tables:** thin row dividers, with no zebra stripes or vertical borders.
 - **Empty states:** one short sentence and one action.
 - **Focus:** always visible on interactive elements, with a 2px ring and 2px offset.
@@ -312,7 +313,7 @@ Owner's UI change of 2026-12-01. Every dialog keeps its ✕ (top right) on every
 
 ### Settings
 
-- The page header "Settings", then one card per section (`rounded-xl`, 1px border, surface). Unit 1.4
+- The page header "Settings", then one card per section (`rounded-lg`, 1px border, surface). Unit 1.4
   adds the first, **Security**: its `h2`, a divider, then the "Two-factor authentication" row.
 - **The row:** the name with a state tag (`rounded-md`; text "On" on `--bg-inverse`, "Off" on
   `--bg-muted`; the word carries the meaning, not colour), one muted line, "Added <date>" (`Intl`, such
@@ -331,7 +332,7 @@ Owner's UI change of 2026-12-01. Every dialog keeps its ✕ (top right) on every
 
 ### Profile
 
-- The page header "Profile", then one card, **Personal details** (same card as Settings: `rounded-xl`, 1px
+- The page header "Profile", then one card, **Personal details** (same card as Settings: `rounded-lg`, 1px
   border, surface, `h2`, divider), unit 1.5. Its content is capped at `max-w-md`.
 - **Email:** text, not a field ("Email" label, the address, then muted `text-xs` "You sign in with this
   email.").
@@ -595,7 +596,7 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
   from `sm` up (full width on phones), as on Transactions. Then one
   card of active accounts and, when some exist, an `h2` "Archived" (`text-base`, `font-semibold`) and a
   second card.
-- **Total** (unit 3.3, Question F): above the active card, its own card (`rounded-xl`, `p-4 md:p-6`), a
+- **Total** (unit 3.3, Question F): above the active card, its own card (`rounded-lg`, `p-4 md:p-6`), a
   region named by its `h2` "Total of active accounts" (muted `text-xs`), the figure (`text-2xl`,
   `font-semibold`, `tabular-nums`, signed), and a muted `text-xs` "In SGD at ECB rates as of 8 Dec 2026" ("In
   SGD" when every account is in SGD). Archived accounts are left out; no card without an active account. When
@@ -670,9 +671,78 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
 
 ### Content
 
-- **Container:** a maximum width of about `max-w-6xl`, 16px side gutters on phones, and no horizontal
-  page scroll. Check at 375, 768, 1024 and 1440px.
-- **Dashboard:** a row of up to four summary figures, then charts, then budget and goal summaries.
+- **Container:** every page beside the sidebar shares one column in `app/(app)/layout.tsx`, up to
+  `max-w-7xl` (1280px; the owner found 1152px too narrow on 2026-12-20 and 1536px too wide on 2026-12-21),
+  with side padding of 16px on phones, 24px from `md` and 32px from
+  `lg`, and no horizontal page scroll. Text-heavy parts keep their own narrower widths (forms and details
+  `max-w-md` to `max-w-xl`), as the UI UX Pro Max skill asks for readable line lengths. Check at 375, 768, 1024 and 1440px.
+- **Dashboard:** a row of up to four summary figures, then charts, then budget and goal summaries. Tighter
+  than other pages (owner's request, 2026-12-21): `gap-4` between the header, the summary and the Breakdown;
+  `gap-2` between the tabs and the dropdowns, `gap-3` between them and the cards and under the Breakdown
+  heading.
+  - **Summary** (unit 5.1): a **period picker**, then four cards, then one muted `text-xs` line.
+    - The picker (revision 1, 2026-12-17): three tabs, **Month** (the default, this month at `/dashboard`),
+      **Year** (`?year=2026`) and **All time** (`?period=all`), as links in `nav aria-label="Period"`, styled
+      like the Type control's track (`bg-fill`, the current one `bg-action text-on-action` with
+      `aria-current="true"`), `h-11` and full width on phones, `h-9 sm:w-72` from `sm`. On the row **below the
+      tabs** (owner's layout change, 2026-12-18): under Month, two `NativeSelect`s (`selectClass`, visually
+      hidden labels "Month" and "Year"; side by side in two columns at 44px on phones; from `sm` smaller than
+      the tabs: `sm:w-32` and `sm:w-24`, 32px tall, `text-xs`), a month ("January" … "December", only the months of the shown year that can be
+      picked, January first) and a year (newest first); under Year, the year one alone. Both run from the
+      earliest entry's month or year to the current one, never a future one; choosing one opens it
+      (`?month=2026-11`; a new year keeps the month, moved into range), and without JavaScript a Show button
+      submits it (`?m=11&y=2026`). All time has no dropdown. Beside the dropdowns, the range in muted `text-xs`, from
+      `Intl`'s `formatRange` (thin spaces around the dash): "1 – 16 Dec 2026", "1 Jan – 16 Dec 2026",
+      "3 Mar 2024 – 16 Dec 2026", or "1 Dec 2026" for one day; none for All time with nothing recorded. The
+      row wraps, never scrolls sideways. A native select rather than shadcn's `Select` (which the UI UX Pro
+      Max skill prefers) because every select in the app is native and phones get their own picker.
+    - The cards: **Income**, **Expenses**, **Savings** and **Investments**, a `dl` in a grid (one column on
+      phones, two from `sm`, four from `lg`). Each is `rounded-lg border border-line bg-surface px-4 py-3
+      md:px-6 md:py-4` with `gap-2` (tighter top and bottom, owner's request, 2026-12-21):
+      the label (`text-xs` muted) with a decorative Lucide icon in a `size-8` `bg-fill` tile on the right
+      (`ArrowDownLeft`, `ArrowUpRight`, `PiggyBank`, `TrendingUp`), then the figure (`text-2xl
+      font-semibold tabular-nums`). No colour carries meaning: negative savings read "-SGD 120.00".
+    - The money cards are links to the Transactions page for the same dates (Income and Expenses with their
+      Type), the figure's link stretched over the card (`hover:bg-fill`, focus ring on the card), named
+      "Income this month, SGD 4,210.00. View transactions." ("in November 2026", "this year", "in 2025",
+      "all time").
+    - "Not available" (muted `text-sm`) replaces a figure whose every entry has no exchange rate, and
+      Savings with it. **Investments** reads "No investments yet" the same way until Phase 9, and isn't a
+      link.
+    - The line under the cards: the history's rate wording ("In SGD at each entry's ECB rate, 2 Dec 2026 to
+      15 Dec 2026", then "Leaves out 3 entries with no exchange rate."), or "No income or expenses recorded
+      this month yet." ("…in November 2026.", "…this year yet.", "…in 2025.", "No income or expenses
+      recorded yet." for All time); nothing when every entry is in the preferred currency.
+  - **Breakdown** (unit 5.2): the `h2` "Breakdown" (`text-base font-semibold`), then a grid (one column on
+    phones, two from `md`, three from `lg`): the first column holds **Income** above **Expenses** (by category; the titles
+    drop "by category", owner's request 2026-12-21), and **Assets by account** takes the rest (two columns from `lg`), as tall as the first column
+    with its ring centred in it (owner's request, 2026-12-21). Each card is `rounded-lg border border-line
+    bg-surface p-4 md:p-6`: an `h3` title (`text-sm font-semibold`), a muted `text-xs` line (the period's
+    range, or "As of today"), then a list (the categories: no chart) or, for Assets, a donut (the card's full width, at least 240px tall and taller when one side has more labels than
+    fit, a fixed ring 148px across with a band 24px thick; the total in `text-base font-semibold
+    tabular-nums` stepping down to `text-sm`, `text-xs` and 10px for long amounts, with no caption under it;
+    at most `max-w-xl` wide, centred), then muted `text-xs` notes. The ring has no legend: its slices are
+    labelled beside it (see Charts).
+    - **Expenses** and **Income** (by category) for the summary's period: the list's total is the card's
+      own figure. "Others" holds entries with no category (transfer fees among them), the user's own "Other"
+      category, and every category after the five largest. Named categories link to the Transactions page
+      for the same dates, type and category; "Others" doesn't. "No expenses this month." ("in November
+      2026", "this year", "in 2025", "No income yet." for All time) when there's nothing; "Not available"
+      when every entry lacks a rate; "Leaves out 3 entries with no exchange rate." when some do.
+    - **Assets by account**, as of today, whatever the period: active accounts with money in them at the
+      latest rate, each linking to its page. Accounts that owe aren't slices: "Doesn't count 2 accounts that
+      owe SGD 340.00."; "Leaves out 1 account with no exchange rate."; "No accounts with money in them yet."
+      when there are none. No rate line (removed at the owner's request, 2026-12-21).
+    - The category lists are a `table` (owner's request, 2026-12-21): column headers **Category**, **Amount**,
+      **Share** (muted `text-xs font-medium`, 32px), then one row per slice, largest first, "Others" last: the
+      name (truncated, the full name in `title`), the amount (right-aligned, `tabular-nums`), and the
+      percentage (`text-xs` muted, `tabular-nums`). 1px `border-line` dividers between the columns and above
+      each row. Rows are 44px tall on phones and 36px from `sm`. The table bleeds 8px into the card's padding
+      so the hover fill clears the text. A named category's name is a link stretched over its row
+      (`hover:bg-fill` on the row, an inset focus ring), named "Food, SGD 1,310.00, 42%. View transactions.";
+      "Others" isn't a link.
+    - A ring slice's label is a link (named "Bank, SGD 7,153.00, 97%. View account.") with an underline on
+      hover and a focus ring.
 - **Lists:** a Filters button above the table, opening a sheet from the right. On phones, tables become stacked rows.
 - **Create and edit:** a dialog for short forms and a separate page for longer ones. Transactions and
   transfers are added and edited in dialogs (owner's UI changes of 2026-11-29 and 2026-11-30; unit 2.2's
@@ -726,13 +796,34 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
 - Show one idea per chart, with a short title that states what it shows.
 - Use `--chart-primary` for the main series and `--chart-secondary` for comparison. On line charts,
   also distinguish series by line style, such as solid and dashed.
-- Prefer lines for trends, and sorted horizontal bars for categories. Avoid pie charts, 3D effects and
-  dual axes.
+- Prefer lines for trends, and sorted horizontal bars for categories. Avoid 3D effects and dual axes.
+- **Pie and donut charts** (owner's request, unit 5.2, 2026-12-17): only for a part-to-whole of at most five
+  named slices plus "Others", as a donut with the total in the hole, largest slice at 12 o'clock going
+  clockwise, "Others" always last and grey (`--chart-secondary`), a 1px line of the card's colour between
+  slices. Nothing is printed on the ring (owner's request, 2026-12-19). **Every slice is labelled** beside the
+  ring (owner's request, 2026-12-21, replacing the legend and the hover-only pointer): a 1.5px line in the
+  slice's colour from just outside the slice, out and then sideways to the chart's edge, with the name
+  (`text-xs font-semibold`, truncated with "…" to the room beside the ring at its height) above the line and
+  "₱200.00 · 95%" (muted, `tabular-nums`) below it, or the amount and the percentage on two lines when
+  narrow; no box. Each label sits on its slice's side, as near its slice as it can without overlapping
+  another (components/dashboard/donut-layout.ts). Hovering a slice or its label pops the slice out slightly.
+  The dashboard's Breakdown is the only place they're used.
+- **Categorical slice colours** (unit 5.2): the only colour outside the state colours, and only inside charts,
+  always with a text label. `--chart-cat-1` to `--chart-cat-5`, taken in ring order (colour belongs
+  to the position, not to a category):
+  - light: slate `#373d49`, blue `#577fb3`, violet `#5e4c7e`, dusty rose `#916576`, gold-brown `#655114`;
+  - dark: `#f4f5f7`, `#77b2fd`, `#9377c3`, `#ed9fbd`, `#d0bf91`.
+  Each is at least 3:1 against `--bg-surface` (light 4.1 to 10.9, dark 4.8 to 16.3); any two, "Others"
+  included, are at least 12.5 apart (CIEDE2000) for normal vision and under protan, deutan and tritan
+  simulation (Machado 2009); none is near an error, warning or success colour.
 - Show at most five categories plus "Other", with direct labels where possible.
 - Keep gridlines faint and few, and format axis values with `Intl`.
 - Don't use a line chart for fewer than four data points; show the figures instead.
 - Provide tooltips that also work with keyboard focus, and a data table or short text summary as an
-  accessible alternative.
+  accessible alternative. A donut is one Tab stop (a `figure` with the summary as its name and a focus ring):
+  focus pops the largest slice, the arrow keys move between slices, Escape puts it back, and Tab moves on to
+  the labels' links. Screen readers get the summary and the labels. The labels need the chart's width, so
+  they appear once the page has loaded in the browser.
 
 ## Icons
 
