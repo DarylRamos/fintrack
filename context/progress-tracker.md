@@ -44,7 +44,10 @@ Update this file after every meaningful implementation change.
   Later (same day): hand checks passed again; then, at the owner's request: the category lists are a table
   (Category | Amount | Share, column dividers), titled "Income" and "Expenses", and the dashboard's cards are
   `rounded-lg`; then the same `rounded-lg` for the cards on every page (dialogs and the status toast
-  keep `rounded-xl`). Unit tests, lint, typecheck, build and the Playwright suite pass. Not committed.
+  keep `rounded-xl`). Unit tests, lint, typecheck, build and the Playwright suite pass. Hand checks passed;
+  **committed on `development` (`02a0a19`, 2026-12-21)**, with the Phase 4 production records and the zoom-guard
+  move committed just before it (`b4200c0`). Next: push, CI, merge to `main` and the production checks (no
+  migration, no backup step).
 - Phase 3 (Multi-currency) is complete (2026-12-10): unit 3.1 (2026-12-08), unit 3.2 (in production
   2026-12-09) and unit 3.3, conversion and consolidated totals
   (`context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md`, in production 2026-12-10). Phases 0
