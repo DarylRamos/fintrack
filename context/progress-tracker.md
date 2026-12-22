@@ -7,6 +7,9 @@ Update this file after every meaningful implementation change.
 - **Phase 4 (Recurring transactions) is complete (2026-12-15):** units 4.1a, 4.1b and 4.2 reached
   production together (pull request #19, `06ae599`; the migration `20261213003701_recurring_rules`
   applied; production checks passed). Next: Phase 5, Dashboard.
+- **Units 5.1 and 5.2 are complete and in production (2026-12-23):** the dashboard summary and the breakdown
+  were merged into `main` together (pull request #20, `59e1563`; no migration); CI and the owner's production
+  checks passed. Next: unit 5.3, spending and income trend charts, which completes Phase 5.
 - **Phase 5 started 2026-12-16:** unit 5.1, dashboard summary metrics
   (`context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`), was approved with the owner's answers
   (A: a period picker, This month, Last month and This year; C: an Investments card reading "No investments
@@ -46,8 +49,8 @@ Update this file after every meaningful implementation change.
   `rounded-lg`; then the same `rounded-lg` for the cards on every page (dialogs and the status toast
   keep `rounded-xl`). Unit tests, lint, typecheck, build and the Playwright suite pass. Hand checks passed;
   **committed on `development` (`02a0a19`, 2026-12-21)**, with the Phase 4 production records and the zoom-guard
-  move committed just before it (`b4200c0`). Next: push, CI, merge to `main` and the production checks (no
-  migration, no backup step).
+  move committed just before it (`b4200c0`). Pushed; CI passed; merged as pull request #20 (`59e1563`) and the
+  production checks passed (2026-12-23).
 - Phase 3 (Multi-currency) is complete (2026-12-10): unit 3.1 (2026-12-08), unit 3.2 (in production
   2026-12-09) and unit 3.3, conversion and consolidated totals
   (`context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md`, in production 2026-12-10). Phases 0
@@ -755,13 +758,12 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 
 **Phase 5: Dashboard**
 
-- [ ] Summary metrics for income, expenses, savings and investments (unit 5.1,
-      `context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`: approved and built on development
-      2026-12-16, no migration; revision 1, All time and any past month or year, built 2026-12-17; layout change
-      (dropdowns below the tabs, separate month and year) 2026-12-18; tests pass; waiting for the owner's hand checks)
-- [ ] Category and asset charts (unit 5.2, `context/feature-specs/phase-5/5.2-category-and-asset-charts.md`:
-      spec written 2026-12-17, O-1 answered; built on development 2026-12-18, tests pass, waiting for the
-      owner's hand checks)
+- [x] Summary metrics for income, expenses, savings and investments (unit 5.1,
+      `context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`: Month / Year / All time with month and
+      year dropdowns; in production 2026-12-23, pull request #20)
+- [x] Category and asset charts (unit 5.2, `context/feature-specs/phase-5/5.2-category-and-asset-charts.md`:
+      Income and Expenses category tables, the labelled Assets by account ring; in production 2026-12-23, pull
+      request #20)
 - [ ] Spending and income trend charts (unit 5.3)
 
 **Phase 6: Budgets and alerts**
