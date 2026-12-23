@@ -116,7 +116,7 @@ Resend.
   each currency's decimal places (`CURRENCY_DECIMALS`: 0 for HUF, IDR, ISK, JPY and KRW, 2 for the rest, as
   `Intl` shows them, fixed in the app), `amount.ts` (`parseAmountInput`, string work only, and
   `isCanonicalAmount`; unit 2.4 added `parseSignedAmountInput` for opening balances) and `format.ts`
-  (`formatMoney`, fixed `en-US` locale). Since unit 3.3, `convert.ts`: the only conversion arithmetic, with
+  (`formatMoney`, fixed `en-US` locale; unit 5.3 added `formatMoneyCompact` for chart axis labels only). Since unit 3.3, `convert.ts`: the only conversion arithmetic, with
   `decimal.js` (its own clone: 64 significant digits, `ROUND_HALF_UP`). `sumConverted` and `convertAmount` take
   amounts and EUR-based rates as strings, compute amount × EUR→Y ÷ EUR→X exactly, and round **once**, at the
   end, half away from zero, to the target's decimal places; never `"-0.00"`. Sums of balances still run in
@@ -238,11 +238,18 @@ Resend.
   (Assets by account, active accounts at the latest rate), converted with `convertGroups` and
   `convertAccountBalances`; it ranks by exact value, keeps five named slices and puts the rest, entries with
   no category and the user's own "Other" category into "Others", computes exact shares (`shareOf`) and
-  percentages, and is the only place a share becomes a `number` (`chartValue`, for drawing only).
+  percentages, and is the only place a share becomes a `number` (`chartValue`, for drawing only). `trend.ts`
+  (unit 5.3): the Trends' window (`trendWindow`: a Month → the 12 months ending with it, a Year → its months,
+  All time → every month from the first entry's, by year past 24 months; never before the first entry), the
+  history's sums bucketed by type and month or year (`bucketSums`) and converted with `convertGroups` (each
+  entry at its date's rate, one rounding per bucket, so a bucket equals that month's cards), and `buildTrend`:
+  each bucket's Income, Expenses and Savings (zero with nothing; "unavailable" when every entry of a type has no
+  rate), the axis's nice ticks (`niceTicks` in `lib/money/convert.ts`) and each point's height as its share of
+  the top tick through `chartValue`.
 - `components/dashboard` (unit 5.1) — The Dashboard page's summary: `dashboard-summary.tsx` (the Server
   Component: reads the address inside `Suspense`, the profile and `earliestEntryDate` in parallel, then
   `sumHistory` with only From and To, then `buildSummary`; per-user, never cached),
-  `dashboard-summary-view.tsx` (the Month, Year and All time tabs as links, the four cards, the rate line; no
+  `dashboard-summary-view.tsx` (the Month, Year and All time tabs as links, the four cards, the left-out note; no
   hooks), `period-select.tsx` (the only client file: the Month tab's month and year dropdowns and the Year tab's year dropdown, which navigates on change and
   is a `GET` form without JavaScript) and `dashboard-text.ts` (the wording). The figures are the history's own
   sums, so the two pages always agree; the only dashboard query of its own is `earliestEntryDate` in
@@ -253,7 +260,11 @@ Resend.
   `dashboard-data.ts` shares the profile, the earliest entry and "today" between the two sections within one
   render (React's `cache()`, as `lib/auth/session.ts` does); nothing outlives the request. `sumByCategory`
   (`lib/db/history.ts`) uses `sumHistory`'s own conditions grouped by category too, with the category's name
-  from a `LEFT JOIN` on the user's categories, so a chart's total is always its card's figure.
+  from a `LEFT JOIN` on the user's categories, so a chart's total is always its card's figure. Unit 5.3 adds
+  `dashboard-trend.tsx` (the Trends' Server Component in its own `Suspense`, after the Breakdown: one `sumHistory`
+  over the trend's window, no new SQL), `trend-card.tsx` (the card, the "Show as table" table, the states),
+  `trend-text.ts` and `trend-chart.tsx` (client: the only file importing Recharts' line parts; text and drawing
+  numbers only). `use-width.ts` is the two charts' shared size hook (they draw only while their box has a size).
 - `lib/db/fx-rates.ts` (unit 3.2) — The only code that touches `fx_rates`: `getRateCoverage(base)` and
   `saveRates(publications, source)` (`createMany` with `skipDuplicates`). No `userId`: the table has no
   owner. Unit 3.3 added two read-only lookups, each one `$queryRaw` over `unnest` and a `LATERAL … ORDER BY

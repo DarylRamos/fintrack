@@ -10,6 +10,22 @@ Update this file after every meaningful implementation change.
 - **Units 5.1 and 5.2 are complete and in production (2026-12-23):** the dashboard summary and the breakdown
   were merged into `main` together (pull request #20, `59e1563`; no migration); CI and the owner's production
   checks passed. Next: unit 5.3, spending and income trend charts, which completes Phase 5.
+- **Unit 5.3 spec written (2026-12-23):** `context/feature-specs/phase-5/5.3-spending-and-income-trends.md`
+  (one Income and Expenses line chart by month after the Breakdown, following the period picker, with a table
+  alternative; no new SQL, no migration, no new dependency). Questions answered the same day: A to D as
+  recommended, **E the Alternative (the table has no links; the period picker opens a month)**. Go signal the
+  same day; **built on `development` (2026-12-23)**, no migration, no new dependency: the Trends card after the
+  Breakdown (`lib/dashboard/trend.ts`, `components/dashboard/dashboard-trend.tsx`, `trend-card.tsx`,
+  `trend-chart.tsx`, `trend-text.ts`; `niceTicks` and `formatMoneyCompact` in `lib/money`). 1,503 unit tests,
+  174 database tests on a throwaway local Postgres, the whole Playwright suite (193 passed), lint, typecheck and
+  build pass. **Revision 1 (2026-12-23, from the hand checks):** the "In SGD at … ECB rate…" lines are
+  removed from the Transactions totals, the dashboard cards, the Trends card and the Accounts total ("Leaves
+  out … with no exchange rate." stays), and the Profile page's Preferred currency helper names the European
+  Central Bank's daily reference rates; `project-overview.md` and `ui-context.md` updated. **Revision 2 (same
+  day):** the "· ECB rate of …" part of the converted line on account and transaction pages is removed too
+  ("≈ SGD 1,234.50"). Unit tests, lint,
+  typecheck, build and the whole Playwright suite (192 passed, 0 failed) pass. The owner's hand checks passed
+  (2026-12-23); committed and pushed to `development`, waiting for CI and the merge (no migration).
 - **Phase 5 started 2026-12-16:** unit 5.1, dashboard summary metrics
   (`context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`), was approved with the owner's answers
   (A: a period picker, This month, Last month and This year; C: an Investments card reading "No investments
@@ -764,7 +780,10 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - [x] Category and asset charts (unit 5.2, `context/feature-specs/phase-5/5.2-category-and-asset-charts.md`:
       Income and Expenses category tables, the labelled Assets by account ring; in production 2026-12-23, pull
       request #20)
-- [ ] Spending and income trend charts (unit 5.3)
+- [ ] Spending and income trend charts (unit 5.3,
+      `context/feature-specs/phase-5/5.3-spending-and-income-trends.md`: built on `development` 2026-12-23,
+      revisions 1 and 2 the same day (every rate line and rate date removed, rates named on the Profile page); hand checks passed, pushed to
+      `development`, waiting for CI and the merge)
 
 **Phase 6: Budgets and alerts**
 

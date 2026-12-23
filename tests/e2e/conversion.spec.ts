@@ -7,7 +7,7 @@ import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
 import { openAddTransaction } from "./transactions-helpers";
 
 // Converted figures (unit 3.3): an account and a transaction in another currency show their value in the
-// preferred currency with the ECB rate's date, the Accounts page shows the active accounts' total, and the
+// preferred currency (no rate date: the Profile page names the rates), the Accounts page shows the active accounts' total, and the
 // history shows totals for its filters. See context/feature-specs/phase-3/3.3-conversion-consolidated-totals.md,
 // step 5. Signed in with the development test account; saving runs at desktop width only (the desktop and
 // phone runs share the account), then resizes to a phone. Every account this file adds is named "E2C <id>"
@@ -31,16 +31,16 @@ async function noHorizontalScroll(page: Page) {
   expect(scrolls).toBe(false);
 }
 
-// The muted line under an amount: "≈ SGD 1,234.50 · ECB rate of 9 Dec 2026", read as "About …".
+// The muted line under an amount: "≈ SGD 1,234.50", read as "About …", with no rate date.
 function convertedLine(page: Page) {
-  return page.getByRole("main").locator("p", { hasText: /ECB rate of \d{1,2} [A-Z][a-z]{2} \d{4}$/ }).filter({ visible: true });
+  return page.getByRole("main").locator('[data-slot="converted-amount"]').filter({ visible: true });
 }
 
 test.describe("signed in", () => {
   test.skip(!hasTestAccount, NO_TEST_ACCOUNT);
   test.use({ storageState: SIGNED_IN_STATE });
 
-  test("converted amounts, the Accounts total and the history's totals show their rate dates", async ({
+  test("converted amounts, the Accounts total and the history's totals show no rate line", async ({
     page,
     isMobile,
   }) => {
@@ -54,11 +54,12 @@ test.describe("signed in", () => {
     try {
       await addAccount(page, { name, currency, openingBalance: "250" });
 
-      // The Accounts page: the active accounts' total with its rate line.
+      // The Accounts page: the active accounts' total, with no rate line (the Profile page says which rates).
       await openAccounts(page);
       const total = page.getByRole("region", { name: "Total of active accounts" });
       await expect(total).toBeVisible();
-      await expect(total.locator("p").last()).toHaveText(/^In [A-Z]{3}( at ECB rates as of \d{1,2} [A-Z][a-z]{2} \d{4})?$/);
+      await expect(total.locator("p")).toHaveCount(1);
+      await expect(total.getByText(/ECB/)).toHaveCount(0);
 
       // The account's page: the balance in its own currency, then its value in the preferred one.
       await openAccount(page, name);
@@ -66,6 +67,7 @@ test.describe("signed in", () => {
       await expect(page.getByText(`${currency}\u00a0250.00`, { exact: true }).filter({ visible: true }).first()).toBeVisible();
       await expect(convertedLine(page)).toBeVisible();
       await expect(convertedLine(page)).toContainText("About");
+      await expect(convertedLine(page)).not.toContainText("ECB");
 
       // A transaction on it, dated today.
       const dialog = await openAddTransaction(page);
@@ -83,7 +85,7 @@ test.describe("signed in", () => {
       const totals = page.getByRole("region", { name: "Totals" });
       await expect(totals.getByText("Expenses", { exact: true })).toBeVisible();
       await expect(totals.getByText("Income", { exact: true })).toHaveCount(0);
-      await expect(totals.locator("p")).toHaveText(/^In [A-Z]{3} at the ECB rate of \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+      await expect(totals.getByText(/ECB/)).toHaveCount(0);
 
       await page.getByRole("link", { name: new RegExp(`^${description}`) }).click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(description);

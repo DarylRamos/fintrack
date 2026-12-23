@@ -26,7 +26,7 @@ async function setPreferred(page: Page, currency: string) {
 }
 
 function convertedLine(page: Page) {
-  return page.getByRole("main").locator("p", { hasText: /ECB rate of \d{1,2} [A-Z][a-z]{2} \d{4}$/ }).filter({ visible: true });
+  return page.getByRole("main").locator('[data-slot="converted-amount"]').filter({ visible: true });
 }
 
 test.describe("signed in", () => {

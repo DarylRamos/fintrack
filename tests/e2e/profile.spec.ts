@@ -43,6 +43,8 @@ test.describe("signed in", () => {
     await expect(currencyField(page)).toHaveValue(/^[A-Z]{3}$/);
     await expect(currencyField(page).locator("option")).toHaveCount(30);
     await expect(currencyField(page).locator('option[value="SGD"]')).toHaveText("SGD – Singapore Dollar");
+    // The one place that says which rates FinTrack converts with (totals elsewhere carry no rate line).
+    await expect(currencyField(page)).toHaveAccessibleDescription(/European Central Bank's daily reference rates/);
     const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(scrolls).toBe(false);
   });

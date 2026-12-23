@@ -17,6 +17,11 @@ import { DISPLAY_NAME_MAX_LENGTH, profileSchema } from "@/lib/validation/profile
 
 const SAVED_FOR_MS = 4000;
 
+// The one place that says which rates FinTrack converts with (the owner's change during 5.3's hand checks):
+// totals elsewhere carry no rate line.
+export const CURRENCY_DESCRIPTION =
+  "FinTrack shows totals in this currency. Your transactions keep their own currency and are converted at the European Central Bank's daily reference rates: each entry at its date's rate, each account balance at the latest rate.";
+
 // The Profile page's form (unit 1.5): display name and preferred currency, one Save button. Checked on
 // submit, then as the user types (as every FinTrack form). See
 // context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, UI.
@@ -74,7 +79,7 @@ export function ProfileForm({ initial }: { initial: ProfileView }) {
       <FormField
         id="profile-currency"
         label="Preferred currency"
-        description="FinTrack shows totals in this currency. Your transactions keep their own currency."
+        description={CURRENCY_DESCRIPTION}
         error={errors.preferredCurrency?.message}
       >
         {(control) => (

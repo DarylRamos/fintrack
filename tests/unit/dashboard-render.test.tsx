@@ -77,19 +77,19 @@ describe("dashboard wording", () => {
     expect(emptyText(ALL, TODAY)).toBe("No income or expenses recorded yet.");
   });
 
-  test("the note: the empty sentence, the rates used, or nothing", () => {
+  test("the note: the empty sentence, what was left out, or nothing (never the rates used)", () => {
     expect(summaryNote(summary({ empty: true, totals: null }), NOVEMBER, TODAY)).toBe(
       "No income or expenses recorded in November 2026.",
     );
-    expect(summaryNote(summary(), THIS_MONTH, TODAY)).toBe("In SGD at each entry's ECB rate, 2 Dec 2026 to 15 Dec 2026");
-    const sameCurrency = summary();
-    sameCurrency.totals = { ...sameCurrency.totals!, rateDates: null };
-    expect(summaryNote(sameCurrency, THIS_MONTH, TODAY)).toBeNull();
+    expect(summaryNote(summary(), THIS_MONTH, TODAY)).toBeNull();
+    const leftOut = summary();
+    leftOut.totals = { ...leftOut.totals!, leftOut: 2 };
+    expect(summaryNote(leftOut, THIS_MONTH, TODAY)).toBe("Leaves out 2 entries with no exchange rate.");
   });
 });
 
 describe("DashboardSummaryView", () => {
-  test("the four cards as a definition list, with figures, links and the rate line", () => {
+  test("the four cards as a definition list, with figures and links, and no rate line", () => {
     const html = render({ period: THIS_MONTH, range: RANGE, summary: summary() });
     expect(html).toContain("<dl");
     expect(html).toMatch(/<dt[^>]*>Income<span/);
@@ -103,7 +103,7 @@ describe("DashboardSummaryView", () => {
     expect(html).toContain('href="/transactions?from=2026-12-01&to=2026-12-16&type=expense"');
     expect(html).toContain('href="/transactions?from=2026-12-01&to=2026-12-16"');
     expect(html).toContain(`aria-label="Income this month, SGD${NBSP}4,210.00. View transactions."`);
-    expect(html).toContain("In SGD at each entry's ECB rate, 2 Dec 2026 to 15 Dec 2026");
+    expect(html).not.toContain("ECB");
     expect(html).toContain("Summary for December 2026");
   });
 

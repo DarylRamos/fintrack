@@ -152,3 +152,47 @@ export function percentText(share: string): string {
   }
   return `${percent.toDecimalPlaces(0, Exact.ROUND_HALF_UP).toFixed(0)}%`;
 }
+
+// Unit 5.3 (the dashboard's trend): the y-axis's ticks, in exact decimals. See
+// context/feature-specs/phase-5/5.3-spending-and-income-trends.md, Numbers for drawing.
+
+const NICE_STEPS = [1, 2, 5, 10] as const;
+
+// The smallest 1, 2 or 5 × 10ⁿ at or above a positive amount or exact value ("4210.55" → "5000", "0.03" →
+// "0.05", "1000" → "1000"), as a plain decimal string.
+export function niceCeiling(amount: string): string {
+  const value = exactAmount(amount);
+  if (!value.greaterThan(0)) {
+    throw new RangeError("niceCeiling needs an amount above zero.");
+  }
+  // decimal.js's `e` is the exponent of the value's most significant digit.
+  const base = new Exact(10).pow(value.e);
+  for (const step of NICE_STEPS) {
+    const candidate = base.times(step);
+    if (candidate.greaterThanOrEqualTo(value)) {
+      return candidate.toFixed();
+    }
+  }
+  throw new RangeError("Unreachable: ten times the base is always enough.");
+}
+
+// The axis's ticks from zero up to the first tick at or above `max` (an exact value, zero or more), about
+// four steps of a nice size, never finer than the currency's smallest unit: canonical amounts in `currency`,
+// lowest first ("0.00", "1000.00", …, "5000.00"). A `max` of zero gives "0" and one smallest unit, so the
+// chart still has an axis.
+export function niceTicks(max: string, currency: CurrencyCode): string[] {
+  const top = exactAmount(max);
+  if (top.isNegative()) {
+    throw new RangeError("niceTicks needs a maximum that isn't negative.");
+  }
+  const unit = new Exact(10).pow(-currencyDecimals(currency));
+  const quarter = top.dividedBy(4);
+  const step = quarter.lessThanOrEqualTo(unit) ? unit : new Exact(niceCeiling(quarter.toFixed(EXACT_PLACES)));
+  // A count of steps, never an amount.
+  const count = top.isZero() ? 1 : top.dividedBy(step).ceil().toNumber();
+  const ticks: string[] = [];
+  for (let index = 0; index <= count; index += 1) {
+    ticks.push(canonical(step.times(index), currency));
+  }
+  return ticks;
+}

@@ -1,4 +1,4 @@
-import { historyTotalsNote } from "@/components/money/conversion-text";
+import { leftOutNote } from "@/components/money/conversion-text";
 import { isCurrentPeriod, periodPhrase, type DashboardPeriod } from "@/lib/dashboard/period";
 import type { DashboardSummary, SummaryFigure } from "@/lib/dashboard/summary";
 import type { CurrencyCode } from "@/lib/money/currencies";
@@ -34,11 +34,11 @@ export function emptyText(period: DashboardPeriod, today: string): string {
     : `No income or expenses recorded ${phrase}.`;
 }
 
-// The muted lines under the cards: the empty sentence, or the rates used and what was left out (3.3's
-// wording); none when every entry is in the preferred currency.
+// The muted line under the cards: the empty sentence, or how many entries were left out for having no
+// exchange rate; none when nothing was left out.
 export function summaryNote(summary: DashboardSummary, period: DashboardPeriod, today: string): string | null {
   if (summary.empty) {
     return emptyText(period, today);
   }
-  return summary.totals === null ? null : historyTotalsNote(summary.totals);
+  return summary.totals === null ? null : leftOutNote(summary.totals.leftOut);
 }

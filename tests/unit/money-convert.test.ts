@@ -7,6 +7,8 @@ import {
   EUR_RATE,
   isPositiveAmount,
   isZeroAmount,
+  niceCeiling,
+  niceTicks,
   percentText,
   roundExact,
   shareOf,
@@ -182,5 +184,37 @@ describe("exact values (unit 5.2)", () => {
     expect(percentText("0.005000")).toBe("1%");
     expect(percentText("0.000000")).toBe("0%");
     expect(percentText("1.000000")).toBe("100%");
+  });
+});
+
+describe("nice ticks (unit 5.3)", () => {
+  test("niceCeiling: the smallest 1, 2 or 5 × 10ⁿ at or above the amount", () => {
+    expect(niceCeiling("4210.55")).toBe("5000");
+    expect(niceCeiling("1000")).toBe("1000");
+    expect(niceCeiling("1000.01")).toBe("2000");
+    expect(niceCeiling("999")).toBe("1000");
+    expect(niceCeiling("150")).toBe("200");
+    expect(niceCeiling("0.03")).toBe("0.05");
+    expect(niceCeiling("0.01")).toBe("0.01");
+    expect(niceCeiling("7.00000000000000000001")).toBe("10");
+    expect(() => niceCeiling("0")).toThrow(RangeError);
+    expect(() => niceCeiling("-5")).toThrow(RangeError);
+  });
+
+  test("niceTicks: from zero to the first tick at or above the maximum, in about four nice steps", () => {
+    expect(niceTicks("4210.55", "SGD")).toEqual(["0.00", "2000.00", "4000.00", "6000.00"]);
+    expect(niceTicks("3410", "SGD")).toEqual(["0.00", "1000.00", "2000.00", "3000.00", "4000.00"]);
+    expect(niceTicks("1000", "SGD")).toEqual(["0.00", "500.00", "1000.00"]);
+    expect(niceTicks("999", "SGD")).toEqual(["0.00", "500.00", "1000.00"]);
+    expect(niceTicks("40", "SGD")).toEqual(["0.00", "10.00", "20.00", "30.00", "40.00"]);
+  });
+
+  test("niceTicks: never finer than the currency's smallest unit; zero still gets an axis", () => {
+    expect(niceTicks("0.03", "SGD")).toEqual(["0.00", "0.01", "0.02", "0.03"]);
+    expect(niceTicks("3", "JPY")).toEqual(["0", "1", "2", "3"]);
+    expect(niceTicks("0", "SGD")).toEqual(["0.00", "0.01"]);
+    expect(niceTicks("0", "JPY")).toEqual(["0", "1"]);
+    expect(niceTicks("0.00001", "SGD")).toEqual(["0.00", "0.01"]);
+    expect(() => niceTicks("-1", "SGD")).toThrow(RangeError);
   });
 });

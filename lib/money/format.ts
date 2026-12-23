@@ -42,3 +42,26 @@ export function amountPlaceholder(currency: CurrencyCode): string {
   const decimals = currencyDecimals(currency);
   return decimals === 0 ? "0" : `0.${"0".repeat(decimals)}`;
 }
+
+const compactFormatters = new Map<CurrencyCode, Intl.NumberFormat>();
+
+// A chart axis's label (unit 5.3, ui-context.md → Charts: axis values through Intl): a canonical amount in
+// compact form, "SGD 4K", "₱1.2M", "SGD 0.5". As formatMoney, the string goes to Intl and never becomes a
+// `number`. Only for axis ticks: every amount read as a figure uses formatMoney.
+export function formatMoneyCompact(amount: string, currency: CurrencyCode): string {
+  if (!isCanonicalAmount(amount, currency, { signed: true })) {
+    throw new TypeError("formatMoneyCompact needs a canonical amount for its currency.");
+  }
+  let formatter = compactFormatters.get(currency);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(MONEY_LOCALE, {
+      style: "currency",
+      currency,
+      currencyDisplay: "symbol",
+      notation: "compact",
+      maximumFractionDigits: 2,
+    });
+    compactFormatters.set(currency, formatter);
+  }
+  return formatter.format(amount as Intl.StringNumericLiteral);
+}
