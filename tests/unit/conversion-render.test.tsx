@@ -6,7 +6,7 @@ import { AccountsView } from "@/components/accounts/accounts-view";
 import {
   balanceTotalNote,
   convertedLine,
-  historyTotalsNote,
+  leftOutNote,
   NO_RATE_FOR_DATE,
   signedMoney,
 } from "@/components/money/conversion-text";
@@ -41,20 +41,17 @@ describe("conversion wording", () => {
     expect(signedMoney("0.00", "USD", "expense")).toBe("$0.00");
   });
 
-  test("the converted line: amount and rate date, a message, or nothing", () => {
+  test("the converted line: the amount (no rate date), a message, or nothing", () => {
     expect(convertedLine({ kind: "converted", amount: "1234.50", rateDate: "2026-12-08" }, "SGD", "balance", "x")).toEqual({
       amount: `SGD${NBSP}1,234.50`,
-      rate: "ECB rate of 8 Dec 2026",
     });
     expect(convertedLine({ kind: "missing" }, "SGD", "expense", NO_RATE_FOR_DATE)).toEqual({ missing: NO_RATE_FOR_DATE });
     expect(convertedLine({ kind: "same" }, "SGD", "expense", NO_RATE_FOR_DATE)).toBeNull();
   });
 
-  test("the Accounts total's note", () => {
-    expect(balanceTotalNote({ kind: "total", amount: "1.00", currency: "SGD", rateDate: "2026-12-08" })).toBe(
-      "In SGD at ECB rates as of 8 Dec 2026",
-    );
-    expect(balanceTotalNote({ kind: "total", amount: "1.00", currency: "SGD", rateDate: null })).toBe("In SGD");
+  test("the Accounts total's message: none with a total, the missing rate without one", () => {
+    expect(balanceTotalNote({ kind: "total", amount: "1.00", currency: "SGD", rateDate: "2026-12-08" })).toBeNull();
+    expect(balanceTotalNote({ kind: "total", amount: "1.00", currency: "SGD", rateDate: null })).toBeNull();
     expect(balanceTotalNote({ kind: "missing", currency: "SGD", missing: ["PHP"], since: "2026-11-20" })).toBe(
       "Can't show a total: no exchange rate for PHP since 20 Nov 2026.",
     );
@@ -66,24 +63,16 @@ describe("conversion wording", () => {
     );
   });
 
-  test("the history totals' note", () => {
-    const base = { currency: "SGD" as const, income: "1.00", expenses: "1.00", leftOutIncome: 0, leftOutExpenses: 0 };
-    expect(historyTotalsNote({ ...base, rateDates: { first: "2025-01-02", last: "2026-12-08" }, leftOut: 0 })).toBe(
-      "In SGD at each entry's ECB rate, 2 Jan 2025 to 8 Dec 2026",
-    );
-    expect(historyTotalsNote({ ...base, rateDates: { first: "2026-12-08", last: "2026-12-08" }, leftOut: 0 })).toBe(
-      "In SGD at the ECB rate of 8 Dec 2026",
-    );
-    expect(historyTotalsNote({ ...base, rateDates: { first: "2026-12-08", last: "2026-12-08" }, leftOut: 3 })).toBe(
-      "In SGD at the ECB rate of 8 Dec 2026. Leaves out 3 entries with no exchange rate.",
-    );
-    expect(historyTotalsNote({ ...base, rateDates: null, leftOut: 1 })).toBe("Leaves out 1 entry with no exchange rate.");
-    expect(historyTotalsNote({ ...base, rateDates: null, leftOut: 0 })).toBeNull();
+  test("the left-out note: only when entries had no rate, never the rates used", () => {
+    expect(leftOutNote(0)).toBeNull();
+    expect(leftOutNote(1)).toBe("Leaves out 1 entry with no exchange rate.");
+    expect(leftOutNote(3)).toBe("Leaves out 3 entries with no exchange rate.");
+    expect(leftOutNote(1200)).toBe("Leaves out 1,200 entries with no exchange rate.");
   });
 });
 
 describe("ConvertedAmount", () => {
-  test("reads '≈' as 'About' and shows the rate date", () => {
+  test("reads '≈' as 'About' and shows no rate date", () => {
     const html = renderToStaticMarkup(
       <ConvertedAmount
         figure={{ kind: "converted", amount: "45.20", rateDate: "2026-12-04" }}
@@ -94,7 +83,8 @@ describe("ConvertedAmount", () => {
     );
     expect(html).toContain('<span aria-hidden="true">≈ </span><span class="sr-only">About </span>');
     expect(html).toContain(`-SGD${NBSP}45.20`);
-    expect(html).toContain("ECB rate of 4 Dec 2026");
+    expect(html).not.toContain("ECB");
+    expect(html).not.toContain("Dec 2026");
     expect(html).toContain("tabular-nums");
   });
 
@@ -110,13 +100,14 @@ describe("ConvertedAmount", () => {
 });
 
 describe("AccountsTotal", () => {
-  test("the figure, its label and the rate line", () => {
+  test("the figure and its label, with no rate line", () => {
     const html = renderToStaticMarkup(
       <AccountsTotal total={{ kind: "total", amount: "-151.90", currency: "SGD", rateDate: "2026-12-09" }} />,
     );
     expect(html).toContain(">Total of active accounts</h2>");
     expect(html).toContain(`-SGD${NBSP}151.90`);
-    expect(html).toContain("In SGD at ECB rates as of 9 Dec 2026");
+    expect(html).not.toContain("ECB");
+    expect(html).not.toContain("In SGD");
   });
 
   test("no figure when a rate is missing", () => {
@@ -157,7 +148,7 @@ describe("AccountsView's total (Question F: active accounts only)", () => {
 });
 
 describe("HistoryTotals", () => {
-  test("income and expenses as a definition list, with the note", () => {
+  test("income and expenses as a definition list, with no rate line", () => {
     const html = renderToStaticMarkup(
       <HistoryTotals
         totals={{
@@ -174,7 +165,8 @@ describe("HistoryTotals", () => {
     expect(html).toContain("<dt");
     expect(html).toContain(`>Income</dt><dd class="font-medium text-ink tabular-nums">SGD${NBSP}4,210.00</dd>`);
     expect(html).toContain(`>Expenses</dt><dd class="font-medium text-ink tabular-nums">SGD${NBSP}3,118.45</dd>`);
-    expect(html).toContain("In SGD at each entry&#x27;s ECB rate, 2 Jan 2025 to 8 Dec 2026");
+    expect(html).not.toContain("ECB");
+    expect(html).not.toContain("<p");
   });
 
   test("only the matched type, and only the count when nothing had a rate", () => {

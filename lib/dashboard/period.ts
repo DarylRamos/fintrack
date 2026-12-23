@@ -78,7 +78,8 @@ function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-function lastDayOfMonth(month: string): string {
+// "2026-02" → "2026-02-28". Shared with the trend (unit 5.3).
+export function lastDayOfMonth(month: string): string {
   const year = Number(month.slice(0, 4));
   const index = Number(month.slice(5, 7));
   const days = index === 2 ? (isLeapYear(year) ? 29 : 28) : [4, 6, 9, 11].includes(index) ? 30 : 31;

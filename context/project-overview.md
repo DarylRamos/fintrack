@@ -90,8 +90,8 @@ Source documents: `Functional Design.docx`, `High-level Requirements.docx` and
 **Multi-currency**
 
 - Transactions in any supported currency.
-- Automatic conversion using daily exchange rates, with the rate date shown in
-  the UI.
+- Automatic conversion using daily exchange rates: the Profile page's currency field says which rates
+  are used; converted figures show no rate or rate date (the owner's change of 2026-12-23).
 - Consolidated totals in the user's preferred currency.
 
 **Investments**
@@ -170,8 +170,8 @@ Source documents: `Functional Design.docx`, `High-level Requirements.docx` and
    complete it at every later sign-in, with any method.
 2. A user can create, edit, filter and delete a transaction, attach a receipt, and
    open that receipt only through their own account.
-3. A transaction in a foreign currency keeps its original amount, and totals
-   appear in the preferred currency with the rate date shown.
+3. A transaction in a foreign currency keeps its original amount, totals appear
+   in the preferred currency, and the Profile page says which exchange rates are used.
 4. Changing the preferred currency updates converted totals without altering any
    stored transaction.
 5. A recurring rule posts exactly one transaction per due date, even if the daily

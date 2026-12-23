@@ -398,6 +398,113 @@ test.describe("signed in, the breakdown", () => {
   });
 });
 
+// Unit 5.3: the Trends. Its own "E2T <id>" accounts. Other files add entries in parallel (mostly dated today),
+// so the amounts are checked against the cards for the same month rather than as fixed figures. See
+// context/feature-specs/phase-5/5.3-spending-and-income-trends.md, step 5.
+
+// "2026-08" for four months before today's month ("count" months), in the app's time zone.
+function monthsBefore(today: string, count: number): string {
+  const index = Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7)) - 1 - count;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+// "October 2026".
+function monthName(month: string): string {
+  return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(`${month}-01T00:00:00.000Z`),
+  );
+}
+
+test.describe("signed in, the trends", () => {
+  test.skip(!hasTestAccount, NO_TEST_ACCOUNT);
+  test.use({ storageState: SIGNED_IN_STATE });
+
+  test("the trend card, its table against the month's cards, keyboard and phone width", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Saves at desktop width only; the runs share one account");
+    test.setTimeout(180_000);
+    await deleteAccounts(page, "E2T [0-9a-f]{8}");
+    const name = `E2T ${randomUUID().slice(0, 8)}`;
+    const currency = await preferredCurrency(page);
+    const today = appToday();
+    // Four months back, so the trend has at least five months and draws its chart even on an account with no
+    // older entries (under four months it shows the table only, checked in tests/unit/trend-render.test.tsx).
+    const earlier = monthsBefore(today, 4);
+
+    try {
+      await addAccount(page, { name, currency, openingBalance: "100000" });
+      await addEntry(page, name, currency, "Income", "1000", `${name} pay`);
+      await addEntry(page, name, currency, "Expense", "12", `${name} lunch`);
+      // An expense four months ago.
+      const dialog = await openAddTransaction(page);
+      await dialog.getByLabel("Account", { exact: true }).selectOption({ label: `${name} · ${currency}` });
+      await dialog.getByLabel("Amount", { exact: true }).filter({ visible: true }).fill("1234.56");
+      await dialog.getByLabel("Date", { exact: true }).filter({ visible: true }).fill(`${earlier}-15`);
+      await dialog.getByLabel("Description").fill(`${name} repair`);
+      await dialog.getByRole("button", { name: "Add transaction" }).click();
+      await expect(dialog).toBeHidden({ timeout: SAVE_TIMEOUT });
+
+      // This month: the Trends section after the Breakdown, one chart, the table closed.
+      await page.goto("/dashboard");
+      const trends = page.getByRole("region", { name: "Trends" });
+      await expect(trends).toBeVisible();
+      const breakdownBox = await page.getByRole("region", { name: "Breakdown" }).boundingBox();
+      const trendsBox = await trends.boundingBox();
+      expect(trendsBox!.y).toBeGreaterThan(breakdownBox!.y);
+      const card = trends.getByRole("region", { name: "Income and expenses by month" });
+      const chart = card.getByRole("figure");
+      await expect(chart).toHaveAccessibleName(/^Income and expenses by month, .+ to .+\./);
+      await expect(card.getByText("Income", { exact: true }).first()).toBeVisible();
+      const table = card.getByRole("table");
+      await expect(table).toBeHidden();
+
+      // "Show as table": the months newest first, this one "to date", no links.
+      await card.getByText("Show as table").click();
+      await expect(table).toBeVisible();
+      await expect(table.getByRole("columnheader")).toHaveText(["Month", "Income", "Expenses", "Savings"]);
+      const rowHeaders = table.getByRole("rowheader");
+      // The accessible name: the short form ("Dec 2026") is hidden from `sm` up.
+      await expect(rowHeaders.first()).toHaveAccessibleName(`${monthName(today.slice(0, 7))} (to date)`);
+      await expect(table.getByRole("link")).toHaveCount(0);
+      const earlierRow = table.getByRole("row", { name: new RegExp(`^${monthName(earlier)} `) });
+      const cells = earlierRow.getByRole("cell");
+      const [rowIncome, rowExpenses] = [await cells.nth(0).innerText(), await cells.nth(1).innerText()];
+      expect(minorUnits(rowExpenses)!).toBeGreaterThanOrEqual(BigInt(123456));
+
+      // That month in the period picker: its cards show the same Income and Expenses.
+      await page.goto(`/dashboard?month=${earlier}`);
+      const figure = async (label: string) => {
+        const accessible = (await cardLink(page, label).getAttribute("aria-label")) ?? "";
+        return accessible.replace(/^[^,]+, /, "").replace(/\. View transactions\.$/, "");
+      };
+      expect(await figure("Income")).toBe(rowIncome);
+      expect(await figure("Expenses")).toBe(rowExpenses);
+
+      // Keyboard on this month's trend: focus shows the last month, Left moves, Home jumps, Escape hides.
+      await page.goto("/dashboard");
+      const tooltip = page.locator("[data-slot=trend-tooltip]");
+      await chart.focus();
+      await expect(tooltip).toContainText(`${monthName(today.slice(0, 7))}, to date`);
+      await page.keyboard.press("ArrowLeft");
+      await expect(tooltip).toContainText(monthName(monthsBefore(today, 1)));
+      await expect(tooltip).toContainText("Savings");
+      await page.keyboard.press("Escape");
+      await expect(tooltip).toBeHidden();
+      await page.keyboard.press("End");
+      await expect(tooltip).toContainText(`${monthName(today.slice(0, 7))}, to date`);
+
+      // Phone width: the chart fits, the opened table never scrolls the page sideways.
+      await page.setViewportSize({ width: 375, height: 812 });
+      await expect(chart).toBeVisible();
+      await card.getByText("Show as table").click();
+      await expect(table).toBeVisible();
+      await noHorizontalScroll(page);
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await deleteAccounts(page, "E2T [0-9a-f]{8}");
+    }
+  });
+});
+
 test("signed out, the dashboard goes to sign-in", async ({ page }) => {
   await page.goto("/dashboard?period=this-year");
   await expect(page).toHaveURL(/\/sign-in/);

@@ -341,7 +341,10 @@ Owner's UI change of 2026-12-01. Every dialog keeps its ✕ (top right) on every
 - **Preferred currency:** shadcn `NativeSelect` (a native `<select>`, so phones use their own picker),
   restyled from its wrapper to match the inputs (`--bg-muted` fill, no resting border, `rounded-md`,
   `h-11`, `text-sm`). Options read "SGD – Singapore Dollar", sorted by code. Helper:
-  "FinTrack shows totals in this currency. Your transactions keep their own currency."
+  "FinTrack shows totals in this currency. Your transactions keep their own currency and are converted at
+  the European Central Bank's daily reference rates: each entry at its date's rate, each account balance at
+  the latest rate." This is the one place that names the rates (the owner's change of 2026-12-23, during
+  5.3's hand checks); converted figures elsewhere carry no rate or rate date.
 - **Save:** the in-app primary button ("Saving…" while busy). After a save, a polite status "Saved" with
   a `--state-success` check icon appears beside it for about 4 seconds; the word carries the meaning.
   Errors follow the form rules (field errors under the field; the form alert for a failed save).
@@ -365,9 +368,8 @@ filters and paging; rows are unchanged.
   every page, not just the one shown; transfers never count; the transfer fee does). A definition list on one
   wrapping row, "Income SGD 4,210.00 · Expenses SGD 3,118.45" (muted `text-sm` labels, `font-medium`
   `tabular-nums` figures, only the types that matched), in the preferred currency with each entry at its own
-  date's rate; under it a muted `text-xs` note: "In SGD at each entry's ECB rate, 2 Jan 2025 to 8 Dec 2026"
-  ("at the ECB rate of 8 Dec 2026" for one date; none when every entry is in SGD), then "Leaves out 3 entries
-  with no exchange rate." when some had none. A region named "Totals"; it dims with the rows while a change
+  date's rate; under it, only when some entries had no rate, a muted `text-xs` "Leaves out 3 entries with no
+  exchange rate." No rate line (the owner's change of 2026-12-23: the Profile page names the rates). A region named "Totals"; it dims with the rows while a change
   loads.
 - **Filters sheet** (unit 2.6; owner's UI change of 2026-12-02, at every width): shadcn `Sheet`, "Filters",
   that slides its whole width in from the right (250ms `ease-out`; out in 150ms `ease-in`; none with reduced motion),
@@ -598,8 +600,7 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
   second card.
 - **Total** (unit 3.3, Question F): above the active card, its own card (`rounded-lg`, `p-4 md:p-6`), a
   region named by its `h2` "Total of active accounts" (muted `text-xs`), the figure (`text-2xl`,
-  `font-semibold`, `tabular-nums`, signed), and a muted `text-xs` "In SGD at ECB rates as of 8 Dec 2026" ("In
-  SGD" when every account is in SGD). Archived accounts are left out; no card without an active account. When
+  `font-semibold`, `tabular-nums`, signed), with no rate line (the owner's change of 2026-12-23). Archived accounts are left out; no card without an active account. When
   a currency has no recent rate, no figure: "Can't show a total: no exchange rate for PHP since 20 Nov
   2026." (`text-sm`).
 - **Row** (one link to the account's page, at least 64px tall, thin dividers, `--bg-muted` hover with the
@@ -709,10 +710,10 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
     - "Not available" (muted `text-sm`) replaces a figure whose every entry has no exchange rate, and
       Savings with it. **Investments** reads "No investments yet" the same way until Phase 9, and isn't a
       link.
-    - The line under the cards: the history's rate wording ("In SGD at each entry's ECB rate, 2 Dec 2026 to
-      15 Dec 2026", then "Leaves out 3 entries with no exchange rate."), or "No income or expenses recorded
-      this month yet." ("…in November 2026.", "…this year yet.", "…in 2025.", "No income or expenses
-      recorded yet." for All time); nothing when every entry is in the preferred currency.
+    - The line under the cards: "Leaves out 3 entries with no exchange rate." when some had none, or "No
+      income or expenses recorded this month yet." ("…in November 2026.", "…this year yet.", "…in 2025.",
+      "No income or expenses recorded yet." for All time); otherwise nothing. No rate line (the owner's
+      change of 2026-12-23).
   - **Breakdown** (unit 5.2): the `h2` "Breakdown" (`text-base font-semibold`), then a grid (one column on
     phones, two from `md`, three from `lg`): the first column holds **Income** above **Expenses** (by category; the titles
     drop "by category", owner's request 2026-12-21), and **Assets by account** takes the rest (two columns from `lg`), as tall as the first column
@@ -743,6 +744,31 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
       "Others" isn't a link.
     - A ring slice's label is a link (named "Bank, SGD 7,153.00, 97%. View account.") with an underline on
       hover and a focus ring.
+  - **Trends** (unit 5.3), after the Breakdown: the `h2` "Trends" (`text-base font-semibold`), then one card at
+    full width (`rounded-lg border border-line bg-surface p-4 md:p-6`, `gap-4`): the `h3` "Income and expenses
+    by month" ("by year" when yearly), the trend's range in muted `text-xs` ("Jan – Dec 2026"), the legend
+    (Income with a solid line swatch, Expenses with a dashed one), the chart (240px tall, 200px on phones),
+    a `details` disclosure **"Show as table"** (closed), and a muted `text-xs` note only when entries were left out
+    for having no rate (no rate line: the owner's change of 2026-12-23).
+    - **The months** follow the period: Month → the 12 months ending with the chosen one (that month's dot
+      larger and a faint `bg-fill` band behind it); Year → that year's months; All time → every month since
+      the first entry, by year past 24 months. Never before the first entry's month. The current month or year
+      ends today and reads "to date" in the tooltip and the table.
+    - **The chart:** Income a solid 2px line in `--chart-primary`, Expenses a dashed 2px line (`5 4`) in
+      `--chart-secondary`, straight segments, 3px dots; the y-axis from zero with nice ticks in compact `Intl`
+      currency ("SGD 4K"), faint horizontal gridlines only; month labels "Jan", with the year on January and
+      the first one ("Jan 2026"), thinned on phones so none overlap. A month with nothing is drawn at zero; a
+      month whose every entry of a type has no rate is a gap. The tooltip (hover and keyboard) shows the month,
+      then Income, Expenses and Savings, each with its swatch, in `tabular-nums`. One Tab stop (a `figure` with
+      the summary as its name and a focus ring): focus shows the last month, Left and Right move, Home and End
+      jump, Escape hides.
+    - **The table:** caption visually hidden; Month | Income | Expenses | Savings, newest first, amounts
+      right-aligned, `tabular-nums`, the category tables' 1px `border-line` column dividers; the month is a row
+      header in plain text (no links, the owner's answer E: the period picker opens a month). It scrolls
+      inside its own box if it must, never the page.
+    - **States:** no entries → "No income or expenses recorded yet."; fewer than four months or years → no
+      chart, the table shown open with "The chart appears once there are four months to compare." ("years"
+      when yearly); every entry without a rate → "Not available".
 - **Lists:** a Filters button above the table, opening a sheet from the right. On phones, tables become stacked rows.
 - **Create and edit:** a dialog for short forms and a separate page for longer ones. Transactions and
   transfers are added and edited in dialogs (owner's UI changes of 2026-11-29 and 2026-11-30; unit 2.2's
@@ -780,10 +806,12 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
 - Never convey meaning by color alone: expenses and negatives carry a minus sign, and budget states
   include text or an icon.
 - For a foreign-currency transaction, show the original amount and the converted amount.
-- Show the rate date wherever converted totals appear, such as "Rates as of 4 Nov 2026".
+- No converted figure names its rate or rate date; the Profile page's Preferred currency helper is the one
+  place that names the rates (the owner's change of 2026-12-23). Entries left out for having no rate are always said: "Leaves out 3 entries
+  with no exchange rate."
 - **Converted line** (unit 3.3, `components/money/converted-amount.tsx`): under the big amount on an
   account's or a transaction's page when its currency isn't the preferred one, a muted `text-xs` line "≈
-  -SGD 45.20 · ECB rate of 4 Dec 2026", the figure `font-medium` `--text-primary` `tabular-nums`, with the
+  -SGD 45.20" (no rate date since 2026-12-23), the figure `font-medium` `--text-primary` `tabular-nums`, with the
   entry's own sign. "≈" is hidden from screen readers, which hear "About". With no usable rate: "No exchange
   rate for this date." (a transaction) or "No exchange rate available." (an account). Nothing in the
   preferred currency. History rows keep their original amounts only.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { SUPPORTED_CURRENCIES } from "@/lib/money/currencies";
-import { amountPlaceholder, formatMoney } from "@/lib/money/format";
+import { amountPlaceholder, formatMoney, formatMoneyCompact } from "@/lib/money/format";
 
 // Showing amounts (unit 2.1): fixed en-US locale, Intl's symbols (Question E), the app's decimal
 // places. See context/feature-specs/phase-2/2.1-money-module-amount-currency-fields.md, Showing amounts.
@@ -73,5 +73,23 @@ describe("formatMoney for balances", () => {
     ["-0.05", "PHP", "-₱0.05"],
   ] as const)("%j in %s prints %j", (amount, currency, expected) => {
     expect(formatMoney(amount, currency)).toBe(expected);
+  });
+});
+
+// Unit 5.3: a chart axis's compact labels.
+describe("formatMoneyCompact", () => {
+  test.each([
+    ["0.00", "SGD", "SGD\u00a00"],
+    ["0.50", "SGD", "SGD\u00a00.5"],
+    ["4000.00", "SGD", "SGD\u00a04K"],
+    ["2500.00", "SGD", "SGD\u00a02.5K"],
+    ["1200000.00", "PHP", "₱1.2M"],
+    ["5000", "JPY", "¥5K"],
+  ])("%s %s → %s", (amount, currency, expected) => {
+    expect(formatMoneyCompact(amount, currency as "SGD")).toBe(expected);
+  });
+
+  test("anything but a canonical amount throws", () => {
+    expect(() => formatMoneyCompact("4000", "SGD")).toThrow(TypeError);
   });
 });

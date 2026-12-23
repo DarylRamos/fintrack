@@ -17,14 +17,17 @@
   includes form data, provider responses, CSV imports and `$queryRaw` results.
 - Represent money crossing to the client as decimal strings, and never use `number` for
   it. Calculations go through `lib/money`.
-- **The drawing exception** (unit 5.2, the owner's answer R-H): a chart slice's or bar's size may be a
-  `number`, made only by `chartValue` (`lib/dashboard/breakdown.ts`) from an exact share (`shareOf` in
-  `lib/money/convert.ts`). It is never shown, summed or stored; every amount and percentage shown comes from
-  the exact strings, and a chart's tooltip reads them from the slice's data, never from its drawn value.
+- **The drawing exception** (unit 5.2, the owner's answer R-H; points added by unit 5.3): a chart slice's,
+  bar's or point's size may be a `number`, made only by `chartValue` (`lib/dashboard/breakdown.ts`) from an
+  exact share (`shareOf` in `lib/money/convert.ts`). It is never shown, summed or stored; every amount and
+  percentage shown comes from the exact strings, and a chart's tooltip reads them from the slice's or point's
+  data, never from its drawn value. A line chart's point is its share of the axis's top tick
+  (`lib/dashboard/trend.ts`), so its axis runs from 0 to 1 and its tick labels are the tick amounts themselves.
 - Amounts come in only through `parseAmountInput` (via `moneySchema`, or `moneyShape` plus
   `.transform(withCanonicalAmount)` in a larger schema, `lib/validation/money.ts`) and go out only through
   `formatMoney` (`lib/money/format.ts`), never `Number(amount)`, `parseFloat` or `toLocaleString`
-  (unit 2.1). User input is refused, never rounded. The data layer returns a `Decimal` as the canonical
+  (unit 2.1). The one other way out is `formatMoneyCompact` (same file, unit 5.3), for a chart axis's tick
+  labels only ("SGD 4K"); every figure a user reads goes through `formatMoney`. User input is refused, never rounded. The data layer returns a `Decimal` as the canonical
   string with `toFixed(currencyDecimals(currency))`.
 - Signed amounts, such as an account's opening balance, come in only through `parseSignedAmountInput`
   (`lib/money/amount.ts`, unit 2.4): an optional leading `-`, then `parseAmountInput`'s rules, zero
