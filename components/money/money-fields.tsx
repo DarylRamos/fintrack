@@ -35,11 +35,16 @@ export function MoneyFields<T extends MoneyFormValues, TOutput extends FieldValu
   form,
   idPrefix,
   currencySuffix,
+  label = "Amount",
+  description,
 }: {
   form: UseFormReturn<T, unknown, TOutput>;
   idPrefix: string;
   // Unit 2.4: given (a code, or null for none yet), the Amount field shows alone.
   currencySuffix?: string | null;
+  // Unit 6.1 (the budget form's "Monthly limit"): the Amount field's label and helper, when it shows alone.
+  label?: string;
+  description?: string;
 }) {
   const amountField = "amount" as Path<T>;
   const currencyField = "currency" as Path<T>;
@@ -51,7 +56,7 @@ export function MoneyFields<T extends MoneyFormValues, TOutput extends FieldValu
 
   if (currencySuffix !== undefined) {
     return (
-      <FormField id={`${idPrefix}-amount`} label="Amount" error={amountError ?? currencyError}>
+      <FormField id={`${idPrefix}-amount`} label={label} description={description} error={amountError ?? currencyError}>
         {(control) => (
           <div className="relative w-full sm:w-72">
             <Input

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth/session";
+import { countBudgets } from "@/lib/db/budgets";
 import { getProfile } from "@/lib/db/profiles";
 
 import { ProfileForm } from "./profile-form";
@@ -11,7 +12,8 @@ import { ProfileForm } from "./profile-form";
 // context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, UI.
 async function PersonalDetails() {
   const user = await requireUser();
-  const profile = await getProfile(user.userId);
+  // Unit 6.1: with budgets, the currency helper says a change converts their limits.
+  const [profile, budgetCount] = await Promise.all([getProfile(user.userId), countBudgets(user.userId)]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -20,7 +22,7 @@ async function PersonalDetails() {
         <p className="truncate text-sm text-ink">{user.email}</p>
         <p className="text-xs text-ink-muted">You sign in with this email.</p>
       </div>
-      <ProfileForm initial={profile} />
+      <ProfileForm initial={profile} budgetCount={budgetCount} />
     </div>
   );
 }

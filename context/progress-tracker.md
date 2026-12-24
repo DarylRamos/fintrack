@@ -9,23 +9,27 @@ Update this file after every meaningful implementation change.
   applied; production checks passed). Next: Phase 5, Dashboard.
 - **Units 5.1 and 5.2 are complete and in production (2026-12-23):** the dashboard summary and the breakdown
   were merged into `main` together (pull request #20, `59e1563`; no migration); CI and the owner's production
-  checks passed. Next: unit 5.3, spending and income trend charts, which completes Phase 5.
-- **Unit 5.3 spec written (2026-12-23):** `context/feature-specs/phase-5/5.3-spending-and-income-trends.md`
-  (one Income and Expenses line chart by month after the Breakdown, following the period picker, with a table
-  alternative; no new SQL, no migration, no new dependency). Questions answered the same day: A to D as
-  recommended, **E the Alternative (the table has no links; the period picker opens a month)**. Go signal the
-  same day; **built on `development` (2026-12-23)**, no migration, no new dependency: the Trends card after the
-  Breakdown (`lib/dashboard/trend.ts`, `components/dashboard/dashboard-trend.tsx`, `trend-card.tsx`,
-  `trend-chart.tsx`, `trend-text.ts`; `niceTicks` and `formatMoneyCompact` in `lib/money`). 1,503 unit tests,
-  174 database tests on a throwaway local Postgres, the whole Playwright suite (193 passed), lint, typecheck and
-  build pass. **Revision 1 (2026-12-23, from the hand checks):** the "In SGD at … ECB rate…" lines are
-  removed from the Transactions totals, the dashboard cards, the Trends card and the Accounts total ("Leaves
-  out … with no exchange rate." stays), and the Profile page's Preferred currency helper names the European
-  Central Bank's daily reference rates; `project-overview.md` and `ui-context.md` updated. **Revision 2 (same
-  day):** the "· ECB rate of …" part of the converted line on account and transaction pages is removed too
-  ("≈ SGD 1,234.50"). Unit tests, lint,
-  typecheck, build and the whole Playwright suite (192 passed, 0 failed) pass. The owner's hand checks passed
-  (2026-12-23); committed and pushed to `development`, waiting for CI and the merge (no migration).
+  checks passed.
+- **Phase 5 (Dashboard) is complete (2026-12-24):** unit 5.3, spending and income trends, reached production
+  (pull request #21, `179836c`, merged as `a8fb5ec`; no migration); CI and the owner's production checks
+  passed. It adds the Trends card after the Breakdown: one Income and Expenses line chart by month, following
+  the period picker, with a "Show as table" alternative (no links; Question E's Alternative). From the owner's
+  hand checks (revisions 1 and 2): no converted figure shows a rate line or rate date any more, and the Profile
+  page's Preferred currency helper names the European Central Bank's daily reference rates ("Leaves out …
+  with no exchange rate." stays). Spec: `context/feature-specs/phase-5/5.3-spending-and-income-trends.md`.
+  Next: Phase 6, Budgets and alerts (its first unit's spec).
+- **Phase 6 started 2026-12-24:** unit 6.1, budgets with usage indicators
+  (`context/feature-specs/phase-6/6.1-budgets-and-usage-indicators.md`), is written: one migration (`budgets`),
+  the Budgets page, a budget's page, and usage bars from the dashboard's `sumByCategory` and `convertGroups`
+  (no new SQL, no alerts). **Questions A to H answered 2026-12-24:** all as recommended except **C, the
+  Alternative**: every limit is in the preferred currency, and changing that currency on the Profile page converts
+  every limit at the latest rate, in the same database transaction (rounding drift accepted). **Built on
+  `development` 2026-12-24** after the go signal: migration `20261224002223_budgets` applied to development only;
+  `lib/budgets` (usage, limit conversion, build), `lib/db/budgets.ts`, the Budgets page and a budget's page
+  (`components/budgets`, `app/(app)/budgets`), and the Profile page's currency change converting every limit
+  (`saveProfile` locks the profile row; `stale`, `no-rate` and `too-large` save nothing). Lint, typecheck and
+  build clean; 1,594 unit tests; 200 database tests (throwaway Postgres 17); Playwright: 198 passed, 33 skipped,
+  none failed. **Owner's hand checks (Manual Task 2) passed 2026-12-25.** Not committed.
 - **Phase 5 started 2026-12-16:** unit 5.1, dashboard summary metrics
   (`context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`), was approved with the owner's answers
   (A: a period picker, This month, Last month and This year; C: an Investments card reading "No investments
@@ -780,14 +784,16 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - [x] Category and asset charts (unit 5.2, `context/feature-specs/phase-5/5.2-category-and-asset-charts.md`:
       Income and Expenses category tables, the labelled Assets by account ring; in production 2026-12-23, pull
       request #20)
-- [ ] Spending and income trend charts (unit 5.3,
-      `context/feature-specs/phase-5/5.3-spending-and-income-trends.md`: built on `development` 2026-12-23,
-      revisions 1 and 2 the same day (every rate line and rate date removed, rates named on the Profile page); hand checks passed, pushed to
-      `development`, waiting for CI and the merge)
+- [x] Spending and income trend charts (unit 5.3,
+      `context/feature-specs/phase-5/5.3-spending-and-income-trends.md`: the Trends line chart with a table
+      alternative; rate lines and dates removed app-wide, rates named on the Profile page; in production
+      2026-12-24, pull request #21)
 
 **Phase 6: Budgets and alerts**
 
-- [ ] Budget create, edit and delete, with usage indicators
+- [ ] Budget create, edit and delete, with usage indicators (unit 6.1,
+      `context/feature-specs/phase-6/6.1-budgets-and-usage-indicators.md`: spec answered and built on
+      `development` 2026-12-24, hand checks passed 2026-12-25; not committed)
 - [ ] Notifications table and in-app notification center
 - [ ] Budget alerts and significant-transaction alerts, with the notification preferences (moved from
       Phase 1 by unit 1.5: which alerts are on, and the significant-transaction amount)
@@ -876,8 +882,10 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   weeks or months (1 to 99). Closed.
 - Phase 6 (note from unit 4.2, not a question): entries the recurring job adds must trigger budget and
   significant-transaction alerts like any saved entry.
-- Phase 6: Which budget periods are supported? Proposed: monthly.
-- Phase 6: At what usage does "nearing a budget" begin? Proposed: 80%.
+- Phase 6: Which budget periods are supported? Proposed: monthly. **Answered 2026-12-24 (6.1, Question A):
+  monthly only**, by calendar month in `Asia/Singapore`. Closed.
+- Phase 6: At what usage does "nearing a budget" begin? Proposed: 80%. **Answered 2026-12-24 (6.1, Question
+  D):** each budget's own alert level, 1 to 100%, starting at 80%. Closed.
 - Phase 6: What is the default significant-transaction amount?
 - Phase 9: Should investment prices ever come from a price feed? Default: manual entry only.
 - Phase 12 (note from unit 2.3, not a question): account deletion must remove `transaction_tags`,

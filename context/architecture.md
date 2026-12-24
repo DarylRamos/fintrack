@@ -331,6 +331,37 @@ Resend.
   preview; unit 4.1b reuses them under `repeat.` in Add transaction), the delete dialog (`delete-rule.tsx`), the Transactions
   page's Recurring button (`recurring-link.tsx`) and the wording (`recurring-text.ts`). Server Actions in
   `app/(app)/transactions/recurring/actions.ts`.
+- `lib/budgets` (unit 6.1, pure) — `usage.ts`: a budget's month (`budgetMonth`: the whole calendar month of
+  "today" in the app's zone, its label and days left), its state (`under` below the alert level, `nearing` from
+  it up to the limit, `over` above it, all compared exactly with `percentOf`), the shown percentage (never
+  "100%" short of the limit), the bar's fill (capped at 1, through `chartValue`) and the order (highest share
+  first, "not available" last). `limits.ts`: `convertLimit`, one limit to a new currency at the latest rates,
+  rounded once to the currency's places, never to zero (the smallest unit instead), refused at 10^12. `build.ts`:
+  `buildBudgetUsages`, the month's expense sums by category (`sumByCategory`, passed in) converted with
+  `convertGroups` into the preferred currency, each entry at its date's rate, so a budget's spent is the
+  dashboard Expenses table's row for that category. A budget whose spending has no rate at all is "not
+  available"; entries left out are counted for the note.
+- `lib/db/budgets.ts` (unit 6.1) — The only code that touches `budgets`: `listBudgets`, `getBudget`,
+  `countBudgets`, `createBudget`, `updateBudget`, `deleteBudget`, and `convertBudgetLimits` (run inside
+  `saveProfile`'s database transaction). Every query filters by `userId`. A save takes a share lock on the
+  user's profile row (`lockPreferredCurrency` in `lib/db/profiles.ts`, which first adds the default row if
+  there is none) and refuses a limit in any currency but the preferred one (`currency`), so a save can't cross
+  a currency change in another tab. A category that isn't the user's expense category (`category`) and a
+  second budget for one category (`taken`) are refused by the constraints' names, never thrown. Usage is never
+  stored.
+- `components/budgets` (unit 6.1) — The Budgets page (`budget-list.tsx`, a Server Component behind Suspense,
+  and `budget-list-view.tsx`), a row (`budget-row.tsx`), a budget's page (`budget-details.tsx`,
+  `budget-details-view.tsx`), the form (`budget-form.tsx`), the delete dialog (`delete-budget.tsx`), the bar
+  (`usage-bar.tsx`), the month's read (`budget-data.ts`, server-only: `sumByCategory` for the month's expenses,
+  then `buildBudgetUsages`) and the wording (`budget-text.ts`). Server Actions in `app/(app)/budgets/actions.ts`.
+  Client files get text and drawing numbers only; they never import `lib/budgets/usage.ts`.
+- **Preferred currency and budgets (unit 6.1, Question C):** a limit is always in the preferred currency.
+  `updateProfile` (`app/(app)/profile/actions.ts`) reads the stored currency and, only when it changes, the
+  latest rates (at most 14 days old, `latestConversions`), then `saveProfile` locks the profile row
+  (`FOR UPDATE`), refuses if the stored currency is no longer the one the action read (`stale`), converts every
+  limit (`convertBudgetLimits`: one `UPDATE … FROM unnest`, filtered by user and old currency) and saves the
+  profile, all in one database transaction. No rate (`no-rate`) or a limit that would reach 10^12 (`too-large`)
+  saves nothing. Alert levels don't change; transactions never do.
 - `lib/notifications` — Alert creation and delivery.
 - `prisma/` — Prisma schema and migrations, including hand-written RLS SQL. `prisma.config.ts`
   at the project root sets the schema path, migrations path and the CLI's connection.
@@ -380,7 +411,7 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
 - **Database (PostgreSQL)**: `profiles` (exists since unit 1.5), `transactions` (since unit 2.2),
   `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (since unit 2.5),
   `attachments` (since unit 2.7, metadata only), `fx_rates` (since unit 3.2, shared reference data),
-  `recurring_rules` (since unit 4.1a), `budgets`, `goals`, `goal_milestones`, `notifications`,
+  `recurring_rules` (since unit 4.1a), `budgets` (since unit 6.1), `goals`, `goal_milestones`, `notifications`,
   `categorization_rules`, `investments`, `investment_transactions`, `debts`,
   `debt_payments`.
 - **File storage (private Supabase bucket `receipts`, unit 2.7)**: receipt files, JPEG, PNG, WebP or PDF,
@@ -406,6 +437,9 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   dashboard) works with no trigger on `auth.users`. Which currency codes are allowed is the app's list,
   not the database's; the table only checks the format. The account menu reads the name on every app
   page; if that read fails it falls back to the email, so the shell never errors because of it.
+  Since unit 6.1 the row is also created (with the defaults) the first time a budget is saved or the profile
+  is locked for a currency change (`lockPreferredCurrency`: `INSERT … ON CONFLICT DO NOTHING`, then
+  `SELECT … FOR SHARE` or `FOR UPDATE`), so the lock always has a row to hold.
 - **`transactions` (unit 2.2):** one income or expense per row, owned by `user_id` (no foreign key to
   `auth.users`), with `type` (the Postgres enum `transaction_type`: `income`, `expense`), `amount`
   (`numeric(19, 4)`, above 0 and below 10^12), `currency` (`char(3)`), `occurred_on` (a calendar `date`),
@@ -547,6 +581,18 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
     is what makes a repeated or concurrent run harmless (invariant 8); the row lock only keeps
     `posted_count` right when two runs meet. A date that is already there counts as already added, and
     the rule still moves on.
+- **`budgets` (unit 6.1):** each user's monthly spending limits, one per expense category. Columns:
+  `category_id`, `category_type` (`transaction_type`, always `expense`), `limit_amount` (`numeric(19, 4)`),
+  `currency` (`char(3)`, always the user's preferred currency), `alert_percent` (`smallint`, 1 to 100, 80 by
+  default), `created_at`, `updated_at`.
+  - **Keys:** (`category_id`, `user_id`, `category_type`) → `categories` (`id`, `user_id`, `type`),
+    `RESTRICT` both ways, so a budget can only use its own user's expense category. Unique (`user_id`,
+    `category_id`): one budget per category (Question B). Unique (`id`, `user_id`) for later units' links.
+  - **Checks:** `budgets_category_type_expense`, `budgets_limit_amount_range` (above 0, below 10^12),
+    `budgets_currency_format`, `budgets_alert_percent_range`. RLS on, no policies.
+  - **Rules:** monthly only (Question A), no rollover (Question F). Usage is worked out on every read from the
+    history and never stored. Changing the preferred currency converts every limit in the same database
+    transaction as the profile (see System Boundaries). Deleting a budget leaves every transaction as it was.
 - **`fx_rates` (unit 3.2):** shared reference data with no owner and no `user_id`. These are the European
   Central Bank's daily reference rates, "1 `base` = `rate` `quote`", EUR-based only.
   - **Columns:** `base` and `quote` (`char(3)`), `rate_date` (`date`, the publication's own date), `rate`

@@ -102,8 +102,9 @@ model Category {
 
   transactions   Transaction[]
   recurringRules RecurringRule[]
+  budgets        Budget[]
 
-  // The target of the transactions' and recurring rules' composite foreign keys.
+  // The target of the transactions', recurring rules' and budgets' composite foreign keys.
   @@unique([id, userId, type])
   @@index([userId, type])
   @@map("categories")
@@ -331,4 +332,33 @@ model RecurringRule {
   @@index([userId, nextDueOn])
   @@index([userId, accountId])
   @@map("recurring_rules")
+}
+
+// A monthly spending limit for one of the user's expense categories (unit 6.1). The limit is always in the
+// preferred currency (Question C, Alternative): the budget form sends it, the data layer checks it against the
+// profile under a lock, and changing the preferred currency converts every limit (convertBudgetLimits, called
+// by lib/db/profiles.ts's saveProfile in the same database transaction). Usage is computed, never stored.
+// `categoryType` is always `expense`; it exists only so the composite key onto categories can include the type,
+// so a budget can only point at its own user's expense category. Hand-added in the migration: RLS; the checks
+// budgets_category_type_expense, budgets_limit_amount_range, budgets_currency_format and
+// budgets_alert_percent_range. See context/feature-specs/phase-6/6.1-budgets-and-usage-indicators.md.
+model Budget {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String          @map("user_id") @db.Uuid
+  categoryId   String          @map("category_id") @db.Uuid
+  categoryType TransactionType @map("category_type")
+  limitAmount  Decimal         @map("limit_amount") @db.Decimal(19, 4)
+  currency     String          @db.Char(3)
+  // A whole percent, 1 to 100 (Question D): the bar turns to warning from this share of the limit.
+  alertPercent Int             @map("alert_percent") @db.SmallInt
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  category Category @relation(fields: [categoryId, userId, categoryType], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
+
+  // One budget per category (Question B); its leading column also serves reads by user.
+  @@unique([userId, categoryId])
+  // The target for unit 6.3's alerts.
+  @@unique([id, userId])
+  @@map("budgets")
 }

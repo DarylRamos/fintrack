@@ -290,6 +290,11 @@
 - A recurring rule's dates come only from `lib/recurring/schedule.ts`, counted from the rule's start, and
   "today" for rules only from `todayInAppZone()` (`lib/recurring/today.ts`, `Asia/Singapore`), never from
   `new Date()` or the browser's date. The dashboard's periods use the same "today" (unit 5.1). Data-layer functions take "today" as an argument (unit 4.1a).
+- A budget's spending (unit 6.1) comes only from `sumByCategory` and `convertGroups`
+  (`lib/budgets/build.ts`), never a query or conversion of its own, so a budget always matches the dashboard's
+  Expenses table. Usage is never stored. A limit is always in the preferred currency: only `saveProfile`
+  changes it, through `convertBudgetLimits`, in the profile's own database transaction. A budget's bar width
+  comes only from `chartValue`.
 - A rule's entries after its first are added only through `postRuleEntry` (`lib/db/recurring-rules.ts`),
   one date per database transaction, by the daily job or an action saving a rule due today (unit 4.2).
 - Secrets stay in server-only environment variables, are never committed, and never use the
@@ -406,6 +411,12 @@
   Its figures come only from `sumHistory` and `convertHistoryTotals`, so the dashboard and the Transactions
   page can't disagree. Its months and years (revision 1) are worked out on `YYYY-MM-DD` strings, never with
   the local time zone.
+- `components/budgets/` — The Budgets page, a budget's page, the form, the delete dialog, the usage bar, the
+  month's server read (`budget-data.ts`) and the wording (unit 6.1). Server Actions in
+  `app/(app)/budgets/actions.ts`.
+- `lib/budgets/` — A budget's month, state, percentage and fill (`usage.ts`), limit conversion
+  (`limits.ts`) and usage from the month's sums (`build.ts`), unit 6.1; pure. The alert level's bounds live
+  in `lib/validation/budget.ts` so the client form doesn't import `usage.ts`.
 - `components/status-page/` — The 404 and error pages' shared layout (`StatusPage`) and error content
   (`ErrorStatus`).
 - `components/<feature>/` — Feature-specific components.
