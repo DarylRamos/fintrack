@@ -344,7 +344,11 @@ Owner's UI change of 2026-12-01. Every dialog keeps its ✕ (top right) on every
   "FinTrack shows totals in this currency. Your transactions keep their own currency and are converted at
   the European Central Bank's daily reference rates: each entry at its date's rate, each account balance at
   the latest rate." This is the one place that names the rates (the owner's change of 2026-12-23, during
-  5.3's hand checks); converted figures elsewhere carry no rate or rate date.
+  5.3's hand checks); converted figures elsewhere carry no rate or rate date. With budgets (unit 6.1) it
+  adds "Changing it also converts your budget limit at the latest rate." ("your 3 budget limits" for more).
+  A change that can't convert every limit is refused under the field ("Can't change the currency: no recent
+  exchange rate from SGD to PHP. Your budgets need one." or "… the Rent budget would be too large in EUR."),
+  and one crossing a change in another tab asks to reload.
 - **Save:** the in-app primary button ("Saving…" while busy). After a save, a polite status "Saved" with
   a `--state-success` check icon appears beside it for about 4 seconds; the word carries the meaning.
   Errors follow the form rules (field errors under the field; the form alert for a failed save).
@@ -588,6 +592,39 @@ Transactions page's **Recurring** button; no navigation item.
   deleted.". Other pop-ups: "Recurring transaction added." ("Recurring transaction added. Today's entry is
   added too." when it starts today, unit 4.2) and "Changes saved." (an edit that makes it due today adds
   today's entry without saying more; the next date shows the move).
+
+### Budgets
+
+Unit 6.1. Monthly spending limits, one per expense category, always in the preferred currency.
+
+- **Budgets page** (`/budgets`): the header "Budgets"; a toolbar with the month line ("December 2026 · 7 days
+  left", "Last day of December 2026") and the primary **Add budget** (full width on phones; disabled with
+  "Every spending category has a budget." when none is free). One card of rows with thin dividers, highest share
+  first. Each row is one link to the budget's page: the category (`font-medium`) and "SGD 328.00 of SGD 400.00"
+  (`tabular-nums`), the bar, then the usage line. The row's accessible name says it all ("Groceries, SGD 328.00
+  of SGD 400.00, 82%, nearing limit"); the bar in a row is decorative. Under the card, the left-out note
+  ("Leaves out 2 entries with no exchange rate."). Empty: "No budgets yet. Set a monthly limit for a spending
+  category." and the Add button.
+- **Usage bar:** an `h-2` `rounded-full` track in `--bg-fill`; the fill is `--chart-primary` under the alert
+  level, `--state-warning` from it, `--state-error` over the limit, capped at the full width. Never colour
+  alone: the usage line says "Nearing limit" (warning triangle icon) or "Over budget" (alert circle icon),
+  then "SGD 72.00 left · 82%" or "SGD 25.00 over · 106%". The percentage reads "100%" only at exactly the
+  limit. On a budget's page the bar is `role="meter"` labelled "Spent this month", with the spoken value.
+  Spending with no rate shows "Spending this month is not available." and no bar.
+- **Budget form** (the Add and Edit dialogs, "Add budget" / "Edit budget", `sm:max-w-md`): **Category** (a
+  native select of expense categories without a budget, plus the budget's own when editing; "Choose a
+  category" first when adding), **Monthly limit** (the amount with the preferred currency's code as a
+  read-only suffix; helper "In your preferred currency, SGD."), **Alert level** (a `w-20` number input and
+  "%", 80 by default; helper "The bar turns amber from this share of the limit."). Field IDs `budget-*` and
+  `edit-budget-*`.
+- **A budget's page** (`/budgets/<id>`, tab title "Budget"): the category as the header, the Budgets
+  breadcrumb (Back on phones); the toolbar's **View transactions** (the history filtered to expenses in that
+  category this month), **Edit** and **Delete**. One card: "This month · December 2026", the spent amount large
+  with "of SGD 400.00", the meter and usage line; then Monthly limit, Alert level ("80%, at SGD 320.00") and
+  Category.
+- **Delete dialog:** "Delete this budget?", "Groceries no longer has a monthly limit. Your transactions don't
+  change. This can't be undone."; **Delete budget** (destructive); then the Budgets page with "Budget deleted.".
+  Other pop-ups: "Budget added." and "Changes saved.".
 
 ### Accounts
 

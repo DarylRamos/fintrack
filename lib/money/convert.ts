@@ -196,3 +196,18 @@ export function niceTicks(max: string, currency: CurrencyCode): string[] {
   }
   return ticks;
 }
+
+// Unit 6.1 (budgets): `percent` per cent of an amount or exact value, as an exact value ("400.00" at 80 →
+// "320.00000000000000000000"). `percent` is a whole number of per cent, a setting, never an amount.
+export function percentOf(amount: string, percent: number): string {
+  if (!Number.isInteger(percent) || percent < 0) {
+    throw new RangeError("percentOf needs a whole, non-negative percent.");
+  }
+  return exactString(exactAmount(amount).times(percent).dividedBy(100));
+}
+
+// Unit 6.1 (budgets): an amount converted between two currencies at one rate pair, exact and unrounded, so the
+// caller can check it before rounding it once with roundExact (a budget limit's smallest-unit floor).
+export function convertExact(amount: string, fromRate: string, toRate: string): string {
+  return exactString(exactAmount(amount).times(exactRate(toRate)).dividedBy(exactRate(fromRate)));
+}

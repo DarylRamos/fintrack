@@ -1,11 +1,19 @@
 import type { Metadata } from "next";
 
-import { PagePlaceholder } from "@/components/app-shell/page-placeholder";
+import { PageHeader } from "@/components/app-shell/page-header";
+import { BudgetList } from "@/components/budgets/budget-list";
 
 export const metadata: Metadata = {
   title: "Budgets",
 };
 
+// The user's monthly budgets with this month's usage, and Add budget (unit 6.1). The list streams in behind
+// Suspense. See context/feature-specs/phase-6/6.1-budgets-and-usage-indicators.md, Where it shows.
 export default function BudgetsPage() {
-  return <PagePlaceholder href="/budgets" />;
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Budgets" />
+      <BudgetList />
+    </div>
+  );
 }

@@ -22,10 +22,20 @@ const SAVED_FOR_MS = 4000;
 export const CURRENCY_DESCRIPTION =
   "FinTrack shows totals in this currency. Your transactions keep their own currency and are converted at the European Central Bank's daily reference rates: each entry at its date's rate, each account balance at the latest rate.";
 
+// Unit 6.1 (Question C, Alternative): changing the preferred currency converts every budget limit, which the
+// helper says when there are budgets.
+export function currencyDescription(budgetCount: number): string {
+  if (budgetCount === 0) {
+    return CURRENCY_DESCRIPTION;
+  }
+  const limits = budgetCount === 1 ? "your budget limit" : `your ${budgetCount} budget limits`;
+  return `${CURRENCY_DESCRIPTION} Changing it also converts ${limits} at the latest rate.`;
+}
+
 // The Profile page's form (unit 1.5): display name and preferred currency, one Save button. Checked on
 // submit, then as the user types (as every FinTrack form). See
 // context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, UI.
-export function ProfileForm({ initial }: { initial: ProfileView }) {
+export function ProfileForm({ initial, budgetCount = 0 }: { initial: ProfileView; budgetCount?: number }) {
   // What the last save stored; set only on success, and cleared after a few seconds.
   const [saved, setSaved] = useState<ProfileView | null>(null);
 
@@ -79,7 +89,7 @@ export function ProfileForm({ initial }: { initial: ProfileView }) {
       <FormField
         id="profile-currency"
         label="Preferred currency"
-        description={CURRENCY_DESCRIPTION}
+        description={currencyDescription(budgetCount)}
         error={errors.preferredCurrency?.message}
       >
         {(control) => (
