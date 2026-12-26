@@ -35,7 +35,7 @@ export function UserMenu({ email, displayName = null }: { email: string; display
         className="group flex size-11 cursor-pointer items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page focus-visible:outline-none"
       >
         <span
-          className="flex size-9 items-center justify-center rounded-full bg-inverse text-sm font-semibold text-on-inverse transition-opacity duration-200 group-hover:opacity-90 motion-reduce:transition-none md:size-11"
+          className="flex size-9 items-center justify-center rounded-full bg-inverse text-sm font-semibold text-on-inverse transition-opacity duration-200 group-hover:opacity-80 motion-reduce:transition-none md:size-11"
           aria-hidden="true"
         >
           {initial}

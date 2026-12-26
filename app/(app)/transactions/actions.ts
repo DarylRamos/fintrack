@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
@@ -166,5 +167,7 @@ export async function deleteTransaction(id: unknown): Promise<TransactionActionR
   }
   // Its receipts were detached with it; their files go after the response (unit 2.7).
   after(() => removeLeftoverFiles(user.userId));
+  // The layout doesn't re-render on a redirect: this re-reads the bell, whose alerts went with it (unit 6.2).
+  refresh();
   redirect("/transactions?done=deleted");
 }

@@ -39,6 +39,7 @@ async function redirectOf(promise: Promise<unknown>): Promise<string> {
 }
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 
 import { createAccount, deleteAccount, setAccountArchived, updateAccount } from "@/app/(app)/accounts/actions";
 import { getSignedInUser } from "@/lib/auth/session";
@@ -82,11 +83,13 @@ beforeEach(() => {
   vi.mocked(data.archiveAccount).mockReset().mockResolvedValue({ pausedRules: 0 });
   vi.mocked(data.deleteAccount).mockReset().mockResolvedValue("deleted");
   vi.mocked(refresh).mockReset();
+  vi.mocked(redirect).mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
-  expect(refresh).not.toHaveBeenCalled();
+  // Only a successful delete, which leaves the page, refreshes (the bell's count, unit 6.2).
+  expect(vi.mocked(refresh).mock.calls.length).toBe(vi.mocked(redirect).mock.calls.length);
   vi.restoreAllMocks();
 });
 

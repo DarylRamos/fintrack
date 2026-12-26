@@ -29,7 +29,23 @@ Update this file after every meaningful implementation change.
   (`components/budgets`, `app/(app)/budgets`), and the Profile page's currency change converting every limit
   (`saveProfile` locks the profile row; `stale`, `no-rate` and `too-large` save nothing). Lint, typecheck and
   build clean; 1,594 unit tests; 200 database tests (throwaway Postgres 17); Playwright: 198 passed, 33 skipped,
-  none failed. **Owner's hand checks (Manual Task 2) passed 2026-12-25.** Not committed.
+  none failed. **Owner's hand checks (Manual Task 2) passed 2026-12-25.** **Committed on `development` (`235a669`, 2026-12-25).** **Production (2026-12-25):** the owner took the backup, applied `20261224002223_budgets` with `migrate deploy` and ran the check query; pushed to `development`. **Complete and in production 2026-12-26:** merged in pull request #22 (`a9e2066`); production checks passed. Next: unit 6.2's spec (notifications table and the in-app notification center).
+- **Unit 6.2, the notifications table and in-app notification center: spec written 2026-12-26**
+  (`context/feature-specs/phase-6/6.2-notifications-and-notification-center.md`): one migration (`notifications`), the
+  bell with an unread count, the Notifications page, and the header's planned redesign (greeting, settings, bell,
+  avatar). Nothing creates an alert until 6.3. **Questions A to G answered 2026-12-26:** as recommended, plus Mark as
+  unread (B) and Delete (D) on each notification, and E, the Alternative (the count is also checked on returning to the
+  tab). It reaches production with 6.3. **Built on `development` 2026-12-26** after the go signal: migration
+  `20261226031324_notifications` applied to development only. Lint, typecheck and build clean; 1,627 unit tests; 210
+  database tests (throwaway Postgres 17); Playwright: 208 passed
+  over the runs, 34 skipped (one phone-menu test failed once, then passed 30 of 30; see the spec). **Owner's UI change
+  built 2026-12-27:** greeting and Settings icon removed from the header, the bell and avatar matched, a desktop panel
+  with the five newest and View all, unread rows highlighted; then (UI change 2, same day) unread ones first in the
+  panel, an All, Unread and Read filter on the page, and icon buttons with tooltips on desktop rows. 1,635 unit and
+  211 database tests; Playwright: every test passed over the runs (one test race fixed; see the spec).
+  Before UI change 2: Lint, typecheck and build clean; 1,631 unit and 210 database tests; Playwright 212 passed, 35 skipped with
+  `--workers=2` (more at once timed out against the development database; see the spec). **Owner's
+  hand checks passed 2026-12-27**; the sample notifications are removed. Committed on `development` 2026-12-27.
 - **Phase 5 started 2026-12-16:** unit 5.1, dashboard summary metrics
   (`context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`), was approved with the owner's answers
   (A: a period picker, This month, Last month and This year; C: an Investments card reading "No investments
@@ -791,10 +807,12 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 
 **Phase 6: Budgets and alerts**
 
-- [ ] Budget create, edit and delete, with usage indicators (unit 6.1,
+- [x] Budget create, edit and delete, with usage indicators (unit 6.1,
       `context/feature-specs/phase-6/6.1-budgets-and-usage-indicators.md`: spec answered and built on
-      `development` 2026-12-24, hand checks passed 2026-12-25; not committed)
-- [ ] Notifications table and in-app notification center
+      `development` 2026-12-24, hand checks passed 2026-12-25; committed `235a669`; complete and in production 2026-12-26, pull request #22, `a9e2066`)
+- [ ] Notifications table and in-app notification center (unit 6.2,
+      `context/feature-specs/phase-6/6.2-notifications-and-notification-center.md`: built on `development`
+      2026-12-26, hand checks passed and committed 2026-12-27; reaches production with 6.3)
 - [ ] Budget alerts and significant-transaction alerts, with the notification preferences (moved from
       Phase 1 by unit 1.5: which alerts are on, and the significant-transaction amount)
 - [ ] Budget summary on the dashboard
@@ -887,6 +905,8 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - Phase 6: At what usage does "nearing a budget" begin? Proposed: 80%. **Answered 2026-12-24 (6.1, Question
   D):** each budget's own alert level, 1 to 100%, starting at 80%. Closed.
 - Phase 6: What is the default significant-transaction amount?
+- Later (the owner's idea, 2026-12-26, not a question): a notification when the daily job adds a recurring entry. Not in
+  6.2 or 6.3 until the owner asks (6.2 spec, Notes).
 - Phase 9: Should investment prices ever come from a price feed? Default: manual entry only.
 - Phase 12 (note from unit 2.3, not a question): account deletion must remove `transaction_tags`,
   `transactions`, `tags` and `categories` (in that order, for the foreign keys).

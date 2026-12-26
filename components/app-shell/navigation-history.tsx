@@ -29,8 +29,9 @@ import { accountNav, mainNav } from "./nav-items";
 
 const INDEX_KEY = "fintrackIndex";
 
-// The app's sections, from the navigation. A previous entry under one of them is an app page.
-const APP_SECTIONS: readonly string[] = [...mainNav, ...accountNav].map((item) => item.href);
+// The app's sections: the navigation's, and Notifications, which the header's bell opens (unit 6.2). A previous
+// entry under one of them is an app page.
+const APP_SECTIONS: readonly string[] = [...[...mainNav, ...accountNav].map((item) => item.href), "/notifications"];
 
 let currentIndex = 0;
 

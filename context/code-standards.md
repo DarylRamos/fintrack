@@ -83,7 +83,13 @@
 - Keep Route Handlers focused on a single responsibility: scheduled jobs, file exports, auth
   callbacks (`app/auth/*`, such as the email link handler `app/auth/confirm`), and opening a stored file
   (unit 2.7: `GET /transactions/attachments/<id>` checks the session, 2FA and ownership, then answers `303`
-  to a short-lived signed URL with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`).
+  to a short-lived signed URL with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`), and a small
+  read the browser makes on its own (unit 6.2: `GET /api/notifications/unread-count` and `latest`), since Server Actions
+  run one at a time. A route under `/api/` answers 401 itself; the proxy doesn't protect it.
+- The app layout doesn't re-render on navigation, or on a Server Action's `redirect()` alone. An action that
+  changes something the layout shows (the bell's count) calls `refresh()` first. A save made in a dialog never
+  calls the server `refresh()`: the page refreshes itself, so a half-filled form behind it isn't reset. Never
+  refresh on a timer, for the same reason (unit 6.2).
 - Never send a file through a Server Action or a Route Handler: Vercel refuses request bodies over 4.5 MB.
   The browser uploads straight to Storage through a signed upload URL that a Server Action makes after its
   checks, and a second action checks the stored file before it counts (unit 2.7).
@@ -357,7 +363,8 @@
   `ios-input-zoom-guard.tsx`. Nothing sits loose at the root of `components/`.
 - `components/app-shell/` — The sidebar, phone top bar, page header and account area (the user menu,
   rendered once by the app layout: beside the page header from `md`, in the top bar on phones) shared by
-  signed-in pages; the phone Back button (`back-button.tsx`) and the history behind it and the dialogs'
+  signed-in pages (with the bell since unit 6.2; `header-room.ts` is the room both
+  page headers keep for them); the phone Back button (`back-button.tsx`) and the history behind it and the dialogs'
   back gesture (`navigation-history.tsx`), since the owner's UI change of 2026-12-01.
 - `components/auth/` — The auth layout's brand panel and illustration, the auth forms and their shared
   pieces (`use-auth-form.ts`, `form-field.tsx`, `styles.ts`), the Google button (`google-sign-in.tsx`,
@@ -417,6 +424,11 @@
 - `lib/budgets/` — A budget's month, state, percentage and fill (`usage.ts`), limit conversion
   (`limits.ts`) and usage from the month's sums (`build.ts`), unit 6.1; pure. The alert level's bounds live
   in `lib/validation/budget.ts` so the client form doesn't import `usage.ts`.
+- `components/notifications/` — The Notifications page, its rows and wording, the header's bell, its desktop panel
+  and its check on returning to the tab (`unread-check.ts`), unit 6.2. The panel is a popover, not a dialog, so it
+  takes no history entry (no `useCloseOnBack`); a page change closes it. A row's text comes finished from `lib/notifications/view.ts` on
+  the server; client files never import it, except its types.
+- `components/pager/` — Previous and Next for a paged list (`pager.tsx`), shared by the history and Notifications.
 - `components/status-page/` — The 404 and error pages' shared layout (`StatusPage`) and error content
   (`ErrorStatus`).
 - `components/<feature>/` — Feature-specific components.

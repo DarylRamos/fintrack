@@ -9,7 +9,9 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { BackButton } from "@/components/app-shell/back-button";
+import { HEADER_ROOM } from "@/components/app-shell/header-room";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 // The parts shared by an account's and a transaction's own page (owner's UI change of 2026-11-29): the
 // details as a definition list, two columns from `sm`, and the loading skeleton, which keeps the
@@ -39,7 +41,7 @@ export function DetailCard({ children }: { children: ReactNode }) {
 export function DetailSkeleton({ parent, buttons }: { parent: { title: string; href: string }; buttons: number }) {
   return (
     <>
-      <header className="flex items-start md:pr-14">
+      <header className={cn("flex items-start", HEADER_ROOM)}>
         <div className="flex min-w-0 flex-col gap-1">
           <Breadcrumb className="hidden md:block">
             <BreadcrumbList className="text-xs text-ink-muted">

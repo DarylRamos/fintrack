@@ -89,7 +89,8 @@ Resend.
   (`transactionConditions`), for the history's totals.
 - `lib/actions` — `result.ts` (unit 2.2): the data actions' shared result shape (`ActionResult`,
   `failure`) and `logActionError` (only an error's name and Prisma code). No secrets, not server-only.
-- `lib/dates.ts` — `formatCalendarDate` ("27 Nov 2026", unit 2.2). No secrets.
+- `lib/dates.ts` — `formatCalendarDate` ("27 Nov 2026", unit 2.2) and `formatDateTime` ("26 Dec 2026, 14:05" in the
+  app's time zone, unit 6.2). No secrets.
 - `lib/auth` — Session, ownership and 2FA checks. `server.ts` creates the per-request Supabase client
   (cookie `getAll`/`setAll`, plus `cookie-options.ts` for the `Secure` flag), `proxy-session.ts` is the proxy's refresh and session-keeping redirect,
   `session.ts` has `getCurrentClaims()`, `getSessionStatus()`, `requireUser()`, `getSignedInUser()` and
@@ -362,7 +363,24 @@ Resend.
   limit (`convertBudgetLimits`: one `UPDATE … FROM unnest`, filtered by user and old currency) and saves the
   profile, all in one database transaction. No rate (`no-rate`) or a limit that would reach 10^12 (`too-large`)
   saves nothing. Alert levels don't change; transactions never do.
-- `lib/notifications` — Alert creation and delivery.
+- `lib/notifications` — `view.ts` (unit 6.2, pure): a stored notification's title, detail and address. Unit 6.3
+  adds when alerts are raised.
+- `lib/db/notifications.ts` (unit 6.2) — The only code that touches `notifications`: `listNotifications` (50 a page,
+  newest first; all, unread or read), `latestNotifications` (the panel's five, unread first), `countUnread`, `markRead`, `markUnread`, `markAllRead` (up to the newest one shown) and
+  `deleteNotification`. Every query filters by `userId` and leaves out deleted ones. It has no create function until
+  unit 6.3.
+- `components/notifications`, `app/(app)/notifications` (unit 6.2) — The Notifications page (list, row with its menu,
+  wording, Server Actions) and the header's bell (`notification-bell.tsx`) with its desktop panel
+  (`notification-panel.tsx`), which reads the newest five each time it opens.
+- **The bell's count (unit 6.2):** the app layout doesn't re-render on navigation, so the count is read again on a full
+  load, on every refresh (each save), by the notification actions (`refresh()`), and by a successful delete of a
+  budget, transaction, transfer or account (`refresh()` before its `redirect()`, because a redirect alone keeps the
+  layout as it was). On returning to the tab, `unread-check.ts` asks `GET /api/notifications/unread-count` when the
+  count is at least a minute old; an answer older than a server count is dropped.
+- `app/api/notifications/unread-count` (unit 6.2) — `GET`: `{ data: { count } }` for a session that finished 2FA, else
+  401; `no-store`. The proxy passes `/api/*` through, so the route's own check is the only one.
+- `app/api/notifications/latest` (unit 6.2) — `GET`, under the same rules: `{ data: { items, unread, newestAt } }`,
+  the panel's five, unread first, already worded; `newestAt` is the newest one's time over them all.
 - `prisma/` — Prisma schema and migrations, including hand-written RLS SQL. `prisma.config.ts`
   at the project root sets the schema path, migrations path and the CLI's connection.
 - `tests/unit` — Vitest unit tests. No database and no secrets.
@@ -411,7 +429,8 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
 - **Database (PostgreSQL)**: `profiles` (exists since unit 1.5), `transactions` (since unit 2.2),
   `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (since unit 2.5),
   `attachments` (since unit 2.7, metadata only), `fx_rates` (since unit 3.2, shared reference data),
-  `recurring_rules` (since unit 4.1a), `budgets` (since unit 6.1), `goals`, `goal_milestones`, `notifications`,
+  `recurring_rules` (since unit 4.1a), `budgets` (since unit 6.1), `notifications` (since unit 6.2), `goals`,
+  `goal_milestones`,
   `categorization_rules`, `investments`, `investment_transactions`, `debts`,
   `debt_payments`.
 - **File storage (private Supabase bucket `receipts`, unit 2.7)**: receipt files, JPEG, PNG, WebP or PDF,
@@ -593,6 +612,18 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   - **Rules:** monthly only (Question A), no rollover (Question F). Usage is worked out on every read from the
     history and never stored. Changing the preferred currency converts every limit in the same database
     transaction as the profile (see System Boundaries). Deleting a budget leaves every transaction as it was.
+- **`notifications` (unit 6.2):** alerts, as the facts were when each was raised; the words are made when shown. Columns:
+  `kind` (the enum `notification_kind`: `budget_nearing`, `budget_over`, `significant_transaction`), `budget_id` or
+  `transaction_id`, `subject` (`varchar(100)`), `amount`, `currency`, `limit_amount` and `budget_month` (budget alerts
+  only), `transaction_type` (transactions only), `read_at`, `deleted_at`, `created_at`.
+  - **Keys:** (`budget_id`, `user_id`) → `budgets` and (`transaction_id`, `user_id`) → `transactions`, `ON DELETE
+    CASCADE ON UPDATE RESTRICT`: an alert is only about its own user's row and goes with it (Question C).
+  - **Checks:** `notifications_kind_fields` (each kind has exactly its own fields), `notifications_subject_not_blank`,
+    `notifications_amount_positive`, `notifications_limit_amount_range`, `notifications_currency_format`,
+    `notifications_budget_month_first_day`. RLS on, no policies. The partial index `notifications_unread_idx` serves
+    the bell's count.
+  - **Rules:** only `read_at` and `deleted_at` change. A user's delete sets `deleted_at`, which hides the row
+    everywhere but keeps it, so unit 6.3 never raises the same alert again.
 - **`fx_rates` (unit 3.2):** shared reference data with no owner and no `user_id`. These are the European
   Central Bank's daily reference rates, "1 `base` = `rate` `quote`", EUR-based only.
   - **Columns:** `base` and `quote` (`char(3)`), `rate_date` (`date`, the publication's own date), `rate`

@@ -14,6 +14,7 @@ vi.mock("@/lib/db/transactions", () => ({
 }));
 // Unit 4.1b: Repeat saves the entry with its recurring rule.
 vi.mock("@/lib/db/recurring-rules", () => ({ createRuleWithFirstEntry: vi.fn() }));
+vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new RedirectMarker(url);

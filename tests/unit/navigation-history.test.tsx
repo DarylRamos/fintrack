@@ -48,6 +48,7 @@ describe("canGoBackFrom", () => {
     expect(isAppPath("/dashboard")).toBe(true);
     expect(isAppPath("/transactions/7d444840-9dc0-41c8-8f38-8a7b1e2f4a10")).toBe(true);
     expect(isAppPath("/profile")).toBe(true);
+    expect(isAppPath("/notifications")).toBe(true);
     expect(isAppPath("/sign-in")).toBe(false);
     expect(isAppPath("/transactionsx")).toBe(false);
     expect(isAppPath("/")).toBe(false);
@@ -262,7 +263,7 @@ describe("PageHeader", () => {
     expect(html).toMatch(/<button[^>]*aria-label="Back"[^>]*class="[^"]*md:hidden/);
     expect(html).toMatch(/<nav[^>]*class="[^"]*hidden md:block/);
     // The title has the full width on phones; the avatar's room is kept from md.
-    expect(html).toContain('class="flex items-start md:pr-14"');
+    expect(html).toContain('class="flex items-start md:pr-27"');
   });
 
   test("a page from the navigation has no Back button, and its breadcrumb shows from md only", () => {

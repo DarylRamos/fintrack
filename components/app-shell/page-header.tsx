@@ -9,12 +9,15 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
-import { BackButton } from "./back-button";
+import { cn } from "@/lib/utils";
 
-// The account menu isn't part of the header: the app layout renders it once, so it stays mounted across
-// navigations. From `md` it sits at the top right of #main, and md:pr-14 keeps the title clear of its 44px
-// avatar button plus a 12px gap; on phones it sits in the top bar (owner's UI change of 2026-12-01), so
-// the title has the full width.
+import { BackButton } from "./back-button";
+import { HEADER_ROOM } from "./header-room";
+
+// The account area (the bell and the avatar) isn't part of the header: the app layout renders it
+// once, so it stays mounted across navigations. From `md` it sits at the top right of #main, and HEADER_ROOM
+// keeps the title clear of it; on phones it sits in the top bar (owner's UI change of 2026-12-01), so the title
+// has the full width.
 //
 // The breadcrumb shows from `md` only; phones show just the title (owner's UI change of 2026-12-01).
 // `parent` makes the page a sub-page, such as "Home / Transactions / <description>" (unit 2.2). On phones a
@@ -23,7 +26,7 @@ import { BackButton } from "./back-button";
 // context/ui-context.md → Back Button.
 export function PageHeader({ title, parent }: { title: string; parent?: { title: string; href: string } }) {
   return (
-    <header className="flex items-start md:pr-14">
+    <header className={cn("flex items-start", HEADER_ROOM)}>
       <div className="flex min-w-0 flex-col gap-1">
         <Breadcrumb className="hidden md:block">
           <BreadcrumbList className="text-xs text-ink-muted">

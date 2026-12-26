@@ -245,7 +245,8 @@ navigation.
 - **Sign out:** in the user menu, away from the main navigation.
 - **Phones:** a compact top bar (`h-16`, sticky) with the menu button and the FinTrack wordmark on the
   left and, since the owner's UI change of 2026-12-01, the account menu's avatar at its right end, on the
-  same line (it stays there while the page scrolls), its circle 36px (`size-9`) inside the 44px button;
+  same line (it stays there while the page scrolls), its circle 36px (`size-9`) inside the 44px button,
+  with the bell, the same size, 8px to its left (unit 6.2);
   the sidebar is a slide-over menu. At least 44px touch
   targets with 8px gaps.
 
@@ -256,7 +257,8 @@ navigation.
   <description>", `PageHeader`'s `parent`, unit 2.2). The breadcrumb shows from `md` only: on phones every
   page shows just its title, and a sub-page the Back button before it (Back Button, below; owner's UI
   change of 2026-12-01).
-- **Right:** "Hi, <name>", avatar, settings and notifications. Since unit 1.1a: a round `--bg-inverse`
+- **Right** (since unit 6.2, 8px apart): the **bell** and the avatar. No greeting or Settings icon (owner's UI
+  change of 2026-12-27): Settings is in the sidebar and the name in the account menu. The avatar: a round `--bg-inverse`
   avatar with the email's first letter (`size-11`, accessible name "Account menu"), opening a menu with
   the email and "Sign out". Since unit 1.5 the avatar shows the display name's first letter (else the
   email's), and the menu shows the name (`font-medium`) above the email (muted, `text-xs`), or "Signed
@@ -264,12 +266,14 @@ navigation.
   (unit 1.2a), so there is no signed-out state. It streams in behind `Suspense` with a
   same-size skeleton. The app layout renders it once, so it stays in place across navigations: from `md`
   at the top right of the content area, aligned with the header's first row, where the page header reserves
-  room for it (`md:pr-14`: the 44px avatar plus a 12px gap); on phones in the top bar (App Shell), so the
-  title has the full width. Every app page starts with the page header. The "Hi, <name>" greeting arrives with the
-  settings and notification icons in Phase 6, when that room is redesigned (owner's choice, unit 1.5,
-  Question E); widen the reserved room then.
-- **Icon buttons:** each has an accessible name. The bell shows an unread count, announced to screen
-  readers.
+  room for it (`HEADER_ROOM`: `md:pr-27`); on phones in the top bar (App Shell), so the
+  title has the full width. Every app page starts with the page header.
+- **The bell and the avatar match:** the same circle (44px; 36px inside a 44px target on phones), focus ring and
+  hover (`opacity-80`). The bell's is `--bg-muted` with a `size-5` icon, the avatar's `--bg-inverse`.
+- **Bell:** from `md` a button that opens the notifications panel (Notifications, below); on phones a link to the
+  page. Unread ones show a `--action-primary` badge on the circle's top right edge (at least 20px, `text-xs`, a
+  2px `--bg-base` ring): the number, "9+" past nine, none at zero. Its name has the true number ("Notifications, 12
+  unread"), and a rise while the page is open is announced once ("13 unread notifications"), never on load.
 
 ### Back Button
 
@@ -625,6 +629,38 @@ Unit 6.1. Monthly spending limits, one per expense category, always in the prefe
 - **Delete dialog:** "Delete this budget?", "Groceries no longer has a monthly limit. Your transactions don't
   change. This can't be undone."; **Delete budget** (destructive); then the Budgets page with "Budget deleted.".
   Other pop-ups: "Budget added." and "Changes saved.".
+
+### Notifications
+
+Unit 6.2. The user's alerts, newest first, opened from the bell; not in the sidebar.
+
+- **Page** (`/notifications`, tab title "Notifications"): the **filter** (owner's UI change 2 of 2026-12-27), three
+  tabs, **All**, **Unread** (`?show=unread`) and **Read** (`?show=read`), as links in `nav aria-label="Show"`, styled
+  as the dashboard's period tabs; then a toolbar with "3 unread" or "All read" (muted `text-xs`) and
+  the outline **Mark all as read** (`CheckCheck`, only when something is unread); one card of rows with thin
+  dividers, always newest first; 50 a page with the history's pager, which keeps the filter. A filter with no match
+  says "No unread notifications." or "No read notifications." in the card. Empty (no filter shown): "No notifications yet. Alerts about your budgets and large
+  transactions will appear here."
+- **Row** (at least 64px): the icon in a `size-8` `--bg-muted` tile, the title (a link stretched over the row), then
+  the detail and the time in muted `text-xs`. Text wraps, never truncates. Unread: the whole row highlighted
+  (`--bg-muted`, its icon tile `--bg-surface`), a `font-medium` title, a `size-2` `--action-primary` dot, and "unread"
+  for screen readers. Opening one, or marking it as read, removes them all; only seeing it in a list doesn't.
+- **Panel** (from `md`, owner's UI change of 2026-12-27): a 380px popover under the bell. "Notifications", "3 unread"
+  or "All read" and **Mark all as read**; five rows without buttons, the **unread ones first**, then the read ones, each newest first; **View all**, which opens
+  the page. It closes on a row, View all, Escape, a click outside and any page change. If it can't load: a message
+  and **Try again**.
+- **Wording and icons:** "Groceries is nearing its limit" (`TriangleAlert`, warning) and "Groceries is over budget"
+  (`CircleAlert`, error), with "SGD 328.00 of SGD 400.00 spent in December 2026 · 82%"; "Large expense: Laptop"
+  (`ArrowUpRight`) or "Large income: Salary" (`ArrowDownLeft`), with the signed amount.
+- **Row buttons** (from `md`): two 36px ghost icon buttons at the right end, always visible, **Mark as unread** (`Mail`)
+  or **Mark as read** (`MailOpen`), and **Delete** (`Trash2`, `--state-error` on hover). A tooltip above names each on
+  hover and keyboard focus; it closes when the pointer leaves the icon, so it never covers the row above's. Accessible
+  names add the title ("Delete: Groceries is over budget").
+- **Row menu** (below `md`: `Ellipsis`, "Actions for <title>"): the same two, Delete in destructive text.
+- **Both** work at once with no dialog, since no financial data is lost. Focus moves to
+  the next row's same button when a row goes. Under Unread or Read, a row marked otherwise goes from the list, with
+  "Marked as read." or "Marked as unread.". Pop-ups: "Notification deleted." and "All notifications marked as read.". A failure shows
+  under the row: "Couldn't update this notification. Try again."
 
 ### Accounts
 
