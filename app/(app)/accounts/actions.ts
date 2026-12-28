@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
@@ -21,8 +22,8 @@ import {
 // session that finished 2FA first (invariant 6), then Zod, then the data layer with the session's user
 // ID (never one from input). They return a result, except a successful delete, which redirects to the
 // list with a short-lived `done` value for its status line (deleting happens on the account's own page
-// since the owner's UI change of 2026-11-29; `redirect` runs outside every `try`). None calls the server
-// `refresh()`: the transaction form's fresh key (unit 2.3) would reset a half-filled form when its New
+// since the owner's UI change of 2026-11-29; `redirect` runs outside every `try`). Only a successful
+// delete, which leaves the page, calls the server `refresh()` (unit 6.2): after a save the transaction form's fresh key (unit 2.3) would reset a half-filled form when its New
 // account dialog saves, so the account pages call `router.refresh()` themselves and the transaction form
 // adds the returned account to its own list. Never logs account names, balances or IDs. See
 // context/feature-specs/phase-2/2.4-accounts.md, Server Actions.
@@ -173,6 +174,8 @@ export async function deleteAccount(id: unknown, options: unknown): Promise<Acco
       // Receipts of entries deleted with it were detached; their files go after the response (unit 2.7).
       after(() => removeLeftoverFiles(user.userId));
       // The box is only offered for an archived account with history, which went with it when checked.
+      // The layout doesn't re-render on a redirect: this re-reads the bell, whose alerts went with it (unit 6.2).
+      refresh();
       redirect(parsedOptions.data.deleteHistory ? "/accounts?done=deleted-all" : "/accounts?done=deleted");
     case "missing":
       return accountFailure("NOT_FOUND");

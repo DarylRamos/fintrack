@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // Mocked, so the real Prisma Client and `server-only` are never loaded.
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db/recurring-rules", () => ({ listDueRules: vi.fn(), postRuleEntry: vi.fn() }));
+vi.mock("@/lib/notifications/raise", () => ({ raiseAlerts: vi.fn() }));
 vi.mock("@/lib/recurring/posting", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/recurring/posting")>()),
   postDueEntries: vi.fn(),
@@ -10,6 +11,7 @@ vi.mock("@/lib/recurring/posting", async (importOriginal) => ({
 
 import * as route from "@/app/api/cron/recurring/route";
 import { listDueRules, postRuleEntry } from "@/lib/db/recurring-rules";
+import { raiseAlerts } from "@/lib/notifications/raise";
 import { postDueEntries, type PostingResult, RecurringPostingError } from "@/lib/recurring/posting";
 
 // POST /api/cron/recurring (unit 4.2), with the run mocked. See
@@ -26,6 +28,8 @@ const result: PostingResult = {
   alreadyAdded: 1,
   paused: 0,
   failed: 0,
+  alerts: 2,
+  alertsFailed: 0,
   more: false,
 };
 
@@ -78,16 +82,17 @@ describe("POST /api/cron/recurring", () => {
 
   test("returns 200 with the counts, wires the data layer, and logs one line", async () => {
     const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.mocked(postDueEntries).mockResolvedValue({ result, errorNames: [] });
+    vi.mocked(postDueEntries).mockResolvedValue({ result, errorNames: [], alertErrorNames: [] });
     const response = await POST(request(`Bearer ${secret}`));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ data: result });
     const options = vi.mocked(postDueEntries).mock.calls[0][0];
     expect(options.store.listDue).toBe(listDueRules);
     expect(options.store.post).toBe(postRuleEntry);
+    expect(options.alert).toBe(raiseAlerts);
     expect(consoleLog).toHaveBeenCalledOnce();
     expect(String(consoleLog.mock.calls[0][0])).toBe(
-      "recurring: ok (today 2027-01-10, rules 3, added 4, already added 1, paused 0, failed 0, more no, run run-123)",
+      "recurring: ok (today 2027-01-10, rules 3, added 4, already added 1, paused 0, failed 0, alerts 2, alerts failed 0, more no, run run-123)",
     );
   });
 
@@ -96,6 +101,7 @@ describe("POST /api/cron/recurring", () => {
     vi.mocked(postDueEntries).mockResolvedValue({
       result: { ...result, failed: 2, more: true },
       errorNames: ["TypeError", "PrismaClientKnownRequestError"],
+      alertErrorNames: [],
     });
     const response = await POST(request(`Bearer ${secret}`));
     expect(response.status).toBe(500);
@@ -103,9 +109,23 @@ describe("POST /api/cron/recurring", () => {
     expect(body.error.code).toBe("RECURRING_POSTING_FAILED");
     expect(body.data).toMatchObject({ added: 4, failed: 2 });
     expect(String(consoleError.mock.calls[0][0])).toBe(
-      "recurring: failed (today 2027-01-10, rules 3, added 4, already added 1, paused 0, failed 2, more yes, " +
+      "recurring: failed (today 2027-01-10, rules 3, added 4, already added 1, paused 0, failed 2, alerts 2, alerts failed 0, more yes, " +
         "errors TypeError PrismaClientKnownRequestError, run run-123)",
     );
+  });
+
+  test("failed alerts are logged by error name, and the run is still a 200 (unit 6.3)", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(postDueEntries).mockResolvedValue({
+      result: { ...result, alertsFailed: 1 },
+      errorNames: [],
+      alertErrorNames: ["TypeError"],
+    });
+    const response = await POST(request(`Bearer ${secret}`));
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ added: 4, alertsFailed: 1 });
+    expect(consoleError.mock.calls).toEqual([["recurring: alerts failed (errors TypeError, run run-123)"]]);
   });
 
   test("a listing failure is a 503 without details", async () => {
@@ -138,7 +158,7 @@ describe("POST /api/cron/recurring", () => {
     ["refusal", undefined],
   ])("sets Cache-Control: no-store on %s", async (_case, header) => {
     vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.mocked(postDueEntries).mockResolvedValue({ result, errorNames: [] });
+    vi.mocked(postDueEntries).mockResolvedValue({ result, errorNames: [], alertErrorNames: [] });
     const response = await POST(request(header));
     expect(response.headers.get("cache-control")).toBe("no-store");
   });

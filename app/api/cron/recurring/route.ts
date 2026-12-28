@@ -1,5 +1,6 @@
 import { authorizeCron } from "@/lib/cron/authorize";
 import { listDueRules, postRuleEntry } from "@/lib/db/recurring-rules";
+import { raiseAlerts } from "@/lib/notifications/raise";
 import { type PostingResult, postDueEntries, RecurringPostingError } from "@/lib/recurring/posting";
 
 // The daily recurring posting job, run by the `recurring` schedule in vercel.json (00:05 Asia/Singapore,
@@ -22,7 +23,7 @@ function errorResponse(status: number, code: string, message: string, data?: Pos
 function describeCounts(result: PostingResult): string {
   return (
     `today ${result.today}, rules ${result.rules}, added ${result.added}, already added ${result.alreadyAdded}, ` +
-    `paused ${result.paused}, failed ${result.failed}, more ${result.more ? "yes" : "no"}`
+    `paused ${result.paused}, failed ${result.failed}, alerts ${result.alerts}, alerts failed ${result.alertsFailed}, more ${result.more ? "yes" : "no"}`
   );
 }
 
@@ -37,10 +38,15 @@ export async function POST(request: Request): Promise<Response> {
 
   const runId = request.headers.get("ce-id") ?? "manual";
   try {
-    const { result, errorNames } = await postDueEntries({
+    const { result, errorNames, alertErrorNames } = await postDueEntries({
       store: { listDue: listDueRules, post: postRuleEntry },
+      alert: raiseAlerts,
       now: () => new Date(),
     });
+    // Unit 6.3: the entries are in, so failed alerts don't fail the run; they are only logged.
+    if (result.alertsFailed > 0) {
+      console.error(`recurring: alerts failed (errors ${alertErrorNames.join(" ")}, run ${runId})`);
+    }
     if (result.failed > 0) {
       console.error(`recurring: failed (${describeCounts(result)}, errors ${errorNames.join(" ")}, run ${runId})`);
       return errorResponse(500, "RECURRING_POSTING_FAILED", "Some recurring entries couldn't be added.", result);

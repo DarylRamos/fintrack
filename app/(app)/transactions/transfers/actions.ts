@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
@@ -13,7 +14,7 @@ import { TRANSFER_ACCOUNT_MESSAGE, transferIdSchema, transferSchema } from "@/li
 // Adding, changing and deleting a transfer between the user's own accounts (unit 2.5). Each is a public
 // endpoint: a session that finished 2FA first (invariant 6), then Zod, then the data layer with the
 // session's user ID (never one from input). Adding and editing happen in dialogs, so they return the ID
-// and the page refreshes itself (no server `refresh()`); deleting redirects to the list with a
+// and the page refreshes itself (only a delete calls the server `refresh()`, unit 6.2); deleting redirects to the list with a
 // short-lived `done` value, outside every `try`. A side's account that isn't the user's, in that side's
 // currency, is a field error. Never logs amounts, currencies, account names, notes, dates or IDs. See
 // context/feature-specs/phase-2/2.5-transfers.md, Server Actions.
@@ -128,5 +129,7 @@ export async function deleteTransfer(id: unknown): Promise<TransferActionResult>
   }
   // Its receipts were detached with it; their files go after the response (unit 2.7).
   after(() => removeLeftoverFiles(user.userId));
+  // The layout doesn't re-render on a redirect: this re-reads the bell, whose alerts went with it (unit 6.2).
+  refresh();
   redirect("/transactions?done=transfer-deleted");
 }

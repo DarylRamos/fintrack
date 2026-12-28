@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import type { SavedEntry } from "@/lib/notifications/rules";
 import {
   type DueCursor,
   type DueRule,
@@ -30,6 +31,20 @@ interface FakeRule {
   archived?: boolean;
   failOn?: string;
 }
+
+function entryOf(ruleId: string, occurredOn: string): SavedEntry {
+  return {
+    id: `${ruleId}:${occurredOn}`,
+    type: "expense",
+    amount: "1800.00",
+    currency: "SGD",
+    occurredOn,
+    description: "Secret rent",
+    categoryId: null,
+  };
+}
+
+const noAlerts = async () => 0;
 
 class FakeStore implements PostingStore {
   readonly entries = new Set<string>();
@@ -69,7 +84,9 @@ class FakeStore implements PostingStore {
     const date = rule.next;
     rule.posted += added ? 1 : 0;
     rule.next = nextDueDate(rule.schedule, { occurrenceLimit: rule.limit, postedCount: rule.posted, lastPostedOn: date }, date);
-    return { result: added ? "added" : "already-added", nextDueOn: rule.next };
+    return added
+      ? { result: "added", nextDueOn: rule.next, entry: entryOf(rule.id, date) }
+      : { result: "already-added", nextDueOn: rule.next };
   }
 
   datesOf(ruleId: string): string[] {
@@ -91,13 +108,23 @@ function monthly(id: string, startsOn: string, overrides: Partial<FakeRule> = {}
 }
 
 const run = (store: PostingStore, extra: Partial<Parameters<typeof postDueEntries>[0]> = {}) =>
-  postDueEntries({ store, now: () => NOW, ...extra });
+  postDueEntries({ store, alert: noAlerts, now: () => NOW, ...extra });
 
 describe("postDueEntries", () => {
   test("nothing due: one listing, all counts zero, today in Singapore", async () => {
     const store = new FakeStore([monthly("a", "2027-01-11")]);
     const { result, errorNames } = await run(store);
-    expect(result).toEqual({ today: TODAY, rules: 0, added: 0, alreadyAdded: 0, paused: 0, failed: 0, more: false });
+    expect(result).toEqual({
+      today: TODAY,
+      rules: 0,
+      added: 0,
+      alreadyAdded: 0,
+      paused: 0,
+      failed: 0,
+      alerts: 0,
+      alertsFailed: 0,
+      more: false,
+    });
     expect(errorNames).toEqual([]);
     expect(store.listCalls).toHaveLength(1);
   });
@@ -193,7 +220,7 @@ describe("postDueEntries", () => {
       clock += 30_000;
       return at;
     };
-    const { result } = await postDueEntries({ store, now });
+    const { result } = await postDueEntries({ store, alert: noAlerts, now });
     // Start (today), then one check per rule: 30 s passes, then 60 s is over the 40 s budget.
     expect(result).toMatchObject({ added: 1, more: true });
   });
@@ -202,7 +229,7 @@ describe("postDueEntries", () => {
     let calls = 0;
     const store = new FakeStore([monthly("a", "2027-01-11")]);
     const now = () => (calls++ === 0 ? NOW : new Date("2027-01-10T16:30:00.000Z"));
-    const { result } = await postDueEntries({ store, now });
+    const { result } = await postDueEntries({ store, alert: noAlerts, now });
     expect(result.today).toBe(TODAY);
     expect(store.entries.size).toBe(0);
   });
@@ -225,5 +252,50 @@ describe("postDueEntries", () => {
     await run(store);
     expect(store.datesOf("d")).toEqual(["2027-01-07", "2027-01-08", "2027-01-09", TODAY]);
     expect(daily.next).toBe("2027-01-11");
+  });
+});
+
+// Unit 6.3: after each rule's dates, its new entries are checked for alerts.
+describe("alerts", () => {
+  test("each rule's new entries go together, for its own user, at the run's time; none for a date already there", async () => {
+    const store = new FakeStore([monthly("a", "2026-12-10"), monthly("b", TODAY), monthly("c", TODAY)]);
+    store.entries.add(`c:${TODAY}`);
+    const calls: unknown[] = [];
+    const alert = async (userId: string, entries: readonly SavedEntry[], now: Date) => {
+      calls.push([userId, entries.map((entry) => entry.id), now]);
+      return entries.length;
+    };
+    const { result } = await run(store, { alert });
+    expect(calls).toEqual([
+      ["user-a", ["a:2026-12-10", `a:${TODAY}`], NOW],
+      ["user-b", [`b:${TODAY}`], NOW],
+    ]);
+    expect(result).toMatchObject({ added: 3, alreadyAdded: 1, alerts: 3, alertsFailed: 0 });
+  });
+
+  test("a failed alert neither stops the run nor counts as a failed rule", async () => {
+    const store = new FakeStore([monthly("a", TODAY), monthly("b", TODAY)]);
+    const alert = async (userId: string) => {
+      if (userId === "user-a") {
+        throw new TypeError("Secret rent 1800.00");
+      }
+      return 1;
+    };
+    expect(await run(store, { alert })).toMatchObject({
+      result: { added: 2, failed: 0, alerts: 1, alertsFailed: 1 },
+      errorNames: [],
+      alertErrorNames: ["TypeError"],
+    });
+  });
+
+  test("entries added before a later date failed, or before a limit stopped the run, still count", async () => {
+    const seen: string[] = [];
+    const alert = async (_userId: string, entries: readonly SavedEntry[]) => {
+      seen.push(...entries.map((entry) => entry.id));
+      return 0;
+    };
+    await run(new FakeStore([monthly("a", "2026-12-10", { failOn: TODAY })]), { alert });
+    await run(new FakeStore([monthly("b", "2026-10-10")]), { alert, maxEntries: 1 });
+    expect(seen).toEqual(["a:2026-12-10", "b:2026-10-10"]);
   });
 });

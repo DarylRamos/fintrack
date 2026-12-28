@@ -1,3 +1,5 @@
+import type { SavedEntry } from "@/lib/notifications/rules";
+
 import { todayInAppZone } from "./today";
 
 // The daily recurring posting run (unit 4.2), called by POST /api/cron/recurring. It adds every due entry
@@ -32,7 +34,8 @@ export interface DueCursor {
 // `nextDueOn`); the rule wasn't due any more (paused, ended, moved or deleted meanwhile); or its account
 // is archived or deleted, so the rule was paused instead.
 export type PostOutcome =
-  | { result: "added" | "already-added"; nextDueOn: string | null }
+  | { result: "added"; nextDueOn: string | null; entry: SavedEntry }
+  | { result: "already-added"; nextDueOn: string | null }
   | { result: "not-due" }
   | { result: "paused" };
 
@@ -43,6 +46,8 @@ export interface PostingStore {
 
 export interface PostingOptions {
   store: PostingStore;
+  // Unit 6.3: raises the alerts one rule's new entries call for, and says how many (lib/notifications/raise.ts).
+  alert: (userId: string, entries: readonly SavedEntry[], now: Date) => Promise<number>;
   now: () => Date;
   pageSize?: number;
   maxEntries?: number;
@@ -60,6 +65,10 @@ export interface PostingResult {
   paused: number;
   // Rules whose posting threw; their dates stay due for the next run.
   failed: number;
+  // Unit 6.3: alerts raised, and rules whose entries were added but whose alerts threw. Those aren't retried: the
+  // entries are in, and the next run doesn't add them again.
+  alerts: number;
+  alertsFailed: number;
   // A limit stopped the run with rules still due.
   more: boolean;
 }
@@ -68,6 +77,8 @@ export interface PostingRun {
   result: PostingResult;
   // The names of the errors behind `failed`, each once, for the route's log.
   errorNames: string[];
+  // The same for `alertsFailed`.
+  alertErrorNames: string[];
 }
 
 // Listing the due rules failed, so the run stopped. `progress` is what it did before; `cause` the error.
@@ -86,7 +97,7 @@ function errorName(error: unknown): string {
 }
 
 export async function postDueEntries(options: PostingOptions): Promise<PostingRun> {
-  const { store, now } = options;
+  const { store, alert, now } = options;
   const pageSize = options.pageSize ?? DUE_PAGE_SIZE;
   const maxEntries = options.maxEntries ?? MAX_ENTRIES_PER_RUN;
   const budgetMs = options.budgetMs ?? RUN_TIME_BUDGET_MS;
@@ -95,8 +106,19 @@ export async function postDueEntries(options: PostingOptions): Promise<PostingRu
   // Fixed for the whole run, so a run that crosses midnight still adds only the dates due when it began.
   const today = todayInAppZone(started);
 
-  const result: PostingResult = { today, rules: 0, added: 0, alreadyAdded: 0, paused: 0, failed: 0, more: false };
+  const result: PostingResult = {
+    today,
+    rules: 0,
+    added: 0,
+    alreadyAdded: 0,
+    paused: 0,
+    failed: 0,
+    alerts: 0,
+    alertsFailed: 0,
+    more: false,
+  };
   const errorNames = new Set<string>();
+  const alertErrorNames = new Set<string>();
   const withinLimits = () => result.added + result.alreadyAdded < maxEntries && now().getTime() - startedAt < budgetMs;
 
   let cursor: DueCursor | null = null;
@@ -113,6 +135,7 @@ export async function postDueEntries(options: PostingOptions): Promise<PostingRu
         break pages;
       }
       result.rules += 1;
+      const entries: SavedEntry[] = [];
       try {
         // One date at a time until the rule is no longer due today.
         for (;;) {
@@ -126,6 +149,7 @@ export async function postDueEntries(options: PostingOptions): Promise<PostingRu
           }
           if (outcome.result === "added") {
             result.added += 1;
+            entries.push(outcome.entry);
           } else {
             result.alreadyAdded += 1;
           }
@@ -134,13 +158,25 @@ export async function postDueEntries(options: PostingOptions): Promise<PostingRu
           }
           if (!withinLimits()) {
             result.more = true;
-            break pages;
+            break;
           }
         }
       } catch (error) {
         // This rule's problem only: the run goes on, and its date stays due.
         result.failed += 1;
         errorNames.add(errorName(error));
+      }
+      // After each rule, so a run that is cut off loses one rule's alerts at most.
+      if (entries.length > 0) {
+        try {
+          result.alerts += await alert(rule.userId, entries, started);
+        } catch (error) {
+          result.alertsFailed += 1;
+          alertErrorNames.add(errorName(error));
+        }
+      }
+      if (result.more) {
+        break pages;
       }
     }
     if (page.length < pageSize) {
@@ -152,5 +188,5 @@ export async function postDueEntries(options: PostingOptions): Promise<PostingRu
     cursor = { nextDueOn: last.nextDueOn, id: last.id };
   }
 
-  return { result, errorNames: [...errorNames] };
+  return { result, errorNames: [...errorNames], alertErrorNames: [...alertErrorNames] };
 }

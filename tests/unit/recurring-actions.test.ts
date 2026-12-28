@@ -12,6 +12,8 @@ vi.mock("@/lib/db/recurring-rules", () => ({
   deleteRule: vi.fn(),
   postRuleEntry: vi.fn(),
 }));
+// Unit 6.3: the alerts an entry added today calls for.
+vi.mock("@/lib/notifications/raise", () => ({ alertAfterSave: vi.fn() }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new RedirectMarker(url);
@@ -34,6 +36,8 @@ import {
 import { getSignedInUser } from "@/lib/auth/session";
 import * as data from "@/lib/db/recurring-rules";
 import type { RuleView } from "@/lib/db/recurring-rules";
+import { alertAfterSave } from "@/lib/notifications/raise";
+import type { SavedEntry } from "@/lib/notifications/rules";
 
 const user = { userId: "1b4e28ba-2fa1-41d2-883f-0016d3cca427", email: "owner@example.com", aal: "aal2" as const };
 const id = "7d444840-9dc0-41c8-8f38-8a7b1e2f4a10";
@@ -52,6 +56,16 @@ const valid = {
 const saved = { id, postedCount: 3, paused: false, nextDueOn: "2027-01-31" } as RuleView;
 // A rule due today (2027-01-10 in Singapore), whose entry the action adds at once (unit 4.2, Question C).
 const dueToday = { ...saved, nextDueOn: "2027-01-10" } as RuleView;
+
+const entry: SavedEntry = {
+  id: "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+  type: "expense",
+  amount: "1800.00",
+  currency: "SGD",
+  occurredOn: "2027-01-10",
+  description: "Secret rent 9f2c",
+  categoryId: null,
+};
 
 interface ErrorShape {
   code: string;
@@ -93,6 +107,7 @@ beforeEach(() => {
       (fn as ReturnType<typeof vi.fn>).mockReset();
     }
   }
+  vi.mocked(alertAfterSave).mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -231,21 +246,21 @@ describe("deleteRecurringRule", () => {
 describe("a rule due today gets today's entry at once (unit 4.2, Question C)", () => {
   test("adding a rule that starts today adds its entry", async () => {
     vi.mocked(data.createRule).mockResolvedValue(dueToday);
-    vi.mocked(data.postRuleEntry).mockResolvedValue({ result: "added", nextDueOn: "2027-02-10" });
+    vi.mocked(data.postRuleEntry).mockResolvedValue({ result: "added", nextDueOn: "2027-02-10", entry });
     expect(await createRecurringRule({ ...valid, startsOn: "2027-01-10" })).toEqual({ data: { id, postedToday: true } });
     expect(data.postRuleEntry).toHaveBeenCalledWith(user.userId, id, "2027-01-10");
   });
 
   test("an edit that makes it due today adds its entry", async () => {
     vi.mocked(data.updateRule).mockResolvedValue(dueToday);
-    vi.mocked(data.postRuleEntry).mockResolvedValue({ result: "added", nextDueOn: "2027-02-10" });
+    vi.mocked(data.postRuleEntry).mockResolvedValue({ result: "added", nextDueOn: "2027-02-10", entry });
     expect(await updateRecurringRule(id, valid)).toEqual({ data: { id, postedToday: true } });
     expect(data.postRuleEntry).toHaveBeenCalledWith(user.userId, id, "2027-01-10");
   });
 
   test("resuming on a due day adds the entry and returns the following date", async () => {
     vi.mocked(data.resumeRule).mockResolvedValue(dueToday);
-    vi.mocked(data.postRuleEntry).mockResolvedValue({ result: "added", nextDueOn: "2027-02-10" });
+    vi.mocked(data.postRuleEntry).mockResolvedValue({ result: "added", nextDueOn: "2027-02-10", entry });
     expect(await resumeRecurringRule(id)).toEqual({ data: { nextDueOn: "2027-02-10", postedToday: true } });
   });
 
@@ -264,5 +279,26 @@ describe("a rule due today gets today's entry at once (unit 4.2, Question C)", (
     expect(await createRecurringRule({ ...valid, startsOn: "2027-01-10" })).toEqual({ data: { id, postedToday: false } });
     expect(console.error).toHaveBeenCalled();
     expect(logged()).not.toMatch(/Secret|1800|owner@|9f2c/);
+  });
+});
+
+describe("alerts (unit 6.3)", () => {
+  test("an entry added today is checked, for the session's user; a rule not due today checks nothing", async () => {
+    vi.mocked(data.createRule).mockResolvedValue(dueToday);
+    vi.mocked(data.updateRule).mockResolvedValue(dueToday);
+    vi.mocked(data.resumeRule).mockResolvedValue(dueToday);
+    vi.mocked(data.postRuleEntry).mockResolvedValue({ result: "added", nextDueOn: "2027-02-10", entry });
+    await createRecurringRule(valid);
+    await updateRecurringRule(id, valid);
+    await resumeRecurringRule(id);
+    expect(vi.mocked(alertAfterSave).mock.calls).toEqual(Array(3).fill([user.userId, entry]));
+
+    vi.mocked(alertAfterSave).mockReset();
+    vi.mocked(data.createRule).mockResolvedValue(saved);
+    await createRecurringRule(valid);
+    vi.mocked(data.createRule).mockResolvedValue(dueToday);
+    vi.mocked(data.postRuleEntry).mockResolvedValue({ result: "already-added", nextDueOn: "2027-02-10" });
+    await createRecurringRule(valid);
+    expect(alertAfterSave).not.toHaveBeenCalled();
   });
 });

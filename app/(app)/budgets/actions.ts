@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -127,5 +128,7 @@ export async function deleteBudget(id: unknown): Promise<ActionError<BudgetError
   if (!deleted) {
     return budgetFailure("NOT_FOUND");
   }
+  // The layout doesn't re-render on a redirect: this re-reads the bell, whose alerts went with it (unit 6.2).
+  refresh();
   redirect("/budgets?done=deleted");
 }

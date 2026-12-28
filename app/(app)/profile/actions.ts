@@ -39,18 +39,27 @@ function profileFailure(code: ProfileErrorCode, fieldErrors?: FieldErrors): Prof
   return failure(code, MESSAGES[code], fieldErrors);
 }
 
+// What a currency change needs a rate for (unit 6.3 adds the large-transaction amount).
+const NEEDS_RATE = {
+  budgets: "Your budgets need one.",
+  amount: "Your large-transaction amount needs one.",
+  both: "Your budgets and large-transaction amount need one.",
+};
+
 function refusal(refused: ProfileRefused, from: CurrencyCode, to: CurrencyCode): ProfileActionResult {
   switch (refused.error) {
     case "stale":
       return profileFailure("STALE");
     case "no-rate":
       return profileFailure("INVALID_INPUT", {
-        preferredCurrency: [`Can't change the currency: no recent exchange rate from ${from} to ${to}. Your budgets need one.`],
+        preferredCurrency: [`Can't change the currency: no recent exchange rate from ${from} to ${to}. ${NEEDS_RATE[refused.needs ?? "budgets"]}`],
       });
-    case "too-large":
+    case "too-large": {
+      const what = refused.category === null ? "large-transaction amount" : `${refused.category} budget`;
       return profileFailure("INVALID_INPUT", {
-        preferredCurrency: [`Can't change the currency: the ${refused.category} budget would be too large in ${to}.`],
+        preferredCurrency: [`Can't change the currency: the ${what} would be too large in ${to}.`],
       });
+    }
   }
 }
 

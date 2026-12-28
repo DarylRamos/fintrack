@@ -23,19 +23,30 @@ export const CURRENCY_DESCRIPTION =
   "FinTrack shows totals in this currency. Your transactions keep their own currency and are converted at the European Central Bank's daily reference rates: each entry at its date's rate, each account balance at the latest rate.";
 
 // Unit 6.1 (Question C, Alternative): changing the preferred currency converts every budget limit, which the
-// helper says when there are budgets.
-export function currencyDescription(budgetCount: number): string {
-  if (budgetCount === 0) {
+// helper says when there are budgets; unit 6.3 adds the large-transaction amount, when one is set.
+export function currencyDescription(budgetCount: number, hasLargeAmount = false): string {
+  const converted = [
+    budgetCount === 0 ? null : budgetCount === 1 ? "your budget limit" : `your ${budgetCount} budget limits`,
+    hasLargeAmount ? "your large-transaction amount" : null,
+  ].filter((part) => part !== null);
+  if (converted.length === 0) {
     return CURRENCY_DESCRIPTION;
   }
-  const limits = budgetCount === 1 ? "your budget limit" : `your ${budgetCount} budget limits`;
-  return `${CURRENCY_DESCRIPTION} Changing it also converts ${limits} at the latest rate.`;
+  return `${CURRENCY_DESCRIPTION} Changing it also converts ${converted.join(" and ")} at the latest rate.`;
 }
 
 // The Profile page's form (unit 1.5): display name and preferred currency, one Save button. Checked on
 // submit, then as the user types (as every FinTrack form). See
 // context/feature-specs/phase-1/1.5-profile-and-preferred-currency.md, UI.
-export function ProfileForm({ initial, budgetCount = 0 }: { initial: ProfileView; budgetCount?: number }) {
+export function ProfileForm({
+  initial,
+  budgetCount = 0,
+  hasLargeAmount = false,
+}: {
+  initial: ProfileView;
+  budgetCount?: number;
+  hasLargeAmount?: boolean;
+}) {
   // What the last save stored; set only on success, and cleared after a few seconds.
   const [saved, setSaved] = useState<ProfileView | null>(null);
 
@@ -89,7 +100,7 @@ export function ProfileForm({ initial, budgetCount = 0 }: { initial: ProfileView
       <FormField
         id="profile-currency"
         label="Preferred currency"
-        description={currencyDescription(budgetCount)}
+        description={currencyDescription(budgetCount, hasLargeAmount)}
         error={errors.preferredCurrency?.message}
       >
         {(control) => (

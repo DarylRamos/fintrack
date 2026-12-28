@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type ActionError, type ActionResult, failure, type FieldErrors, logActionError } from "@/lib/actions/result";
 import { getSignedInUser } from "@/lib/auth/session";
 import * as rules from "@/lib/db/recurring-rules";
+import { alertAfterSave } from "@/lib/notifications/raise";
 import { todayInAppZone } from "@/lib/recurring/today";
 import {
   newRuleSchema,
@@ -62,7 +63,12 @@ async function postIfDueToday(
   }
   try {
     const outcome = await rules.postRuleEntry(userId, rule.id, today);
-    return outcome.result === "added" ? { nextDueOn: outcome.nextDueOn } : undefined;
+    if (outcome.result !== "added") {
+      return undefined;
+    }
+    // Unit 6.3: its alerts, as for an entry saved by hand. Never throws.
+    await alertAfterSave(userId, outcome.entry);
+    return { nextDueOn: outcome.nextDueOn };
   } catch (error) {
     logActionError("recurring", action, error);
     return undefined;

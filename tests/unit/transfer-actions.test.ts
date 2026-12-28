@@ -215,11 +215,12 @@ describe("deleteTransfer", () => {
     expect(logged()).not.toMatch(/Secret|7d444840/);
   });
 
-  test("no action calls the server refresh()", async () => {
+  test("only a delete, which leaves the page, calls the server refresh() (unit 6.2)", async () => {
     const cache = await import("next/cache");
     await createTransfer(valid);
     await updateTransfer(id, valid);
-    await redirectOf(deleteTransfer(id));
     expect(cache.refresh).not.toHaveBeenCalled();
+    await redirectOf(deleteTransfer(id));
+    expect(cache.refresh).toHaveBeenCalledTimes(1);
   });
 });

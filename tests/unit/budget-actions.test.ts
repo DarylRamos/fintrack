@@ -8,6 +8,7 @@ vi.mock("@/lib/db/budgets", () => ({
   updateBudget: vi.fn(),
   deleteBudget: vi.fn(),
 }));
+vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new RedirectMarker(url);

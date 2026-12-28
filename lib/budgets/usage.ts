@@ -53,7 +53,7 @@ export function budgetState(spent: string, limit: string, alertPercent: number):
 }
 
 // Never "100%" on either side of the limit by rounding: 99.6% reads 99%, 100.2% reads 101%.
-function wholePercent(spent: string, limit: string, share: string): string {
+export function wholePercent(spent: string, limit: string, share: string): string {
   const text = percentText(share);
   const side = compareAmounts(spent, limit);
   if (text === "100%" && side < 0) {

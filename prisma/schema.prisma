@@ -18,6 +18,11 @@ model Profile {
   id                String   @id @db.Uuid
   displayName       String?  @map("display_name") @db.VarChar(50)
   preferredCurrency String   @map("preferred_currency") @db.Char(3)
+  // Unit 6.3: which alerts the user gets. The large-transaction amount is always in `preferredCurrency` (changing
+  // that converts it), and those alerts can only be on with an amount (a check in the migration).
+  budgetAlerts      Boolean  @default(true) @map("budget_alerts")
+  significantAlerts Boolean  @default(false) @map("significant_alerts")
+  significantAmount Decimal? @map("significant_amount") @db.Decimal(19, 4)
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -74,6 +79,8 @@ model Transaction {
   tags          TransactionTag[]
   // Unit 2.7: its receipts. Never on a fee (lib/db/attachments.ts refuses one).
   attachments   Attachment[]
+  // Unit 6.2: the alerts about it, deleted with it.
+  notifications Notification[]
 
   // The target of transaction_tags' and attachments' composite foreign keys (redundant with the primary
   // key, but Postgres needs a unique constraint on exactly these columns).
@@ -354,11 +361,63 @@ model Budget {
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  category Category @relation(fields: [categoryId, userId, categoryType], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
+  category      Category       @relation(fields: [categoryId, userId, categoryType], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
+  // Unit 6.2: the alerts about it, deleted with it.
+  notifications Notification[]
 
   // One budget per category (Question B); its leading column also serves reads by user.
   @@unique([userId, categoryId])
-  // The target for unit 6.3's alerts.
+  // The target of the notifications' composite foreign key.
   @@unique([id, userId])
   @@map("budgets")
+}
+
+// What a notification is about (unit 6.2). Unit 6.3 raises them.
+enum NotificationKind {
+  budget_nearing
+  budget_over
+  significant_transaction
+
+  @@map("notification_kind")
+}
+
+// An alert in the notification center (unit 6.2): the facts as they were when it was raised, never rewritten;
+// the words are made when it is shown (lib/notifications/view.ts). It points at a budget or a transaction,
+// never both, and is deleted with it (Question C); each key includes user_id, so an alert can only be about its
+// own user's row. `subject` is the category's name or the transaction's description. Only `readAt` and
+// `deletedAt` ever change. Hand-added in the migration: RLS; the checks notifications_kind_fields,
+// notifications_subject_not_blank, notifications_amount_positive, notifications_limit_amount_range,
+// notifications_currency_format and notifications_budget_month_first_day; and the partial index
+// notifications_unread_idx on user_id (WHERE read_at IS NULL AND deleted_at IS NULL) for the bell's count. See
+// context/feature-specs/phase-6/6.2-notifications-and-notification-center.md.
+model Notification {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String           @map("user_id") @db.Uuid
+  kind            NotificationKind
+  budgetId        String?          @map("budget_id") @db.Uuid
+  transactionId   String?          @map("transaction_id") @db.Uuid
+  subject         String           @db.VarChar(100)
+  // Spent so far (a budget alert) or the transaction's own amount.
+  amount          Decimal          @db.Decimal(19, 4)
+  currency        String           @db.Char(3)
+  // Budget alerts only: the limit at that moment, and the month's first day.
+  limitAmount     Decimal?         @map("limit_amount") @db.Decimal(19, 4)
+  budgetMonth     DateTime?        @map("budget_month") @db.Date
+  // Significant transactions only.
+  transactionType TransactionType? @map("transaction_type")
+  // Null while unread.
+  readAt          DateTime?        @map("read_at") @db.Timestamptz(3)
+  // Set when the user deletes it: hidden everywhere, but kept so unit 6.3 never raises the same alert again.
+  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  budget      Budget?      @relation(fields: [budgetId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+  transaction Transaction? @relation(fields: [transactionId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  // Unit 6.3: each alert is raised once: per budget, kind and month, and per transaction and kind. A null never equals
+  // another, so each key only binds its own kinds. Their first two columns also serve the cascades.
+  @@unique([userId, budgetId, kind, budgetMonth])
+  @@unique([userId, transactionId, kind])
+  @@map("notifications")
 }

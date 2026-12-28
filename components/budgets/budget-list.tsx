@@ -2,11 +2,11 @@ import { Suspense } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth/session";
+import { readBudgetUsages, thisBudgetMonth } from "@/lib/budgets/read";
 import { listBudgets } from "@/lib/db/budgets";
 import { listCategories } from "@/lib/db/categories";
 import { getProfile } from "@/lib/db/profiles";
 
-import { readBudgetUsages, thisBudgetMonth } from "./budget-data";
 import { BudgetListView } from "./budget-list-view";
 import { leftOutText, monthLine } from "./budget-text";
 

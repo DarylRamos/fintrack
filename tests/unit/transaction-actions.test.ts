@@ -14,6 +14,9 @@ vi.mock("@/lib/db/transactions", () => ({
 }));
 // Unit 4.1b: Repeat saves the entry with its recurring rule.
 vi.mock("@/lib/db/recurring-rules", () => ({ createRuleWithFirstEntry: vi.fn() }));
+// Unit 6.3: the alerts a save calls for (raising them is tested in notification-raise.test.ts).
+vi.mock("@/lib/notifications/raise", () => ({ alertAfterSave: vi.fn(), savedEntry: vi.fn((view: { id: string }) => ({ id: view.id })) }));
+vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new RedirectMarker(url);
@@ -31,6 +34,7 @@ import { getSignedInUser } from "@/lib/auth/session";
 import * as rules from "@/lib/db/recurring-rules";
 import * as data from "@/lib/db/transactions";
 import type { TransactionView } from "@/lib/db/transactions";
+import { alertAfterSave } from "@/lib/notifications/raise";
 
 const user = { userId: "1b4e28ba-2fa1-41d2-883f-0016d3cca427", email: "owner@example.com", aal: "aal2" as const };
 const id = "7d444840-9dc0-41c8-8f38-8a7b1e2f4a10";
@@ -84,6 +88,7 @@ beforeEach(() => {
   vi.mocked(data.createTransaction).mockReset().mockResolvedValue(saved);
   vi.mocked(data.updateTransaction).mockReset().mockResolvedValue(saved);
   vi.mocked(data.deleteTransaction).mockReset().mockResolvedValue(true);
+  vi.mocked(alertAfterSave).mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -341,5 +346,27 @@ describe("deleteTransaction", () => {
     });
     expect(logged()).toContain("[transactions] deleteTransaction failed: TypeError (none)");
     expect(logged()).not.toContain("45.00");
+  });
+});
+
+describe("alerts (unit 6.3)", () => {
+  test("an added and an edited entry are checked, for the session's user", async () => {
+    await createTransaction(valid);
+    await updateTransaction(id, valid);
+    expect(vi.mocked(alertAfterSave).mock.calls).toEqual([
+      [user.userId, { id }],
+      [user.userId, { id }],
+    ]);
+  });
+
+  test("a refused, missing or failed save, or a delete, checks nothing", async () => {
+    vi.mocked(data.createTransaction).mockResolvedValue({ error: "category" });
+    await createTransaction(valid);
+    vi.mocked(data.updateTransaction).mockResolvedValue(null);
+    await updateTransaction(id, valid);
+    vi.mocked(data.createTransaction).mockRejectedValue(dbError());
+    await createTransaction(valid);
+    await redirectOf(deleteTransaction(id));
+    expect(alertAfterSave).not.toHaveBeenCalled();
   });
 });

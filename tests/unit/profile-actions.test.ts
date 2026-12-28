@@ -154,6 +154,27 @@ describe("updateProfile", () => {
       });
     });
 
+    test.each([
+      ["amount" as const, "Your large-transaction amount needs one."],
+      ["both" as const, "Your budgets and large-transaction amount need one."],
+    ])("the message says what needs the rate (%s, unit 6.3)", async (needs, message) => {
+      vi.mocked(saveProfile).mockResolvedValue({ error: "no-rate", needs });
+      expect(await updateProfile({ displayName: null, preferredCurrency: "PHP" })).toMatchObject({
+        error: { fieldErrors: { preferredCurrency: [expect.stringContaining(message)] } },
+      });
+    });
+
+    test("a large-transaction amount too large is named (unit 6.3)", async () => {
+      vi.mocked(saveProfile).mockResolvedValue({ error: "too-large", category: null });
+      expect(await updateProfile({ displayName: null, preferredCurrency: "EUR" })).toMatchObject({
+        error: {
+          fieldErrors: {
+            preferredCurrency: ["Can't change the currency: the large-transaction amount would be too large in EUR."],
+          },
+        },
+      });
+    });
+
     test("another tab changed it meanwhile", async () => {
       vi.mocked(saveProfile).mockResolvedValue({ error: "stale" });
       expect(await updateProfile({ displayName: null, preferredCurrency: "EUR" })).toEqual({
