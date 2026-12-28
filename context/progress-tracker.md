@@ -45,7 +45,15 @@ Update this file after every meaningful implementation change.
   211 database tests; Playwright: every test passed over the runs (one test race fixed; see the spec).
   Before UI change 2: Lint, typecheck and build clean; 1,631 unit and 210 database tests; Playwright 212 passed, 35 skipped with
   `--workers=2` (more at once timed out against the development database; see the spec). **Owner's
-  hand checks passed 2026-12-27**; the sample notifications are removed. Committed on `development` 2026-12-27.
+  hand checks passed 2026-12-27**; the sample notifications are removed. Committed on `development` 2026-12-27 (`f11ce6a`), pushed; CI passed.
+- **Unit 6.3, budget and significant-transaction alerts with the notification preferences: spec written 2026-12-27**
+  (`context/feature-specs/phase-6/6.3-budget-and-significant-transaction-alerts.md`): the alert rules on every
+  saved entry and on the daily job's, two switches and the large-transaction amount, one migration.
+  **Questions A to E answered the same day, all as recommended; built on `development` 2026-12-27:** migration
+  `20261226190555_notification_preferences` applied to development only. Lint, typecheck and build clean; 1,672 unit
+  and 227 database tests; Playwright: 215 passed, 36 skipped. **Owner's hand checks passed 2026-12-29**;
+  then, at their request, the Notifications card moved from Profile to Settings (Playwright again: 215 passed, 35 skipped). Committed on `development` 2026-12-29.
+  It reaches production with 6.2 (two migrations, applied before the merge into `main`).
 - **Phase 5 started 2026-12-16:** unit 5.1, dashboard summary metrics
   (`context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`), was approved with the owner's answers
   (A: a period picker, This month, Last month and This year; C: an Investments card reading "No investments
@@ -814,7 +822,9 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
       `context/feature-specs/phase-6/6.2-notifications-and-notification-center.md`: built on `development`
       2026-12-26, hand checks passed and committed 2026-12-27; reaches production with 6.3)
 - [ ] Budget alerts and significant-transaction alerts, with the notification preferences (moved from
-      Phase 1 by unit 1.5: which alerts are on, and the significant-transaction amount)
+      Phase 1 by unit 1.5: which alerts are on, and the significant-transaction amount) (unit 6.3,
+      `context/feature-specs/phase-6/6.3-budget-and-significant-transaction-alerts.md`: built on `development`
+      2026-12-27, hand checks passed and committed 2026-12-29; reaches production with 6.2)
 - [ ] Budget summary on the dashboard
 
 **Phase 7: Goals**
@@ -904,7 +914,8 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
   monthly only**, by calendar month in `Asia/Singapore`. Closed.
 - Phase 6: At what usage does "nearing a budget" begin? Proposed: 80%. **Answered 2026-12-24 (6.1, Question
   D):** each budget's own alert level, 1 to 100%, starting at 80%. Closed.
-- Phase 6: What is the default significant-transaction amount?
+- Phase 6: What is the default significant-transaction amount? **Answered 2026-12-27 (6.3, Question B): none**; those
+  alerts are off until the user enters an amount. Closed.
 - Later (the owner's idea, 2026-12-26, not a question): a notification when the daily job adds a recurring entry. Not in
   6.2 or 6.3 until the owner asks (6.2 spec, Notes).
 - Phase 9: Should investment prices ever come from a price feed? Default: manual entry only.

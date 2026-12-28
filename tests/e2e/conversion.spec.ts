@@ -14,9 +14,8 @@ import { openAddTransaction } from "./transactions-helpers";
 // and deleted afterwards with its history, even if a step fails. Changing the preferred currency is
 // conversion-currency.spec.ts, in its own project after this one.
 //
-// profile.spec.ts switches the shared account's preferred currency to SGD or EUR and back while other
-// files run, so the account here is in a currency that is never the preferred one, and the checks accept
-// any preferred currency.
+// The account here is in a currency that is never the preferred one, and the checks accept any preferred
+// currency.
 
 const CANDIDATES = ["CHF", "NOK", "SEK"];
 

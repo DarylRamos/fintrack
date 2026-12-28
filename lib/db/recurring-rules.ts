@@ -546,7 +546,7 @@ export async function postRuleEntry(userId: string, ruleId: string, today: strin
     }
 
     const date = fromDbDate(rule.nextDueOn);
-    const added = await createScheduledEntry(
+    const entryId = await createScheduledEntry(
       tx,
       userId,
       {
@@ -560,7 +560,7 @@ export async function postRuleEntry(userId: string, ruleId: string, today: strin
       },
       date,
     );
-    const postedCount = rule.postedCount + (added ? 1 : 0);
+    const postedCount = rule.postedCount + (entryId === null ? 0 : 1);
     const nextDueOn = followingDueDate(
       {
         unit: rule.intervalUnit,
@@ -574,6 +574,16 @@ export async function postRuleEntry(userId: string, ruleId: string, today: strin
       where: { id: ruleId, userId },
       data: { postedCount, lastPostedOn: toDbDate(date), nextDueOn: toDbDateOrNull(nextDueOn) },
     });
-    return { result: added ? "added" : "already-added", nextDueOn };
+    if (entryId === null) {
+      return { result: "already-added", nextDueOn };
+    }
+    // Unit 6.3: the entry, for its alerts.
+    const { type, currency, description, categoryId } = rule;
+    const amount = rule.amount.toFixed(isSupportedCurrency(currency) ? currencyDecimals(currency) : 2);
+    return {
+      result: "added",
+      nextDueOn,
+      entry: { id: entryId, type, amount, currency, occurredOn: date, description, categoryId },
+    };
   }, TRANSACTION_OPTIONS);
 }

@@ -358,7 +358,7 @@ export async function createRuleEntry(
 // caller's database transaction (lib/db/recurring-rules.ts's postRuleEntry). The rule's fields, dated the
 // schedule date even when added late, linked for that date; no tags or receipts (4.1a Question F).
 // `ON CONFLICT DO NOTHING` (`skipDuplicates`): when the unique (`recurring_rule_id`, `recurring_on`)
-// already holds this date, nothing is added and it returns false (invariant 8).
+// already holds this date, nothing is added and it returns null (invariant 8); else the new entry's ID.
 export interface ScheduledEntry {
   ruleId: string;
   type: TransactionType;
@@ -375,8 +375,8 @@ export async function createScheduledEntry(
   userId: string,
   entry: ScheduledEntry,
   date: string,
-): Promise<boolean> {
-  const { count } = await tx.transaction.createMany({
+): Promise<string | null> {
+  const [created] = await tx.transaction.createManyAndReturn({
     data: [
       {
         userId,
@@ -392,8 +392,9 @@ export async function createScheduledEntry(
       },
     ],
     skipDuplicates: true,
+    select: { id: true },
   });
-  return count === 1;
+  return created?.id ?? null;
 }
 
 // Unit 4.1b: the rule that added one of the user's transactions, for the entry's page, or null when none

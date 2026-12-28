@@ -18,6 +18,11 @@ model Profile {
   id                String   @id @db.Uuid
   displayName       String?  @map("display_name") @db.VarChar(50)
   preferredCurrency String   @map("preferred_currency") @db.Char(3)
+  // Unit 6.3: which alerts the user gets. The large-transaction amount is always in `preferredCurrency` (changing
+  // that converts it), and those alerts can only be on with an amount (a check in the migration).
+  budgetAlerts      Boolean  @default(true) @map("budget_alerts")
+  significantAlerts Boolean  @default(false) @map("significant_alerts")
+  significantAmount Decimal? @map("significant_amount") @db.Decimal(19, 4)
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -410,7 +415,9 @@ model Notification {
   transaction Transaction? @relation(fields: [transactionId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
 
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
-  @@index([userId, budgetId])
-  @@index([userId, transactionId])
+  // Unit 6.3: each alert is raised once: per budget, kind and month, and per transaction and kind. A null never equals
+  // another, so each key only binds its own kinds. Their first two columns also serve the cascades.
+  @@unique([userId, budgetId, kind, budgetMonth])
+  @@unique([userId, transactionId, kind])
   @@map("notifications")
 }

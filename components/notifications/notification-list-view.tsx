@@ -30,6 +30,8 @@ import {
   MARKED_UNREAD,
   NOTIFICATION_DELETED,
   notificationsHref,
+  SETTINGS_HREF,
+  SETTINGS_LINK,
   unreadText,
   UPDATE_FAILED,
 } from "./notification-text";
@@ -193,6 +195,9 @@ export function NotificationListView({
       {newestAt === null ? (
         <section className="rounded-lg border border-line bg-surface p-4 md:p-6">
           <p className="text-sm text-ink">{EMPTY_NOTIFICATIONS}</p>
+          <Link href={SETTINGS_HREF} className={cn(settingsOutlineButtonClass, "mt-4")}>
+            {SETTINGS_LINK}
+          </Link>
         </section>
       ) : (
         <>

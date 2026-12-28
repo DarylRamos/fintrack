@@ -46,8 +46,8 @@ Source documents: `Functional Design.docx`, `High-level Requirements.docx` and
 
 - Sign-up and log-in with email and password, or Google.
 - Two-factor authentication with an authenticator app.
-- Profile with personal settings, preferred currency and notification
-  preferences.
+- Profile with personal settings and preferred currency.
+- Notification preferences, on the Settings page.
 
 **Dashboard**
 

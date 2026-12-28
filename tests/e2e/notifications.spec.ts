@@ -1,10 +1,16 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, test, type Page } from "@playwright/test";
 
+import { addAccount, deleteAccounts, SAVE_TIMEOUT } from "./accounts-helpers";
 import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
+import { addBudget, addExpense, deleteBudgets, preferredCurrency, visibleStatus } from "./budgets-helpers";
 
-// The header's bell and its panel, and the Notifications page (unit 6.2). The app can't raise an alert until unit
-// 6.3, so the test account has none: opening, marking and deleting are covered end to end there. See
-// context/feature-specs/phase-6/6.2-notifications-and-notification-center.md, Tests.
+// The header's bell and its panel, and the Notifications page (unit 6.2); alerts raised by saving, and their settings
+// on Settings (unit 6.3). The runs share one test account, and other specs' budgets can raise alerts while these run, so
+// no test expects an empty list or an exact count. See
+// context/feature-specs/phase-6/6.2-notifications-and-notification-center.md and
+// 6.3-budget-and-significant-transaction-alerts.md, Tests.
 
 for (const path of ["/api/notifications/unread-count", "/api/notifications/latest"]) {
   test(`${path} needs a session`, async ({ playwright, baseURL }) => {
@@ -18,7 +24,8 @@ for (const path of ["/api/notifications/unread-count", "/api/notifications/lates
 
 test.describe("signed in", () => {
   test.skip(!hasTestAccount, NO_TEST_ACCOUNT);
-  test.use({ storageState: SIGNED_IN_STATE });
+  // A stuck click fails fast, so the step that stuck is reported (not the clean-up's timeout).
+  test.use({ storageState: SIGNED_IN_STATE, actionTimeout: SAVE_TIMEOUT });
 
   const heading = (page: Page) => page.getByRole("heading", { level: 1 }).filter({ visible: true });
   // From md the bell is a button for its panel; on phones a link to the page.
@@ -36,13 +43,14 @@ test.describe("signed in", () => {
       await bell(page, isMobile).click();
       if (!isMobile) {
         const panel = page.getByRole("dialog", { name: "Notifications" });
-        await expect(panel.getByText("No notifications yet.")).toBeVisible();
         await panel.getByRole("link", { name: "View all" }).click();
         await expect(panel).toBeHidden();
       }
       await expect(page).toHaveURL("/notifications");
       await expect(heading(page)).toHaveText("Notifications");
-      await expect(page.getByText("No notifications yet.")).toBeVisible();
+      // Empty, or the filter over the alerts another spec raised.
+      const empty = page.getByRole("link", { name: "Notification settings" });
+      await expect(empty.or(page.getByRole("navigation", { name: "Show" }))).toBeVisible();
       const { scrollWidth, clientWidth } = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
@@ -98,5 +106,98 @@ test.describe("signed in", () => {
       expect(avatarBox.x - (bellBox.x + bellBox.width)).toBeCloseTo(8, 0);
       expect(bellBox.y + bellBox.height).toBeLessThanOrEqual(64);
     }).toPass({ timeout: 5000 });
+  });
+
+  const settings = (page: Page) => page.getByRole("region", { name: "Notifications", exact: true });
+
+  async function saveSettings(page: Page, large: string | null) {
+    await page.goto("/settings#notifications");
+    const toggle = settings(page).getByRole("switch", { name: "Large transactions" });
+    await expect(toggle).toBeVisible();
+    await toggle.setChecked(large !== null);
+    if (large !== null) {
+      await settings(page).getByLabel("Amount").fill(large);
+    }
+    await settings(page).getByRole("button", { name: "Save" }).click();
+    await expect(settings(page).getByRole("status")).toHaveText("Saved", { timeout: SAVE_TIMEOUT });
+  }
+
+  test("the settings card fits, and its amount shows only while large transactions are on", async ({ page }) => {
+    await page.goto("/settings");
+    const toggle = settings(page).getByRole("switch", { name: "Large transactions" });
+    const amount = settings(page).getByLabel("Amount");
+    await expect(settings(page).getByRole("switch", { name: "Budget alerts" })).toBeVisible();
+    // Nothing is saved here.
+    await toggle.setChecked(true);
+    await amount.fill("");
+    await settings(page).getByRole("button", { name: "Save" }).click();
+    await expect(settings(page).getByText("Enter an amount.")).toBeVisible();
+    await toggle.setChecked(false);
+    await expect(amount).toHaveCount(0);
+    const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(scrolls).toBe(false);
+  });
+
+  test("saving raises budget and large-transaction alerts; one is opened, marked and deleted", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Saves at desktop width only; the runs share one account");
+    test.setTimeout(300_000);
+    // A starter category no other spec uses, and amounts far above theirs.
+    const category = "Personal care";
+    const accounts = "E2S [0-9a-f]{8} ";
+    await deleteBudgets(page, [category]);
+    await deleteAccounts(page, accounts);
+    const prefix = `E2S ${randomUUID().slice(0, 8)}`;
+    const cash = `${prefix} Cash`;
+    const large = `Large expense: ${prefix} laptop`;
+    const row = (title: string) => page.getByRole("main").getByRole("listitem").filter({ hasText: title });
+
+    try {
+      const currency = await preferredCurrency(page);
+      await addAccount(page, { name: cash, currency, openingBalance: "0" });
+      await saveSettings(page, "90,000");
+      await page.reload();
+      await expect(settings(page).getByRole("switch", { name: "Large transactions" })).toBeChecked();
+      await expect(settings(page).getByLabel("Amount")).toHaveValue(/^90000(\.00)?$/);
+      await addBudget(page, category, "100000");
+
+      // 85% of the limit, and under the large amount: nearing only, in the bell without a reload.
+      await addExpense(page, cash, currency, "85000", `${prefix} soap`, category);
+      await expect(bell(page, false)).toHaveAccessibleName(/unread/);
+      await bell(page, false).click();
+      const panel = page.getByRole("dialog", { name: "Notifications" });
+      const nearing = panel.getByRole("listitem").filter({ hasText: `${category} is nearing its limit` });
+      await expect(nearing).toContainText("85%");
+      await page.keyboard.press("Escape");
+
+      // Past both: over budget and large. The large one opens its transaction and is read.
+      await addExpense(page, cash, currency, "95000", `${prefix} laptop`, category);
+      await page.goto("/notifications");
+      await expect(row(`${category} is over budget`)).toContainText("180%");
+      await expect(row(`${prefix} soap`)).toHaveCount(0);
+      await page.getByRole("link", { name: new RegExp(`^${large} ?, unread$`) }).click();
+      await expect(heading(page)).toHaveText(`${prefix} laptop`);
+      await page.goto("/notifications?show=read");
+      await expect(row(large)).toBeVisible();
+
+      // Marked as unread, it leaves Read; then it is deleted for good.
+      await row(large).getByRole("button", { name: "Mark as unread" }).click();
+      await expect(visibleStatus(page)).toHaveText("Marked as unread.");
+      await page.goto("/notifications?show=unread");
+      await row(large).getByRole("button", { name: "Delete" }).click();
+      await expect(visibleStatus(page)).toHaveText("Notification deleted.");
+      await page.reload();
+      await expect(row(`${category} is over budget`)).toBeVisible();
+      await expect(row(large)).toHaveCount(0);
+
+      // The budget takes its alerts with it.
+      await deleteBudgets(page, [category]);
+      await page.goto("/notifications");
+      await expect(page.getByRole("link", { name: "Notification settings" }).or(page.getByRole("navigation", { name: "Show" }))).toBeVisible();
+      await expect(row(category)).toHaveCount(0);
+    } finally {
+      await saveSettings(page, null);
+      await deleteBudgets(page, [category]);
+      await deleteAccounts(page, accounts);
+    }
   });
 });

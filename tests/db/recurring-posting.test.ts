@@ -124,7 +124,20 @@ describe("postRuleEntry adds one date", () => {
     const created = await createRule(userId, rule(accountId, { categoryId: category.id, description: "Rent 4.2" }));
 
     // Posted late (on 3 Feb), it is still dated 31 Jan.
-    expect(await postRuleEntry(userId, created.id, "2027-02-03")).toEqual({ result: "added", nextDueOn: "2027-02-28" });
+    expect(await postRuleEntry(userId, created.id, "2027-02-03")).toEqual({
+      result: "added",
+      nextDueOn: "2027-02-28",
+      // Unit 6.3: the entry, for its alerts.
+      entry: {
+        id: expect.any(String),
+        type: "expense",
+        amount: "1800.00",
+        currency: "SGD",
+        occurredOn: "2027-01-31",
+        description: "Rent 4.2",
+        categoryId: category.id,
+      },
+    });
     expect(await entriesOf(created.id)).toEqual([
       {
         user_id: userId,
@@ -160,7 +173,7 @@ describe("postRuleEntry adds one date", () => {
 
     const once = await createRule(userId, rule(accountId, { endsKind: "after", endsAfter: 1 }));
     expect(await postAll(userId, once.id, "2027-06-30")).toEqual([
-      { result: "added", nextDueOn: null },
+      { result: "added", nextDueOn: null, entry: expect.any(Object) },
       { result: "not-due" },
     ]);
     expect(await ruleOf(userId, once.id)).toMatchObject({ postedCount: 1, nextDueOn: null, status: "ended" });

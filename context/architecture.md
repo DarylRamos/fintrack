@@ -279,7 +279,8 @@ Resend.
   `FxProviderError`'s kind and status). `maxDuration` is 60.
 - `app/api/cron/recurring` (unit 4.2) — `POST`, run by the `recurring` schedule. It runs
   `lib/recurring/posting.ts` with `lib/db/recurring-rules.ts`'s `listDueRules` and `postRuleEntry`, and
-  answers `200` with `{ today, rules, added, alreadyAdded, paused, failed, more }` (counts only). Any rule
+  answers `200` with `{ today, rules, added, alreadyAdded, paused, failed, alerts, alertsFailed, more }` (counts only;
+  failed alerts are logged by error name and leave the run a `200`, unit 6.3). Any rule
   that failed makes it `500 RECURRING_POSTING_FAILED` with the same counts (so Vercel's run history shows
   it); listing the due rules failing is `503 DATABASE_UNAVAILABLE`. One log line per run: the counts, and
   on failure the error names. Never a user ID, rule ID, amount or description. `maxDuration` is 60.
@@ -353,7 +354,7 @@ Resend.
 - `components/budgets` (unit 6.1) — The Budgets page (`budget-list.tsx`, a Server Component behind Suspense,
   and `budget-list-view.tsx`), a row (`budget-row.tsx`), a budget's page (`budget-details.tsx`,
   `budget-details-view.tsx`), the form (`budget-form.tsx`), the delete dialog (`delete-budget.tsx`), the bar
-  (`usage-bar.tsx`), the month's read (`budget-data.ts`, server-only: `sumByCategory` for the month's expenses,
+  (`usage-bar.tsx`), the month's read (`lib/budgets/read.ts`, server-only; shared with the alerts since unit 6.3: `sumByCategory` for the month's expenses,
   then `buildBudgetUsages`) and the wording (`budget-text.ts`). Server Actions in `app/(app)/budgets/actions.ts`.
   Client files get text and drawing numbers only; they never import `lib/budgets/usage.ts`.
 - **Preferred currency and budgets (unit 6.1, Question C):** a limit is always in the preferred currency.
@@ -362,13 +363,24 @@ Resend.
   (`FOR UPDATE`), refuses if the stored currency is no longer the one the action read (`stale`), converts every
   limit (`convertBudgetLimits`: one `UPDATE … FROM unnest`, filtered by user and old currency) and saves the
   profile, all in one database transaction. No rate (`no-rate`) or a limit that would reach 10^12 (`too-large`)
-  saves nothing. Alert levels don't change; transactions never do.
-- `lib/notifications` — `view.ts` (unit 6.2, pure): a stored notification's title, detail and address. Unit 6.3
-  adds when alerts are raised.
+  saves nothing. Alert levels don't change; transactions never do. The large-transaction amount (unit 6.3) is
+  converted with the limits, by the same rule: it is worked out before the limits are written, so a refusal has
+  written nothing.
+- `lib/notifications` — `view.ts` (unit 6.2, pure): a stored notification's title, detail and address. `rules.ts`
+  (unit 6.3, pure): when a saved entry calls for an alert. `raise.ts` (unit 6.3, server-only): `raiseAlerts`, the one
+  way alerts are raised, and `alertAfterSave`, which the Server Actions await after a save.
+- **Raising alerts (unit 6.3):** after an entry is saved, never inside its database transaction, so an alert can't fail
+  a save; a failure is logged by name. Covered: adding or editing a transaction, Repeat's first entry, a recurring
+  rule's entry added today, and the daily job (after each rule's dates; the run counts `alerts` and `alertsFailed`).
+  Not transfers, their fees or deletes. A budget is checked only for an expense dated this month in the app's zone, with
+  the Budgets page's own figures: `budget_nearing` and `budget_over` once each per budget and month, only `over` when
+  past the limit. A large transaction is above the user's amount, in the preferred currency at its date's rate, once
+  ever. No usable rate raises nothing.
 - `lib/db/notifications.ts` (unit 6.2) — The only code that touches `notifications`: `listNotifications` (50 a page,
   newest first; all, unread or read), `latestNotifications` (the panel's five, unread first), `countUnread`, `markRead`, `markUnread`, `markAllRead` (up to the newest one shown) and
-  `deleteNotification`. Every query filters by `userId` and leaves out deleted ones. It has no create function until
-  unit 6.3.
+  `deleteNotification`. Every query filters by `userId` and leaves out deleted ones, except
+  `raisedBudgetKinds` (unit 6.3), which counts them. `createNotification` (unit 6.3) writes one alert and says whether
+  it was new: a duplicate (the unique keys) or a budget or transaction gone meanwhile (the foreign keys) writes nothing.
 - `components/notifications`, `app/(app)/notifications` (unit 6.2) — The Notifications page (list, row with its menu,
   wording, Server Actions) and the header's bell (`notification-bell.tsx`) with its desktop panel
   (`notification-panel.tsx`), which reads the newest five each time it opens.
@@ -450,9 +462,12 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
   foreign key, and account deletion removes app data in application code.
 - **`profiles` (unit 1.5):** one row per user, keyed by the auth user's ID, so `id` is its owner column
   (every other user-owned table has a separate `user_id`). Columns: `display_name` (`varchar(50)`, null
-  for no name, never blank), `preferred_currency` (`char(3)`, upper case), `created_at`, `updated_at`.
+  for no name, never blank), `preferred_currency` (`char(3)`, upper case), `created_at`, `updated_at`, and
+  since unit 6.3 the notification preferences: `budget_alerts` (default true), `significant_alerts` (default
+  false) and `significant_amount` (`numeric(19, 4)`, null until set, always in `preferred_currency`). Checks:
+  `profiles_significant_amount_range` and `profiles_significant_alerts_need_amount` (on only with an amount).
   The row is created on the first save (an `upsert`); reading a user with no row returns the defaults
-  (no name, USD) and writes nothing. So every way an account comes to exist (email, Google, the Supabase
+  (no name, USD, budget alerts only) and writes nothing. So every way an account comes to exist (email, Google, the Supabase
   dashboard) works with no trigger on `auth.users`. Which currency codes are allowed is the app's list,
   not the database's; the table only checks the format. The account menu reads the name on every app
   page; if that read fails it falls back to the email, so the shell never errors because of it.
@@ -622,8 +637,10 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
     `notifications_amount_positive`, `notifications_limit_amount_range`, `notifications_currency_format`,
     `notifications_budget_month_first_day`. RLS on, no policies. The partial index `notifications_unread_idx` serves
     the bell's count.
+  - **Once each (unit 6.3):** unique (`user_id`, `budget_id`, `kind`, `budget_month`) and (`user_id`,
+    `transaction_id`, `kind`), so two saves or two job runs at once give one alert. They also serve the cascades.
   - **Rules:** only `read_at` and `deleted_at` change. A user's delete sets `deleted_at`, which hides the row
-    everywhere but keeps it, so unit 6.3 never raises the same alert again.
+    everywhere but keeps it, so the same alert is never raised again.
 - **`fx_rates` (unit 3.2):** shared reference data with no owner and no `user_id`. These are the European
   Central Bank's daily reference rates, "1 `base` = `rate` `quote`", EUR-based only.
   - **Columns:** `base` and `quote` (`char(3)`), `rate_date` (`date`, the publication's own date), `rate`

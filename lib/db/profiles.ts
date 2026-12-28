@@ -1,9 +1,12 @@
 import "server-only";
 
-import { DEFAULT_CURRENCY, isSupportedCurrency, type CurrencyCode } from "@/lib/money/currencies";
+import { type ConvertedLimit, convertLimit } from "@/lib/budgets/limits";
+import { currencyDecimals, DEFAULT_CURRENCY, isSupportedCurrency, type CurrencyCode } from "@/lib/money/currencies";
+import type { NotificationPreferencesValues } from "@/lib/validation/notification-preferences";
 
 import { convertBudgetLimits, type LimitRates } from "./budgets";
 import { db, type TxClient } from "./client";
+import type { Prisma } from "./generated/prisma/client";
 
 // The only code that touches the `profiles` table (unit 1.5). The key is the Supabase auth user's ID,
 // so `id` is the owner column: every query filters on it, and `userId` always comes from the verified
@@ -21,9 +24,13 @@ export interface ProfileView {
 }
 
 // Nothing was saved: the preferred currency changed in another tab since the caller read it ("stale"), the user
-// has budgets and there is no usable rate between the two currencies ("no-rate"), or a budget's converted limit
-// would be too large to store ("too-large", naming its category).
-export type ProfileRefused = { error: "stale" } | { error: "no-rate" } | { error: "too-large"; category: string };
+// has budgets or a large-transaction amount (unit 6.3; `needs` says when that amount is what needs it) and there is
+// no usable rate between the two currencies ("no-rate"), or a converted figure would be too large to store
+// ("too-large", naming the budget's category, or null for the large-transaction amount).
+export type ProfileRefused =
+  | { error: "stale" }
+  | { error: "no-rate"; needs?: "amount" | "both" }
+  | { error: "too-large"; category: string | null };
 
 function toCurrency(code: string | null | undefined): CurrencyCode {
   // A code no longer in the list (only if the list shrinks) reads as the default, so the form never
@@ -72,10 +79,28 @@ export interface CurrencyChange {
   rates: LimitRates | null;
 }
 
+// The large-transaction amount in the new currency (the budget limits' own rule), or null when none is set.
+async function convertedAmount(
+  tx: TxClient,
+  userId: string,
+  from: CurrencyCode,
+  to: CurrencyCode,
+  rates: LimitRates | null,
+): Promise<ConvertedLimit | "no-rate" | null> {
+  const row = await tx.profile.findUnique({ where: { id: userId }, select: { significantAmount: true } });
+  const amount = row?.significantAmount ?? null;
+  if (amount === null) {
+    return null;
+  }
+  return rates === null
+    ? "no-rate"
+    : convertLimit(amount.toFixed(currencyDecimals(from)), rates.fromRate, rates.toRate, to);
+}
+
 // Creates the row on the first save, updates it afterwards. Returns what was saved. When the preferred currency
-// changes, every budget limit is converted in the same database transaction (unit 6.1); without `change`
-// (tests, older callers) the stored currency is taken as expected and there are no rates, so a currency change
-// is refused only for a user with budgets.
+// changes, every budget limit (unit 6.1) and the large-transaction amount (unit 6.3) are converted in the same
+// database transaction; without `change` (tests, older callers) the stored currency is taken as expected and there
+// are no rates, so a currency change is refused only for a user with either.
 export async function saveProfile(
   userId: string,
   input: ProfileView,
@@ -87,14 +112,78 @@ export async function saveProfile(
     if (change && current !== change.expectedCurrency) {
       return { error: "stale" };
     }
+    let significantAmount: string | undefined;
     if (input.preferredCurrency !== current) {
-      const converted = await convertBudgetLimits(tx, userId, current, input.preferredCurrency, change?.rates ?? null);
-      if ("error" in converted) {
-        // Nothing has been written yet but the defaults row, which reads the same as no row.
-        return converted;
+      const rates = change?.rates ?? null;
+      // The amount is worked out before the limits are written, so a refusal has written nothing but the defaults
+      // row, which reads the same as no row.
+      const amount = await convertedAmount(tx, userId, current, input.preferredCurrency, rates);
+      if (amount !== null && amount !== "no-rate" && !amount.ok) {
+        return { error: "too-large", category: null };
       }
+      const limits = await convertBudgetLimits(tx, userId, current, input.preferredCurrency, rates);
+      if ("error" in limits) {
+        return limits.error === "no-rate" && amount === "no-rate" ? { error: "no-rate", needs: "both" } : limits;
+      }
+      if (amount === "no-rate") {
+        return { error: "no-rate", needs: "amount" };
+      }
+      significantAmount = amount?.amount;
     }
-    const row = await tx.profile.update({ where: { id: userId }, data, select: viewFields });
+    const row = await tx.profile.update({ where: { id: userId }, data: { ...data, significantAmount }, select: viewFields });
     return toView(row);
+  }, TRANSACTION_OPTIONS);
+}
+
+// Unit 6.3: which alerts the user gets. The amount is always in the preferred currency.
+export interface NotificationPreferences {
+  currency: CurrencyCode;
+  budgetAlerts: boolean;
+  significantAlerts: boolean;
+  // Canonical (unit 2.1), kept while the alerts are off; null when never set.
+  significantAmount: string | null;
+}
+
+const preferenceFields = {
+  preferredCurrency: true,
+  budgetAlerts: true,
+  significantAlerts: true,
+  significantAmount: true,
+} as const satisfies Prisma.ProfileSelect;
+
+function toPreferences(row: Prisma.ProfileGetPayload<{ select: typeof preferenceFields }> | null): NotificationPreferences {
+  const currency = toCurrency(row?.preferredCurrency);
+  return {
+    currency,
+    // The columns' defaults, for a user with no row yet.
+    budgetAlerts: row?.budgetAlerts ?? true,
+    significantAlerts: row?.significantAlerts ?? false,
+    significantAmount: row?.significantAmount?.toFixed(currencyDecimals(currency)) ?? null,
+  };
+}
+
+export async function getNotificationPreferences(userId: string): Promise<NotificationPreferences> {
+  return toPreferences(await db.profile.findUnique({ where: { id: userId }, select: preferenceFields }));
+}
+
+// Saves them, under the lock a currency change takes: refused ("currency") when the amount was entered in a currency
+// that is no longer the preferred one. With the large-transaction alerts off, the stored amount stays as it was.
+export async function saveNotificationPreferences(
+  userId: string,
+  values: NotificationPreferencesValues,
+): Promise<NotificationPreferences | { error: "currency" }> {
+  return db.$transaction(async (tx): Promise<NotificationPreferences | { error: "currency" }> => {
+    if ((await lockPreferredCurrency(tx, userId, "update")) !== values.currency) {
+      return { error: "currency" };
+    }
+    const { budgetAlerts, significantAlerts } = values;
+    const significantAmount = significantAlerts ? values.amount : undefined;
+    return toPreferences(
+      await tx.profile.update({
+        where: { id: userId },
+        data: { budgetAlerts, significantAlerts, significantAmount },
+        select: preferenceFields,
+      }),
+    );
   }, TRANSACTION_OPTIONS);
 }

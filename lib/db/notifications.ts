@@ -1,6 +1,7 @@
 import "server-only";
 
 import { currencyDecimals, isSupportedCurrency } from "@/lib/money/currencies";
+import type { BudgetAlertKind } from "@/lib/notifications/rules";
 import type { NotificationFilter } from "@/lib/validation/notification";
 
 import { db } from "./client";
@@ -9,7 +10,7 @@ import type { Prisma } from "./generated/prisma/client";
 // The only code that touches the `notifications` table (unit 6.2). Every query filters on `userId`, which always
 // comes from the verified session, never from input (invariant 3), so another user's notification behaves like a
 // missing one. One the user deleted (`deleted_at`) is left out of everything here; its row stays so unit 6.3 never
-// raises the same alert again. Nothing here creates one: unit 6.3 adds that with its first caller. Returns plain
+// raises the same alert again. Only lib/notifications/raise.ts creates them (unit 6.3). Returns plain
 // strings, never Prisma objects. Not cached (invariant 9). See
 // context/feature-specs/phase-6/6.2-notifications-and-notification-center.md, Modules.
 
@@ -202,4 +203,55 @@ export async function deleteNotification(userId: string, id: string): Promise<bo
     data: { deletedAt: new Date() },
   });
   return count > 0;
+}
+
+// Unit 6.3: an alert to write, its facts as they are now. `monthStart` is the budget month's first day (YYYY-MM-DD).
+export type NewNotification = { subject: string; amount: string; currency: string } & (
+  | { kind: BudgetAlertKind; budgetId: string; limit: string; monthStart: string }
+  | { kind: "significant_transaction"; transactionId: string; type: "income" | "expense" }
+);
+
+// Which budget alerts were already raised for these budgets in one month, deleted ones included.
+export async function raisedBudgetKinds(
+  userId: string,
+  budgetIds: readonly string[],
+  monthStart: string,
+): Promise<Map<string, Set<BudgetAlertKind>>> {
+  const rows = await db.notification.findMany({
+    where: { userId, budgetId: { in: [...budgetIds] }, budgetMonth: new Date(`${monthStart}T00:00:00.000Z`) },
+    select: { budgetId: true, kind: true },
+  });
+  const raised = new Map<string, Set<BudgetAlertKind>>();
+  for (const { budgetId, kind } of rows) {
+    if (budgetId !== null && kind !== "significant_transaction") {
+      raised.set(budgetId, (raised.get(budgetId) ?? new Set()).add(kind));
+    }
+  }
+  return raised;
+}
+
+// Writes one alert. False when nothing was written: it was raised before (the unique keys, so two saves at once give
+// one), or its budget or transaction is gone or someone else's (the composite foreign keys).
+export async function createNotification(userId: string, alert: NewNotification): Promise<boolean> {
+  const { kind, subject, amount, currency } = alert;
+  const about =
+    alert.kind === "significant_transaction"
+      ? { transactionId: alert.transactionId, transactionType: alert.type }
+      : {
+          budgetId: alert.budgetId,
+          limitAmount: alert.limit,
+          budgetMonth: new Date(`${alert.monthStart}T00:00:00.000Z`),
+        };
+  try {
+    const { count } = await db.notification.createMany({
+      data: [{ userId, kind, subject, amount, currency, ...about }],
+      skipDuplicates: true,
+    });
+    return count === 1;
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === "P2003") {
+      return false;
+    }
+    throw error;
+  }
 }

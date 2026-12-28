@@ -140,6 +140,11 @@ async function addExpense(userId: string, accountId: string): Promise<string> {
   return ok(created).id;
 }
 
+// A budget's nth month: unit 6.3's key allows each kind once per budget and month.
+function month(n: number): Partial<Raw> {
+  return { budget_month: `${2000 + Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}-01` };
+}
+
 async function ids(userId: string): Promise<string[]> {
   return (await listNotifications(userId, 1)).items.map((item) => item.id);
 }
@@ -206,7 +211,7 @@ describe("the list and the count", () => {
     const { userId, budgetId } = await newUser();
     const count = NOTIFICATIONS_PAGE_SIZE + 5;
     for (let index = 0; index < count; index += 1) {
-      await insert(userId, aboutBudget(budgetId));
+      await insert(userId, aboutBudget(budgetId, month(index)));
     }
     const one = await listNotifications(userId, 1);
     const two = await listNotifications(userId, 2);
@@ -224,7 +229,7 @@ describe("the list and the count", () => {
     const { userId, budgetId } = await newUser();
     const made: string[] = [];
     for (let day = 10; day < 17; day += 1) {
-      made.push(await insert(userId, aboutBudget(budgetId, { created_at: `2026-12-${day}T00:00:00.000Z` })));
+      made.push(await insert(userId, aboutBudget(budgetId, { ...month(day), created_at: `2026-12-${day}T00:00:00.000Z` })));
     }
     // Read: all but the 11th and the 13th.
     for (const index of [0, 2, 4, 5, 6]) {
@@ -268,9 +273,9 @@ describe("marking and deleting", () => {
   test("mark all leaves one raised since the page was rendered unread", async () => {
     const { userId, budgetId } = await newUser();
     await insert(userId, aboutBudget(budgetId));
-    await insert(userId, aboutBudget(budgetId, { created_at: "2026-12-12T00:00:00.000Z" }));
+    await insert(userId, aboutBudget(budgetId, { ...month(1), created_at: "2026-12-12T00:00:00.000Z" }));
     const { newestAt } = await listNotifications(userId, 1);
-    const later = await insert(userId, aboutBudget(budgetId, { created_at: "2026-12-12T00:00:00.001Z" }));
+    const later = await insert(userId, aboutBudget(budgetId, { ...month(2), created_at: "2026-12-12T00:00:00.001Z" }));
     await markAllRead(userId, newestAt!);
     expect(await countUnread(userId)).toBe(1);
     expect((await listNotifications(userId, 1)).items.filter((item) => !item.read).map((item) => item.id)).toEqual([later]);
@@ -279,7 +284,7 @@ describe("marking and deleting", () => {
   test("a deleted one is gone everywhere and can't be marked, but its row stays", async () => {
     const { userId, budgetId } = await newUser();
     const id = await insert(userId, aboutBudget(budgetId));
-    const kept = await insert(userId, aboutBudget(budgetId));
+    const kept = await insert(userId, aboutBudget(budgetId, month(1)));
     expect(await deleteNotification(userId, id)).toBe(true);
     expect(await ids(userId)).toEqual([kept]);
     expect(await countUnread(userId)).toBe(1);

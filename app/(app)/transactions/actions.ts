@@ -10,6 +10,7 @@ import { removeLeftoverFiles } from "@/lib/attachments/cleanup";
 import { getSignedInUser } from "@/lib/auth/session";
 import * as rules from "@/lib/db/recurring-rules";
 import * as transactions from "@/lib/db/transactions";
+import { alertAfterSave, savedEntry } from "@/lib/notifications/raise";
 import { describeScheduleShort } from "@/lib/recurring/schedule";
 import { todayInAppZone } from "@/lib/recurring/today";
 import { newTransactionSchema, RULES_MAX } from "@/lib/validation/recurring";
@@ -81,6 +82,8 @@ export async function createTransaction(input: unknown): Promise<SaveTransaction
   if ("error" in created) {
     return linkRefused(created);
   }
+  // Unit 6.3: the budget and large-transaction alerts it calls for. Never fails the save.
+  await alertAfterSave(user.userId, savedEntry(created));
   return { data: { id: created.id } };
 }
 
@@ -110,6 +113,7 @@ async function createRepeating(
         return transactionFailure("SAVE_FAILED");
     }
   }
+  await alertAfterSave(userId, savedEntry(created.transaction));
   const { unit, count, startsOn } = created.rule;
   const repeats = describeScheduleShort({ unit, count, startsOn });
   return { data: { id: created.transaction.id, repeats: repeats.charAt(0).toLowerCase() + repeats.slice(1) } };
@@ -142,6 +146,7 @@ export async function updateTransaction(id: unknown, input: unknown): Promise<Sa
   if ("error" in updated) {
     return linkRefused(updated);
   }
+  await alertAfterSave(user.userId, savedEntry(updated));
   return { data: { id: updated.id } };
 }
 

@@ -330,7 +330,8 @@
   match a kept page uses `.filter({ visible: true })`, and form fields are found inside their dialog.
   Element IDs must stay unique across pages that can be kept together (owner's UI change of 2026-11-29).
 - Signed-in Playwright tests that need accounts use `tests/e2e/accounts-helpers.ts`; each spec file names
-  its accounts with its own prefix ("E2E", "E2A", "E2N" in `navigation.spec.ts`, "E2X" for transfers, "E2H"
+  its accounts with its own prefix ("E2E", "E2A", "E2N" in `navigation.spec.ts`, "E2S" in
+  `notifications.spec.ts`, "E2X" for transfers, "E2H"
   for the history, "E2R" for receipts, "E2U" for recurring rules), because files run in
   parallel on the one test account and a clean-up must never touch another file's data (unit 2.4).
 - In Playwright, `page.goBack()` stands in for the phone's back gesture. A test that saves runs in the
@@ -347,9 +348,9 @@
   builds a Storage client from the browser's own session cookie, to prove what Storage itself refuses.
 - Tests import `describe`, `test` and `expect` from `vitest` explicitly, with no globals.
 - Conversion tests use `tests/unit/fx-rate-lookup-fake.ts`, an in-memory `RateLookup` (unit 3.3). The
-  Playwright test that changes the preferred currency (`conversion-currency.spec.ts`) runs in its own
-  project after the desktop and phone runs, and the 2FA flow after it: every spec shares the test account's
-  preferred currency. Other specs that need a foreign currency use one `profile.spec.ts` never picks.
+  Playwright tests that change the preferred currency (`profile-currency.spec.ts`, then
+  `conversion-currency.spec.ts`) each run in their own project after the desktop and phone runs, and the 2FA
+  flow after them: every spec shares the test account's preferred currency.
 - No test in the repository calls a real external provider (unit 3.1, Question E). Provider tests replay
   recorded answers (`tests/unit/fixtures/frankfurter/`, public reference rates) through an injected
   `fetch` (`createFrankfurterProvider({ fetch })`).
@@ -418,16 +419,20 @@
   Its figures come only from `sumHistory` and `convertHistoryTotals`, so the dashboard and the Transactions
   page can't disagree. Its months and years (revision 1) are worked out on `YYYY-MM-DD` strings, never with
   the local time zone.
-- `components/budgets/` — The Budgets page, a budget's page, the form, the delete dialog, the usage bar, the
-  month's server read (`budget-data.ts`) and the wording (unit 6.1). Server Actions in
+- `components/budgets/` — The Budgets page, a budget's page, the form, the delete dialog, the usage bar
+  and the wording (unit 6.1). Server Actions in
   `app/(app)/budgets/actions.ts`.
 - `lib/budgets/` — A budget's month, state, percentage and fill (`usage.ts`), limit conversion
-  (`limits.ts`) and usage from the month's sums (`build.ts`), unit 6.1; pure. The alert level's bounds live
+  (`limits.ts`) and usage from the month's sums (`build.ts`), unit 6.1; pure. The month's server read is
+  `read.ts` (server-only). The alert level's bounds live
   in `lib/validation/budget.ts` so the client form doesn't import `usage.ts`.
 - `components/notifications/` — The Notifications page, its rows and wording, the header's bell, its desktop panel
   and its check on returning to the tab (`unread-check.ts`), unit 6.2. The panel is a popover, not a dialog, so it
   takes no history entry (no `useCloseOnBack`); a page change closes it. A row's text comes finished from `lib/notifications/view.ts` on
   the server; client files never import it, except its types.
+- `lib/notifications/` — A notification's wording (`view.ts`, unit 6.2), the alert rules (`rules.ts`, pure) and raising
+  them (`raise.ts`, server-only), unit 6.3. Code that saves an income or expense calls `alertAfterSave` after the save;
+  nothing else creates a notification.
 - `components/pager/` — Previous and Next for a paged list (`pager.tsx`), shared by the history and Notifications.
 - `components/status-page/` — The 404 and error pages' shared layout (`StatusPage`) and error content
   (`ErrorStatus`).

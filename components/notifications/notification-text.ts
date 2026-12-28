@@ -6,6 +6,9 @@ import type { NotificationFilter } from "@/lib/validation/notification";
 
 export const EMPTY_NOTIFICATIONS =
   "No notifications yet. Alerts about your budgets and large transactions will appear here.";
+// Unit 6.3: the empty page's link to the Settings page's card.
+export const SETTINGS_LINK = "Notification settings";
+export const SETTINGS_HREF = "/settings#notifications";
 export const ALL_MARKED_READ = "All notifications marked as read.";
 export const NOTIFICATION_DELETED = "Notification deleted.";
 // Only when the change takes the row out of the filtered list.

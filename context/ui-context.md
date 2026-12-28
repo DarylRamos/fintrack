@@ -333,6 +333,15 @@ Owner's UI change of 2026-12-01. Every dialog keeps its ✕ (top right) on every
 - **Turn-off dialog:** shadcn `Dialog` (`rounded-xl`) with title "Turn off two-factor authentication?",
   one line, the **Code** field, **Cancel** (outline) and **Turn off** (destructive), right-aligned from
   `sm` up.
+- **Notifications** (unit 6.3, `#notifications`): a second card with its own **Save**, behaving as the Profile page's form
+  (owner's choice, 2026-12-29: moved here from Profile).
+  Two rows, each a label and a muted `text-xs` helper with a `Switch` at the right: **Budget alerts** ("When spending
+  reaches a budget's alert level or goes over its limit.", on by default) and **Large transactions** ("When an income
+  or expense is above an amount you choose.", off by default). While the second is on, an **Amount** field with the
+  preferred currency as its suffix ("In your preferred currency, SGD. Other currencies are converted at the entry's
+  date."). With an amount set, Profile's currency helper names it among what a change converts.
+- **Switch** (shadcn): 32 by 18px in a 44px target; `--action-primary` when on, `--text-muted` when off, because the
+  generated off track is too faint to see (about 1.2:1).
 
 ### Profile
 
@@ -640,7 +649,7 @@ Unit 6.2. The user's alerts, newest first, opened from the bell; not in the side
   the outline **Mark all as read** (`CheckCheck`, only when something is unread); one card of rows with thin
   dividers, always newest first; 50 a page with the history's pager, which keeps the filter. A filter with no match
   says "No unread notifications." or "No read notifications." in the card. Empty (no filter shown): "No notifications yet. Alerts about your budgets and large
-  transactions will appear here."
+  transactions will appear here.", with the outline link **Notification settings** to the card on Settings (unit 6.3).
 - **Row** (at least 64px): the icon in a `size-8` `--bg-muted` tile, the title (a link stretched over the row), then
   the detail and the time in muted `text-xs`. Text wraps, never truncates. Unread: the whole row highlighted
   (`--bg-muted`, its icon tile `--bg-surface`), a `font-medium` title, a `size-2` `--action-primary` dot, and "unread"
