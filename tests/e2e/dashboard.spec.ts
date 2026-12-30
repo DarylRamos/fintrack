@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { addAccount, deleteAccounts, SAVE_TIMEOUT } from "./accounts-helpers";
 import { hasTestAccount, NO_TEST_ACCOUNT, SIGNED_IN_STATE } from "./auth-state";
+import { addBudget, budgetLink, deleteBudgets, openBudgets } from "./budgets-helpers";
 import { openAddTransaction } from "./transactions-helpers";
 
 // The dashboard's summary (unit 5.1 and its revision 1): the Month, Year and All time tabs with their dropdowns,
@@ -283,18 +284,39 @@ test.describe("signed in, the breakdown", () => {
       });
       await expect(breakdown.getByRole("region", { name: "Income", exact: true })).toBeVisible();
 
-      // The categories are lists, not charts (owner's change of 2026-12-21), Income above Expenses in the first
-      // column, Assets beside them; no rate line.
+      // The categories are bars, not a chart figure. The trend beside Assets, Income beside Goals, then Expenses beside
+      // Budgets, Goals and Budgets wider (owner's changes of 2026-12-30); no rate line.
       await expect(expenses.getByRole("figure")).toHaveCount(0);
       const income = breakdown.getByRole("region", { name: "Income", exact: true });
-      const [incomeBox, expensesBox, assetsBox] = await Promise.all([
-        income.boundingBox(),
-        expenses.boundingBox(),
-        assets.boundingBox(),
-      ]);
-      expect(expensesBox!.y).toBeGreaterThan(incomeBox!.y + incomeBox!.height - 1);
-      expect(assetsBox!.x).toBeGreaterThan(expensesBox!.x + expensesBox!.width - 1);
-      expect(assetsBox!.width).toBeGreaterThan(expensesBox!.width * 1.5);
+      const goals = breakdown.getByRole("region", { name: "Goals", exact: true });
+      const budgets = breakdown.getByRole("region", { name: "Budgets", exact: true });
+      await expect(goals).toContainText("Coming soon.");
+      await expect(budgets).toBeVisible();
+      const trend = breakdown.getByRole("region", { name: /^Income and expenses by / });
+      await expect(trend).toBeVisible();
+      await expect(async () => {
+        const [assetsBox, trendBox, incomeBox, goalsBox, expensesBox, budgetsBox] = await Promise.all(
+          [assets, trend, income, goals, expenses, budgets].map((card) => card.boundingBox()),
+        );
+        expect(goalsBox!.y).toBe(incomeBox!.y);
+        expect(goalsBox!.x).toBeGreaterThan(incomeBox!.x + incomeBox!.width - 1);
+        expect(expensesBox!.y).toBeGreaterThan(incomeBox!.y + incomeBox!.height - 1);
+        expect(budgetsBox!.y).toBe(expensesBox!.y);
+        expect(budgetsBox!.x).toBeGreaterThan(expensesBox!.x + expensesBox!.width - 1);
+        expect(trendBox!.y).toBe(assetsBox!.y);
+        expect(assetsBox!.x).toBeGreaterThan(trendBox!.x + trendBox!.width - 1);
+        expect(goalsBox!.width).toBeGreaterThan(incomeBox!.width * 1.3);
+        expect(budgetsBox!.width).toBeGreaterThan(expensesBox!.width * 1.3);
+        expect(incomeBox!.y).toBeGreaterThan(assetsBox!.y + assetsBox!.height - 1);
+      }).toPass({ timeout: 10_000 });
+      // On a tablet, one column.
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await expect(async () => {
+        const [incomeBox, goalsBox] = await Promise.all([income.boundingBox(), goals.boundingBox()]);
+        expect(goalsBox!.y).toBeGreaterThan(incomeBox!.y + incomeBox!.height - 1);
+      }).toPass({ timeout: 10_000 });
+      await noHorizontalScroll(page);
+      await page.setViewportSize({ width: 1440, height: 900 });
       await expect(breakdown.getByText(/ECB rate/)).toHaveCount(0);
 
       // The two categories' rows link to the filtered history; Others (no category) is a plain row, last.
@@ -303,13 +325,13 @@ test.describe("signed in, the breakdown", () => {
       });
       await expect(education).toBeVisible();
       await expect(expenses.getByRole("link", { name: /^Personal care, / })).toBeVisible();
-      // The link is the name, stretched over its row, which also holds the amount and the share.
-      await expect(expenses.getByRole("row", { name: /^Education, / })).toContainText("%");
-      // A table with column headers; the first row is the header.
-      await expect(expenses.getByRole("columnheader")).toHaveText(["Category", "Amount", "Share"]);
-      const rows = expenses.getByRole("row");
+      // A horizontal bar per category, the longest first, "Others" (no category) last and not a link.
+      const rows = expenses.getByRole("listitem");
+      await expect(rows.filter({ has: page.getByRole("link", { name: /^Education, / }) })).toContainText("%");
       await expect(rows.last()).toContainText("Others");
       await expect(rows.last().getByRole("link")).toHaveCount(0);
+      const bars = expenses.locator("[data-slot=category-bar]");
+      expect((await bars.first().boundingBox())!.width).toBeGreaterThan((await bars.last().boundingBox())!.width);
 
       // Assets: the bank is a slice linking to its page; the card that owes is a note, not a slice.
       const bankLink = assets.getByRole("link", {
@@ -326,9 +348,12 @@ test.describe("signed in, the breakdown", () => {
       await expect(chart).toHaveAccessibleName(new RegExp(`^Assets by account, .+ in total: .*${bank} \\d+%`));
       await expect(chart.locator("svg text").filter({ hasText: "%" })).toHaveCount(0);
       await expect(chart.locator("[data-slot=slice-label]").first()).toBeVisible();
-      await expenses.getByRole("link").last().focus();
-      await page.keyboard.press("Tab");
-      await expect(chart).toBeFocused();
+      // The trend card comes first, with a chart and its table's button once it has four months.
+      await cardLink(page, "Savings").focus();
+      await expect(async () => {
+        await page.keyboard.press("Tab");
+        await expect(chart).toBeFocused({ timeout: 200 });
+      }).toPass({ timeout: 5_000 });
       const active = chart.locator("[data-active=true]");
       await expect(active).toHaveAttribute("data-index", "0");
       // The arrow keys move to the next slice; Escape puts it back; Tab moves on to the labels' links.
@@ -359,13 +384,13 @@ test.describe("signed in, the breakdown", () => {
         page.getByRole("region", { name: "Assets by account" }).getByText("As of today", { exact: true }),
       ).toBeVisible();
 
-      // Phone width: the cards stack (Income, Expenses, Assets), nothing scrolls sideways.
+      // Phone width: the cards stack (Assets, Income, Expenses, with the others between), nothing scrolls sideways.
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto("/dashboard");
       const [first, second, third] = await Promise.all([
+        page.getByRole("region", { name: "Assets by account" }).boundingBox(),
         page.getByRole("region", { name: "Income", exact: true }).boundingBox(),
         page.getByRole("region", { name: "Expenses", exact: true }).boundingBox(),
-        page.getByRole("region", { name: "Assets by account" }).boundingBox(),
       ]);
       expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1);
       expect(third!.y).toBeGreaterThan(second!.y + second!.height - 1);
@@ -443,14 +468,12 @@ test.describe("signed in, the trends", () => {
       await dialog.getByRole("button", { name: "Add transaction" }).click();
       await expect(dialog).toBeHidden({ timeout: SAVE_TIMEOUT });
 
-      // This month: the Trends section after the Breakdown, one chart, the table closed.
+      // This month: the card in the Breakdown, one chart, the table closed.
       await page.goto("/dashboard");
-      const trends = page.getByRole("region", { name: "Trends" });
-      await expect(trends).toBeVisible();
-      const breakdownBox = await page.getByRole("region", { name: "Breakdown" }).boundingBox();
-      const trendsBox = await trends.boundingBox();
-      expect(trendsBox!.y).toBeGreaterThan(breakdownBox!.y);
-      const card = trends.getByRole("region", { name: "Income and expenses by month" });
+      const card = page
+        .getByRole("region", { name: "Breakdown" })
+        .getByRole("region", { name: "Income and expenses by month" });
+      await expect(card).toBeVisible();
       const chart = card.getByRole("figure");
       await expect(chart).toHaveAccessibleName(/^Income and expenses by month, .+ to .+\./);
       await expect(card.getByText("Income", { exact: true }).first()).toBeVisible();
@@ -462,13 +485,24 @@ test.describe("signed in, the trends", () => {
       await expect(table).toBeVisible();
       await expect(table.getByRole("columnheader")).toHaveText(["Month", "Income", "Expenses", "Savings"]);
       const rowHeaders = table.getByRole("rowheader");
-      // The accessible name: the short form ("Dec 2026") is hidden from `sm` up.
+      // The accessible name: the short form ("Dec 2026") is hidden in a wide card.
       await expect(rowHeaders.first()).toHaveAccessibleName(`${monthName(today.slice(0, 7))} (to date)`);
       await expect(table.getByRole("link")).toHaveCount(0);
       const earlierRow = table.getByRole("row", { name: new RegExp(`^${monthName(earlier)} `) });
       const cells = earlierRow.getByRole("cell");
       const [rowIncome, rowExpenses] = [await cells.nth(0).innerText(), await cells.nth(1).innerText()];
       expect(minorUnits(rowExpenses)!).toBeGreaterThanOrEqual(BigInt(123456));
+
+      // Half of a small desktop: every column still shows, with no scrolling inside the card.
+      await page.setViewportSize({ width: 1024, height: 800 });
+      await expect(async () => {
+        const [cardBox, savingsBox] = await Promise.all([
+          card.boundingBox(),
+          table.getByRole("columnheader", { name: "Savings" }).boundingBox(),
+        ]);
+        expect(savingsBox!.x + savingsBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+      }).toPass({ timeout: 10_000 });
+      await page.setViewportSize({ width: 1440, height: 900 });
 
       // That month in the period picker: its cards show the same Income and Expenses.
       await page.goto(`/dashboard?month=${earlier}`);
@@ -501,6 +535,89 @@ test.describe("signed in, the trends", () => {
     } finally {
       await page.setViewportSize({ width: 1440, height: 900 });
       await deleteAccounts(page, "E2T [0-9a-f]{8}");
+    }
+  });
+});
+
+// The Budgets message (unit 6.4): a budget far over its limit, in a category no other spec budgets or spends in, so
+// it ranks among the first three whatever else the shared account holds. The congratulation is checked in
+// tests/unit/dashboard-budgets-render.test.tsx, because other specs' budgets can be over at the same time.
+test.describe("signed in, the budgets message", () => {
+  test.skip(!hasTestAccount, NO_TEST_ACCOUNT);
+  test.use({ storageState: SIGNED_IN_STATE });
+
+  test("names where it went over and why, as the Budgets page does, for any period, and fits a phone", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Saves at desktop width only; the runs share one account");
+    test.setTimeout(240_000);
+    const category = "Insurance";
+    await deleteBudgets(page, [category]);
+    await deleteAccounts(page, "E2W [0-9a-f]{8}");
+    const name = `E2W ${randomUUID().slice(0, 8)}`;
+    const currency = await preferredCurrency(page);
+
+    try {
+      await addAccount(page, { name, currency, openingBalance: "0" });
+      await addBudget(page, category, "1");
+      await addEntry(page, name, currency, "Expense", "5000", `${name} policy`, category);
+
+      // The Budgets page's own figures: "Insurance, SGD 5,000.00 of SGD 1.00, 500000%, over budget, this month only".
+      await openBudgets(page);
+      const label = (await budgetLink(page, category).getAttribute("aria-label")) ?? "";
+      expect(label).toMatch(/^Insurance, .+, [\d,]+%, over budget, this month only$/);
+
+      await page.goto("/dashboard");
+      const budgets = page.getByRole("region", { name: "Budgets", exact: true });
+      await expect(budgets.getByText(/^You're over budget in /)).toBeVisible();
+      const row = budgets.getByRole("listitem").filter({ has: page.getByRole("link", { name: category, exact: true }) });
+      // SGD 5,000.00 spent of SGD 1.00.
+      await expect(row.getByText(/4,999(\.00)? over$/)).toBeVisible();
+      await expect(row.getByText(/^Went over on \d{1,2} [A-Z][a-z]+/)).toBeVisible();
+      await expect(budgets.getByText(/^Well done!|^Congratulations!/)).toHaveCount(0);
+
+      // The month's total, and an expense in no category isn't part of it (unit 6.5).
+      await expect(budgets.getByRole("meter", { name: "Total spent" })).toBeVisible();
+      await addEntry(page, name, currency, "Expense", "3", `${name} other`);
+      await page.goto("/dashboard");
+      await expect(budgets.getByText(/^Not part of your budget: .+ in categories without a budget\.$/)).toBeVisible();
+
+      // This year: this month is over, in the chart's words and its table.
+      const year = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" }).slice(0, 4);
+      await page.goto(`/dashboard?year=${year}`);
+      const chart = budgets.getByRole("figure", { name: /^Spending against budget by month, / });
+      await expect(chart).toHaveAccessibleName(/Over budget in /);
+      await expect(chart.locator('[data-slot="over-sign"]').first()).toBeAttached();
+      await chart.focus();
+      await expect(chart.locator('[data-slot="budgets-tooltip"]')).toContainText(/Over in .*Insurance/);
+      await budgets.getByText("Show as table").click();
+      await expect(budgets.getByRole("table")).toContainText(/Over in .*Insurance/);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await noHorizontalScroll(page);
+      await page.setViewportSize({ width: 1440, height: 900 });
+
+      // All time: a bar per year.
+      await page.goto("/dashboard?period=all");
+      await expect(budgets.getByRole("figure", { name: /^Spending against budget by year, All time/ })).toBeVisible();
+      await budgets.getByText("Show as table").click();
+      await expect(budgets.getByRole("table")).toContainText(/Over budget in \d+ of \d+ months?/);
+      await page.goto("/dashboard");
+
+      // Phone width, then the links.
+      await page.setViewportSize({ width: 375, height: 812 });
+      await expect(row).toBeVisible();
+      await noHorizontalScroll(page);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await row.getByRole("link", { name: category, exact: true }).click();
+      await expect(heading(page)).toHaveText(category);
+      await page.goto("/dashboard");
+      await budgets.getByRole("link", { name: "View all budgets" }).click();
+      await expect(page).toHaveURL("/budgets");
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await deleteBudgets(page, [category]);
+      await deleteAccounts(page, "E2W [0-9a-f]{8}");
     }
   });
 });

@@ -25,6 +25,11 @@
   --chart-primary: #373d49;
   --chart-secondary: #8a94a3;
 
+  /* Income and expenses on the dashboard (owner's request, 2026-12-30): the area chart and the category bars, always
+     named in words, each at least 3:1 against --bg-surface and --bg-muted. See ui-context.md → Charts. */
+  --chart-income: #0d8a80;
+  --chart-expenses: #2f74d0;
+
   /* Categorical slices (unit 5.2), only inside charts and always with a legend: muted, none of the state
      colours, each at least 3:1 against --bg-surface, told apart under protan, deutan and tritan simulation
      (CIEDE2000 12.5 or more between any two, "Others" grey included). See ui-context.md → Charts. */
@@ -61,6 +66,8 @@
 
     --chart-primary: #f4f5f7;
     --chart-secondary: #7c8594;
+    --chart-income: #5eead4;
+    --chart-expenses: #5b9df5;
 
     --chart-cat-1: #f4f5f7;
     --chart-cat-2: #77b2fd;
@@ -129,6 +136,8 @@
 
   --color-chart-primary: var(--chart-primary);
   --color-chart-secondary: var(--chart-secondary);
+  --color-chart-income: var(--chart-income);
+  --color-chart-expenses: var(--chart-expenses);
   --color-chart-cat-1: var(--chart-cat-1);
   --color-chart-cat-2: var(--chart-cat-2);
   --color-chart-cat-3: var(--chart-cat-3);
@@ -202,6 +211,58 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Scrollbars (owner's request, 2026-12-30): no track and no arrows. The page's own is hidden where
+   components/layout/page-scrollbar.tsx draws one that shows only while scrolling; elsewhere (touch screens, no scripts,
+   forced colours) the browser's stays. Boxes that scroll inside the page (dialogs, wide tables) show a thin thumb the
+   same way: page-scrollbar.tsx marks the one that is scrolling with data-scrolling. */
+.page-scrollbar {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) and (scripting: enabled) and (forced-colors: none) {
+  html {
+    scrollbar-width: none;
+  }
+
+  .page-scrollbar {
+    display: block;
+  }
+
+  body *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background: transparent;
+  }
+
+  body *::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  body *::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
+  }
+
+  body [data-scrolling]::-webkit-scrollbar-thumb,
+  body *::-webkit-scrollbar-thumb:hover,
+  body *::-webkit-scrollbar-thumb:active {
+    background-color: color-mix(in srgb, var(--text-muted) 60%, transparent);
+  }
+
+  /* Firefox: its thin bar has no arrows. */
+  @supports not selector(::-webkit-scrollbar) {
+    body * {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+
+    body [data-scrolling] {
+      scrollbar-color: color-mix(in srgb, var(--text-muted) 60%, transparent) transparent;
     }
   }
 }

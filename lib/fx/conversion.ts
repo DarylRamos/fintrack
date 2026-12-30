@@ -198,6 +198,8 @@ export interface ConvertedGroups {
   total: string | null;
   // Entries with no usable rate, left out.
   leftOut: number;
+  // The same count by group key (unit 6.5), for the keys with any.
+  leftOutBy: Record<string, number>;
   rateDates: { first: string; last: string } | null;
 }
 
@@ -217,6 +219,7 @@ export async function convertGroups(
   );
   const parts = new Map<string, ConversionPart[]>();
   const all: ConversionPart[] = [];
+  const leftOutBy: Record<string, number> = {};
   let leftOut = 0;
   let first: string | null = null;
   let last: string | null = null;
@@ -227,6 +230,7 @@ export async function convertGroups(
       part = { amount: sum.amount };
     } else if (isNoRate(result)) {
       leftOut += sum.count;
+      leftOutBy[sum.key] = (leftOutBy[sum.key] ?? 0) + sum.count;
       continue;
     } else {
       part = { amount: sum.amount, rates: { fromRate: result.fromRate, toRate: result.toRate } };
@@ -245,6 +249,7 @@ export async function convertGroups(
     }),
     total: all.length > 0 ? sumConverted(all, target) : null,
     leftOut,
+    leftOutBy,
     rateDates: first !== null && last !== null ? { first, last } : null,
   };
 }

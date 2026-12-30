@@ -71,7 +71,9 @@ Source documents: `Functional Design.docx`, `High-level Requirements.docx` and
 
 **Budgets**
 
-- Budgets per category, with real-time usage and visual indicators.
+- Monthly budgets per category, with real-time usage and visual indicators. Each budget is for one month or repeats, and
+  past months keep the limits they had.
+- A total of the month's budgets, and which months of a year stayed within budget or went over.
 - In-app alerts when a budget is nearing or over its limit.
 - In-app alerts for significant transactions, above an amount the user sets.
 

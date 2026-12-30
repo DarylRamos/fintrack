@@ -51,19 +51,23 @@ describe("BreakdownCard", () => {
     expect(html).toContain(`aria-label="Expenses by category, SGD${NBSP}3,118.45 in total: Rent 48%, Food 42%, Others 10%."`);
   });
 
-  test("a category list: a table with column headers, every slice in ring order; named ones link, Others doesn't", () => {
-    const html = render({ body: { kind: "list", slices: SLICES, linkAction: "View transactions." } });
+  test("a category's bars: every slice in order, its figures in words, its length its share; Others doesn't link", () => {
+    const html = render({ body: { kind: "bars", type: "expense", slices: SLICES, linkAction: "View transactions." } });
     expect(html).not.toContain("<figure");
-    const list = html.slice(html.indexOf("<table"));
-    expect(list).toMatch(/<th scope="col" class="[^"]*">Category<\/th><th scope="col" class="[^"]*border-l border-line[^"]*">Amount<\/th><th scope="col" class="[^"]*border-l border-line[^"]*">Share<\/th>/);
+    const list = html.slice(html.indexOf("<ul"));
+    expect(list.match(/<li /g)?.length).toBe(3);
     expect(list.indexOf(">Rent<")).toBeLessThan(list.indexOf(">Food<"));
     expect(list.indexOf(">Food<")).toBeLessThan(list.indexOf(">Others<"));
-    expect(list).toContain(`>SGD${NBSP}1,500.00</td>`);
-    expect(list).toContain(">48%</td>");
+    expect(list).toMatch(new RegExp(`SGD${NBSP}1,500\\.00<span class="[^"]*">48%</span>`));
     expect(list).toContain(`<a aria-label="Rent, SGD${NBSP}1,500.00, 48%. View transactions." title="Rent" class="`);
     expect(list).toContain('href="/transactions?type=expense&amp;category=c2"');
     expect(list.match(/<a /g)?.length).toBe(2);
-    expect(list).toMatch(/<td class="[^"]*"><span class="[^"]*" title="Others">Others<\/span><\/td>/);
+    const widths = [...list.matchAll(/data-slot="category-bar" class="([^"]*)" style="width:([\d.]+)%"/g)];
+    expect(widths.map((match) => Math.round(Number(match[2])))).toEqual([48, 42, 10]);
+    expect(widths[0]![1]).toContain("bg-chart-expenses");
+    expect(widths[2]![1]).toContain("bg-chart-secondary");
+    const income = render({ body: { kind: "bars", type: "income", slices: SLICES, linkAction: "View transactions." } });
+    expect(income).toContain("bg-chart-income");
   });
 
   test("a chart has no list under it: the slices' labels are drawn beside the ring once the browser knows its width", () => {

@@ -54,10 +54,10 @@ describe("TrendCard", () => {
     expect(table).toMatch(/>Month<\/th><th scope="col"[^>]*>Income<\/th><th scope="col"[^>]*>Expenses<\/th><th scope="col"[^>]*>Savings<\/th>/);
     const rows = [...table.matchAll(/<th scope="row"[^>]*>(.*?)<\/th>/g)].map((match) => match[1]);
     expect(rows).toEqual([
-      '<span class="sm:hidden">Dec 2026 (to date)</span><span class="hidden sm:inline">December 2026 (to date)</span>',
-      '<span class="sm:hidden">Nov 2026</span><span class="hidden sm:inline">November 2026</span>',
-      '<span class="sm:hidden">Oct 2026</span><span class="hidden sm:inline">October 2026</span>',
-      '<span class="sm:hidden">Sep 2026</span><span class="hidden sm:inline">September 2026</span>',
+      '<span class="@md:hidden">Dec 2026 (to date)</span><span class="hidden @md:inline">December 2026 (to date)</span>',
+      '<span class="@md:hidden">Nov 2026</span><span class="hidden @md:inline">November 2026</span>',
+      '<span class="@md:hidden">Oct 2026</span><span class="hidden @md:inline">October 2026</span>',
+      '<span class="@md:hidden">Sep 2026</span><span class="hidden @md:inline">September 2026</span>',
     ]);
     expect(table).toContain(`>SGD${NBSP}1,200.00</td>`);
     expect(table).toContain(`>-SGD${NBSP}310.50</td>`);

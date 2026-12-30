@@ -20,7 +20,17 @@ const FILL_CLASS: Readonly<Record<BudgetState, string>> = {
   over: "bg-error",
 };
 
-export function UsageBar({ usage, currency, decorative = false }: { usage: AmountUsage; currency: string; decorative?: boolean }) {
+export function UsageBar({
+  usage,
+  currency,
+  decorative = false,
+  label = "Spent this month",
+}: {
+  usage: AmountUsage;
+  currency: string;
+  decorative?: boolean;
+  label?: string;
+}) {
   const meter = decorative
     ? { "aria-hidden": true as const }
     : {
@@ -30,7 +40,7 @@ export function UsageBar({ usage, currency, decorative = false }: { usage: Amoun
         // A whole percent for the attribute, capped at 100; the spoken value carries the real figures.
         "aria-valuenow": Math.round(usage.fill * 100),
         "aria-valuetext": meterText(usage, currency),
-        "aria-label": "Spent this month",
+        "aria-label": label,
       };
   return (
     <div {...meter} className="h-2 w-full overflow-hidden rounded-full bg-fill">

@@ -57,6 +57,8 @@ a `.dark` class for the manual theme choice.
 | Focus ring                 | `--focus-ring`         | `#373D49` | `#F4F5F7` |
 | Main chart series          | `--chart-primary`      | `#373D49` | `#F4F5F7` |
 | Comparison chart series    | `--chart-secondary`    | `#8A94A3` | `#7C8594` |
+| Income in charts          | `--chart-income`       | `#0D8A80` | `#5EEAD4` |
+| Expenses in charts        | `--chart-expenses`     | `#2F74D0` | `#5B9DF5` |
 | Error / over budget        | `--state-error`        | `#B91C1C` | `#F87171` |
 | Warning / nearing limit    | `--state-warning`      | `#B45309` | `#FBBF24` |
 | Success                    | `--state-success`      | `#15803D` | `#4ADE80` |
@@ -76,6 +78,7 @@ Use these color names with any Tailwind prefix, such as `bg-`, `text-`, `border-
 | `action`, `on-action`                 | `--action-primary`, `--action-contrast`        |
 | `line`, `focus`                       | `--border-default`, `--focus-ring`             |
 | `chart-primary`, `chart-secondary`    | `--chart-primary`, `--chart-secondary`         |
+| `chart-income`, `chart-expenses`      | `--chart-income`, `--chart-expenses`           |
 | `error`, `warning`, `success`         | `--state-error`, `--state-warning`, `--state-success` |
 
 These names avoid `base`, which would clash with the `text-base` font size, and shadcn's own names
@@ -608,7 +611,8 @@ Transactions page's **Recurring** button; no navigation item.
 
 ### Budgets
 
-Unit 6.1. Monthly spending limits, one per expense category, always in the preferred currency.
+Unit 6.1, by month since unit 6.5. Monthly spending limits, one per expense category, always in the preferred currency.
+Each month keeps the limits it had.
 
 - **Budgets page** (`/budgets`): the header "Budgets"; a toolbar with the month line ("December 2026 · 7 days
   left", "Last day of December 2026") and the primary **Add budget** (full width on phones; disabled with
@@ -618,25 +622,36 @@ Unit 6.1. Monthly spending limits, one per expense category, always in the prefe
   of SGD 400.00, 82%, nearing limit"); the bar in a row is decorative. Under the card, the left-out note
   ("Leaves out 2 entries with no exchange rate."). Empty: "No budgets yet. Set a monthly limit for a spending
   category." and the Add button.
+  - **Months (unit 6.5):** once there is a past month to show, the dashboard's compact **month** and **year** dropdowns come
+    first in the toolbar (`/budgets?month=2026-11`), from the first month with a budget to this one. A finished month is for
+    viewing: no month line, no Add, and each row opens that month's transactions in the category. With no budgets in the
+    month: "No budgets for November 2026.".
+  - **Total budget (unit 6.5):** a card above the rows: "Total budget", the spent amount (`text-base font-semibold`) "of SGD
+    1,800.00", the bar (a `meter`, "Total spent"; slate up to the total, error past it, never warning), the usage line, "1
+    category is over budget." when one is, and "Counts only categories with a budget." in muted `text-xs`.
+  - A budget that doesn't repeat says **"This month only"** in muted `text-xs` on its row, and in the row's name.
 - **Usage bar:** an `h-2` `rounded-full` track in `--bg-fill`; the fill is `--chart-primary` under the alert
   level, `--state-warning` from it, `--state-error` over the limit, capped at the full width. Never colour
   alone: the usage line says "Nearing limit" (warning triangle icon) or "Over budget" (alert circle icon),
   then "SGD 72.00 left · 82%" or "SGD 25.00 over · 106%". The percentage reads "100%" only at exactly the
   limit. On a budget's page the bar is `role="meter"` labelled "Spent this month", with the spoken value.
-  Spending with no rate shows "Spending this month is not available." and no bar.
+  Spending with no rate shows "Spending is not available." and no bar.
 - **Budget form** (the Add and Edit dialogs, "Add budget" / "Edit budget", `sm:max-w-md`): **Category** (a
-  native select of expense categories without a budget, plus the budget's own when editing; "Choose a
-  category" first when adding), **Monthly limit** (the amount with the preferred currency's code as a
+  native select of expense categories without a budget this month, "Choose a category" first; plain text when
+  editing, since it can't be changed, unit 6.5), **Monthly limit** (the amount with the preferred currency's code as a
   read-only suffix; helper "In your preferred currency, SGD."), **Alert level** (a `w-20` number input and
-  "%", 80 by default; helper "The bar turns amber from this share of the limit."). Field IDs `budget-*` and
+  "%", 80 by default; helper "The bar turns amber from this share of the limit."), **Repeat every month** (unit 6.5: a
+  `Switch` at the right, off when adding; its helper follows it: "This limit carries into later months until you change
+  it." or "This budget is for December 2026 only."). Field IDs `budget-*` and
   `edit-budget-*`.
 - **A budget's page** (`/budgets/<id>`, tab title "Budget"): the category as the header, the Budgets
   breadcrumb (Back on phones); the toolbar's **View transactions** (the history filtered to expenses in that
   category this month), **Edit** and **Delete**. One card: "This month · December 2026", the spent amount large
-  with "of SGD 400.00", the meter and usage line; then Monthly limit, Alert level ("80%, at SGD 320.00") and
-  Category.
-- **Delete dialog:** "Delete this budget?", "Groceries no longer has a monthly limit. Your transactions don't
-  change. This can't be undone."; **Delete budget** (destructive); then the Budgets page with "Budget deleted.".
+  with "of SGD 400.00", the meter and usage line; then Monthly limit, Alert level ("80%, at SGD 320.00"),
+  Category and Repeats ("Every month" or "This month only"). A budget that has ended (unit 6.5) reads "Ended in November
+  2026" with that month's figures, and has only View transactions.
+- **Delete dialog:** "Delete this budget?", "Groceries has no limit from this month on. Earlier months keep
+  their results, and your transactions don't change. This can't be undone."; **Delete budget** (destructive); then the Budgets page with "Budget deleted.".
   Other pop-ups: "Budget added." and "Changes saved.".
 
 ### Notifications
@@ -754,12 +769,19 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
 
 ### Content
 
+- **Scrollbars** (owner's request, 2026-12-30): a thumb only, with no track and no arrows, shown while scrolling and hidden
+  about a second later. The page's is `components/layout/page-scrollbar.tsx` (6px, `ink-muted` at 60%, darker on hover,
+  draggable): it floats over the page and takes no room, so long and short pages have the same margins and side panels reach
+  the edge. Dialogs and wide tables show a thin one the same way. Touch screens, forced colours and pages without scripts
+  keep the browser's own.
+
 - **Container:** every page beside the sidebar shares one column in `app/(app)/layout.tsx`, up to
-  `max-w-7xl` (1280px; the owner found 1152px too narrow on 2026-12-20 and 1536px too wide on 2026-12-21),
-  with side padding of 16px on phones, 24px from `md` and 32px from
-  `lg`, and no horizontal page scroll. Text-heavy parts keep their own narrower widths (forms and details
+  `max-w-360` (1440px; smaller side margins at the owner's request, 2026-12-30: 1280px before, and 1536px was too wide on
+  2026-12-21), with side padding of 12px on phones and 16px from `md`, and no horizontal page scroll.
+  Text-heavy parts keep their own narrower widths (forms and details
   `max-w-md` to `max-w-xl`), as the UI UX Pro Max skill asks for readable line lengths. Check at 375, 768, 1024 and 1440px.
-- **Dashboard:** a row of up to four summary figures, then charts, then budget and goal summaries. Tighter
+- **Dashboard:** a row of up to four summary figures, then the Breakdown, which
+  holds every chart and list, the budgets message (unit 6.4) and the place for the goal summary (Phase 7). Tighter
   than other pages (owner's request, 2026-12-21): `gap-4` between the header, the summary and the Breakdown;
   `gap-2` between the tabs and the dropdowns, `gap-3` between them and the cards and under the Breakdown
   heading.
@@ -796,10 +818,39 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
       income or expenses recorded this month yet." ("…in November 2026.", "…this year yet.", "…in 2025.",
       "No income or expenses recorded yet." for All time); otherwise nothing. No rate line (the owner's
       change of 2026-12-23).
-  - **Breakdown** (unit 5.2): the `h2` "Breakdown" (`text-base font-semibold`), then a grid (one column on
-    phones, two from `md`, three from `lg`): the first column holds **Income** above **Expenses** (by category; the titles
-    drop "by category", owner's request 2026-12-21), and **Assets by account** takes the rest (two columns from `lg`), as tall as the first column
-    with its ring centred in it (owner's request, 2026-12-21). Each card is `rounded-lg border border-line
+  - **Budgets** (units 6.4 and 6.5), a card in the Breakdown, right of Expenses, kept short to fit there (owner's request,
+    2026-12-30): the picker's month in words, or a year or All time with a chart. Rule-based text from the user's own entries.
+    - **Top:** the `h3` "Budgets", the month line ("December 2026 · 1 day left"), "2026" or "All time" in muted `text-xs`, and
+      **View all budgets** at the right.
+    - **Headline** (`text-sm font-semibold`, a decorative 16px icon before it). Within every budget: "Well done! You're within
+      all 5 budgets so far." (`PartyPopper`, success; "Congratulations! You stayed within all 5 budgets in December." on the
+      last day). Some close: "You're within all 5 budgets so far. 1 is close to its limit." (`TriangleAlert`, warning). Over:
+      "You're over budget in Groceries." (`CircleAlert`, error). Two budgets read "both budgets"; one is named. Never a
+      congratulation when some spending had no exchange rate. No animation.
+    - **Total budget:** as on the Budgets page, without its "Counts only…" line.
+    - **At most three lines** after a divider, over first: the category (a link) with "SGD 45.00 over" at the right, and its
+      facts on one muted `text-xs` line ("Went over on 18 Dec · Biggest day 12 Dec (SGD 210.00) · SGD 85.00 more than all of
+      November"); then "Groceries is close to its limit: SGD 72.00 left, about SGD 24.00 a day." (`text-xs`). The rest are
+      counted: "And 2 more over budget.", "And 1 more close to its limit.", "3 are close to their limits."
+    - **Not part of your budget:** last, after a divider, when there is any: "**Not part of your budget:** SGD 320.00 in
+      categories without a budget." (`text-xs`, neutral, no icon). It changes no result.
+    - **A finished month:** told in the past ("You went over budget in Groceries in November."), with no close-to-limit lines;
+      View all budgets opens that month, and a category's name opens its transactions.
+    - **No budgets:** "No budgets yet. Set a monthly limit for a spending category." (or "No budgets for November 2026.",
+      "No budgets in 2025.") and **Go to Budgets**.
+    - **A year:** the headline "You stayed within budget in 9 of 11 months with a budget." (`CircleAlert`, error, when any was
+      over; "Congratulations! …" with `PartyPopper` when none was), this month apart until it goes over ("December is within
+      budget so far."); the total; the chart (176px tall, no visible title); the note of spending outside. The months over are
+      named in the tooltip and the table.
+    - **All time:** the same with a bar per year since the first budget; the table says "Over budget in 3 of 12 months".
+    - **The chart:** always twelve slots for a year, even with one bar. A bar (up to 32px, 4px rounded top) in
+      `--chart-primary`, or `--state-error` with a small warning triangle above it when any category went over; a short
+      `--text-muted` line across it at the total budget. Its own legend in words. Tooltip: the month, Spent, Total budget and
+      "Over in Groceries". Keyboard, focus ring and **Show as table** as the Trends; each row's month or year is a link to it.
+  - **Breakdown** (unit 5.2): the `h2` "Breakdown" (`text-base font-semibold`), then (owner's request,
+    2026-12-30; one column, two from `lg`) **Income and expenses by month** beside **Assets by account** in halves, then
+    **Income** beside **Goals** ("Coming soon." until Phase 7) and **Expenses** beside **Budgets**, two parts to three. The categories'
+    titles drop "by category" (owner's request, 2026-12-21). Each card is `rounded-lg border border-line
     bg-surface p-4 md:p-6`: an `h3` title (`text-sm font-semibold`), a muted `text-xs` line (the period's
     range, or "As of today"), then a list (the categories: no chart) or, for Assets, a donut (the card's full width, at least 240px tall and taller when one side has more labels than
     fit, a fixed ring 148px across with a band 24px thick; the total in `text-base font-semibold
@@ -816,29 +867,29 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
       latest rate, each linking to its page. Accounts that owe aren't slices: "Doesn't count 2 accounts that
       owe SGD 340.00."; "Leaves out 1 account with no exchange rate."; "No accounts with money in them yet."
       when there are none. No rate line (removed at the owner's request, 2026-12-21).
-    - The category lists are a `table` (owner's request, 2026-12-21): column headers **Category**, **Amount**,
-      **Share** (muted `text-xs font-medium`, 32px), then one row per slice, largest first, "Others" last: the
-      name (truncated, the full name in `title`), the amount (right-aligned, `tabular-nums`), and the
-      percentage (`text-xs` muted, `tabular-nums`). 1px `border-line` dividers between the columns and above
-      each row. Rows are 44px tall on phones and 36px from `sm`. The table bleeds 8px into the card's padding
-      so the hover fill clears the text. A named category's name is a link stretched over its row
-      (`hover:bg-fill` on the row, an inset focus ring), named "Food, SGD 1,310.00, 42%. View transactions.";
-      "Others" isn't a link.
+    - **Income** and **Expenses** are horizontal bars (owner's request, 2026-12-30, replacing the table): a `ul`, largest
+      first, "Others" last. Each row is at least 44px: the name (truncated, the full name in `title`), the amount
+      (`font-medium tabular-nums`) and the percentage (muted `text-xs`) at the right, over an 8px `rounded-full` bar on a
+      `bg-fill` track, as long as its share of the total: `--chart-income` or `--chart-expenses`, "Others" in
+      `--chart-secondary`. The bar is hidden from screen readers. A named category's name is a link stretched over its row
+      (`hover:bg-page`, an inset focus ring), named "Food, SGD 1,310.00, 42%. View transactions."; "Others" isn't a link.
     - A ring slice's label is a link (named "Bank, SGD 7,153.00, 97%. View account.") with an underline on
       hover and a focus ring.
-  - **Trends** (unit 5.3), after the Breakdown: the `h2` "Trends" (`text-base font-semibold`), then one card at
-    full width (`rounded-lg border border-line bg-surface p-4 md:p-6`, `gap-4`): the `h3` "Income and expenses
+  - **Income and expenses by month** (unit 5.3), in the Breakdown left of Assets by account; its "Trends" heading was
+    removed (owner's request, 2026-12-30): one card (`rounded-lg border border-line bg-surface p-4 md:p-6`, `gap-4`): the `h3` "Income and expenses
     by month" ("by year" when yearly), the trend's range in muted `text-xs` ("Jan – Dec 2026"), the legend
     (Income with a solid line swatch, Expenses with a dashed one), the chart (240px tall, 200px on phones),
     a `details` disclosure **"Show as table"** (closed), and a muted `text-xs` note only when entries were left out
     for having no rate (no rate line: the owner's change of 2026-12-23).
-    - **The months** follow the period: Month → the 12 months ending with the chosen one (that month's dot
-      larger and a faint `bg-fill` band behind it); Year → that year's months; All time → every month since
+    - **The months** follow the period: Month → the 12 months ending with the chosen one (that month
+      marked with dots and a dotted line); Year → that year's months; All time → every month since
       the first entry, by year past 24 months. Never before the first entry's month. The current month or year
       ends today and reads "to date" in the tooltip and the table.
-    - **The chart:** Income a solid 2px line in `--chart-primary`, Expenses a dashed 2px line (`5 4`) in
-      `--chart-secondary`, straight segments, 3px dots; the y-axis from zero with nice ticks in compact `Intl`
-      currency ("SGD 4K"), faint horizontal gridlines only; month labels "Jan", with the year on January and
+    - **The chart** (the owner's sample, 2026-12-30): two smooth overlapping areas with vertical gradients, Income in
+      `--chart-income` behind Expenses in `--chart-expenses`, Income's 2px edge solid and Expenses' dashed (`5 4`). The curve is
+      monotone: it passes through every figure and never rises or dips past it. No dots but the chosen month's (and a month
+      alone between gaps), a dotted line at the chosen month, no animation; the y-axis from zero with nice ticks in compact `Intl`
+      currency ("SGD 4K"), a faint vertical line at every month; month labels "Jan", with the year on January and
       the first one ("Jan 2026"), thinned on phones so none overlap. A month with nothing is drawn at zero; a
       month whose every entry of a type has no rate is a gap. The tooltip (hover and keyboard) shows the month,
       then Income, Expenses and Savings, each with its swatch, in `tabular-nums`. One Tab stop (a `figure` with
@@ -847,7 +898,8 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
     - **The table:** caption visually hidden; Month | Income | Expenses | Savings, newest first, amounts
       right-aligned, `tabular-nums`, the category tables' 1px `border-line` column dividers; the month is a row
       header in plain text (no links, the owner's answer E: the period picker opens a month). It scrolls
-      inside its own box if it must, never the page.
+      inside its own box if it must, never the page. In a card narrower than 448px (a container query) it is `text-xs` with
+      8px cells and short month names that wrap.
     - **States:** no entries → "No income or expenses recorded yet."; fewer than four months or years → no
       chart, the table shown open with "The chart appears once there are four months to compare." ("years"
       when yearly); every entry without a rate → "Not available".
@@ -906,7 +958,10 @@ menu). See `context/feature-specs/phase-2/2.4-accounts.md`.
 - Show one idea per chart, with a short title that states what it shows.
 - Use `--chart-primary` for the main series and `--chart-secondary` for comparison. On line charts,
   also distinguish series by line style, such as solid and dashed.
-- Prefer lines for trends, and sorted horizontal bars for categories. Avoid 3D effects and dual axes.
+- **Income and expenses** on the dashboard have their own colours (owner's request, 2026-12-30): `--chart-income` (teal) and
+  `--chart-expenses` (blue), in the monthly area chart and the category bars, always named in words. At least 3:1 against
+  `--bg-surface` and `--bg-muted`.
+- Prefer lines or areas for trends, and sorted horizontal bars for categories. Avoid 3D effects and dual axes.
 - **Pie and donut charts** (owner's request, unit 5.2, 2026-12-17): only for a part-to-whole of at most five
   named slices plus "Others", as a donut with the total in the hole, largest slice at 12 o'clock going
   clockwise, "Others" always last and grey (`--chart-secondary`), a 1px line of the card's colour between

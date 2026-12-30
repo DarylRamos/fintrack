@@ -33,18 +33,18 @@ export const TREND_CARD_ID = "dashboard-trend-title";
 type Shown = Extract<Trend, { kind: "chart" | "table-only" }>;
 
 const firstCell = "pr-3 pl-2 text-left";
-const amountCell = "border-l border-line px-3 text-right";
-const lastCell = "border-l border-line pr-2 pl-3 text-right";
+const amountCell = "border-l border-line px-2 text-right @md:px-3";
+const lastCell = "border-l border-line px-2 text-right @md:pl-3";
 const headCell = "h-8 text-xs font-medium text-ink-muted whitespace-nowrap";
-const bodyCell = "h-11 sm:h-9 whitespace-nowrap tabular-nums";
+const bodyCell = "h-11 sm:h-9 tabular-nums";
 
 function TrendTable({ trend, unit }: { trend: Shown; unit: TrendUnit }) {
   const rows = [...trend.points].reverse();
   return (
     // Bled 8px into the card's padding, as 5.2's tables; it scrolls inside its own box if it must, never the
-    // page.
-    <div className="-mx-2 overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
+    // page. In a narrow card (a phone, or half a small desktop) it is tighter, with short month names that can wrap.
+    <div className="@container -mx-2 overflow-x-auto">
+      <table className="w-full border-collapse text-xs @md:text-sm">
         <caption className="sr-only">{trendTitle(unit)}</caption>
         <thead>
           <tr>
@@ -65,13 +65,13 @@ function TrendTable({ trend, unit }: { trend: Shown; unit: TrendUnit }) {
         <tbody>
           {rows.map((point) => (
             <tr key={point.key} className="border-t border-line">
-              <th scope="row" className={cn(bodyCell, firstCell, "font-normal text-ink")}>
-                <span className="sm:hidden">{rowName(point, unit, true)}</span>
-                <span className="hidden sm:inline">{rowName(point, unit)}</span>
+              <th scope="row" className={cn(bodyCell, firstCell, "font-normal text-ink @md:whitespace-nowrap")}>
+                <span className="@md:hidden">{rowName(point, unit, true)}</span>
+                <span className="hidden @md:inline">{rowName(point, unit)}</span>
               </th>
-              <td className={cn(bodyCell, amountCell, "text-ink")}>{trendFigureText(point.income, trend.currency)}</td>
-              <td className={cn(bodyCell, amountCell, "text-ink")}>{trendFigureText(point.expenses, trend.currency)}</td>
-              <td className={cn(bodyCell, lastCell, "text-ink")}>{trendFigureText(point.savings, trend.currency)}</td>
+              <td className={cn(bodyCell, amountCell, "whitespace-nowrap text-ink")}>{trendFigureText(point.income, trend.currency)}</td>
+              <td className={cn(bodyCell, amountCell, "whitespace-nowrap text-ink")}>{trendFigureText(point.expenses, trend.currency)}</td>
+              <td className={cn(bodyCell, lastCell, "whitespace-nowrap text-ink")}>{trendFigureText(point.savings, trend.currency)}</td>
             </tr>
           ))}
         </tbody>
@@ -121,7 +121,7 @@ export function TrendCard({ trend }: { trend: Trend }) {
     <section
       aria-labelledby={TREND_CARD_ID}
       data-slot="trend-card"
-      className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 md:p-6"
+      className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-surface p-4 md:p-6"
     >
       <div className="flex flex-col gap-1">
         <h3 id={TREND_CARD_ID} className="text-sm font-semibold text-ink">

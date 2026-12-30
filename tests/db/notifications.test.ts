@@ -120,7 +120,11 @@ async function newUser() {
   await saveProfile(userId, { displayName: null, preferredCurrency: "SGD" });
   const category = (await listCategories(userId)).find((item) => item.type === "expense" && item.name === "Groceries")!;
   const budget = ok(
-    await createBudget(userId, { categoryId: category.id, amount: "400.00", currency: "SGD", alertPercent: 80 }),
+    await createBudget(
+      userId,
+      { categoryId: category.id, amount: "400.00", currency: "SGD", alertPercent: 80, repeats: true },
+      "2026-12",
+    ),
   );
   const transaction = await addExpense(userId, await accountFor(userId, "SGD"));
   return { userId, budgetId: budget.id, transactionId: transaction };
@@ -301,7 +305,7 @@ describe("going with their budget or transaction (Question C)", () => {
     const { userId, budgetId, transactionId } = await newUser();
     await insert(userId, aboutBudget(budgetId));
     const about = await insert(userId, aboutTransaction(transactionId));
-    expect(await deleteBudget(userId, budgetId)).toBe(true);
+    expect(await deleteBudget(userId, budgetId, "2026-12")).toBe(true);
     expect(await ids(userId)).toEqual([about]);
     expect(await deleteTransaction(userId, transactionId)).toBe(true);
     expect(await ids(userId)).toEqual([]);

@@ -7,7 +7,7 @@ import { ALERT_PERCENT_MESSAGE, BUDGET_CATEGORY_MESSAGE, budgetSchema } from "@/
 // context/feature-specs/phase-6/6.1-budgets-and-usage-indicators.md, What a budget holds.
 
 const CATEGORY = "1b4e28ba-2fa1-41d2-883f-0016d3cca427";
-const valid = { categoryId: CATEGORY, amount: "1,200.5", currency: "SGD", alertPercent: "80" };
+const valid = { categoryId: CATEGORY, amount: "1,200.5", currency: "SGD", alertPercent: "80", repeats: false };
 
 function errors(input: unknown) {
   const result = budgetSchema.safeParse(input);
@@ -16,7 +16,12 @@ function errors(input: unknown) {
 
 describe("budgetSchema", () => {
   test("accepts a budget and makes the limit canonical", () => {
-    expect(budgetSchema.parse(valid)).toEqual({ categoryId: CATEGORY, amount: "1200.50", currency: "SGD", alertPercent: 80 });
+    expect(budgetSchema.parse(valid)).toEqual({ categoryId: CATEGORY, amount: "1200.50", currency: "SGD", alertPercent: 80, repeats: false });
+  });
+
+  test("whether it repeats must be said (unit 6.5)", () => {
+    expect(budgetSchema.parse({ ...valid, repeats: true }).repeats).toBe(true);
+    expect(budgetSchema.safeParse({ ...valid, repeats: undefined }).success).toBe(false);
   });
 
   test("parsing its own output gives the same result", () => {

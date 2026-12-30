@@ -200,6 +200,7 @@ describe("convertGroups", () => {
     // 50.004 + 14.304 = 64.308: the total rounds once, not 50.00 + 14.30.
     expect(result.total).toBe("64.31");
     expect(result.leftOut).toBe(3);
+    expect(result.leftOutBy).toEqual({ rent: 3 });
     expect(result.rateDates).toEqual({ first: "2026-12-04", last: "2026-12-09" });
   });
 
@@ -210,8 +211,14 @@ describe("convertGroups", () => {
       "SGD",
       NOW,
     );
-    expect(result).toEqual({ groups: [], total: null, leftOut: 2, rateDates: null });
-    expect(await convertGroups(lookup(), [], "SGD", NOW)).toEqual({ groups: [], total: null, leftOut: 0, rateDates: null });
+    expect(result).toEqual({ groups: [], total: null, leftOut: 2, leftOutBy: { trip: 2 }, rateDates: null });
+    expect(await convertGroups(lookup(), [], "SGD", NOW)).toEqual({
+      groups: [],
+      total: null,
+      leftOut: 0,
+      leftOutBy: {},
+      rateDates: null,
+    });
   });
 });
 

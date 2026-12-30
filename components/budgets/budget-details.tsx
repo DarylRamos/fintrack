@@ -4,13 +4,13 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { DetailSkeleton } from "@/components/details/detail-parts";
 import { requireUser } from "@/lib/auth/session";
-import { readBudgetUsages, thisBudgetMonth } from "@/lib/budgets/read";
-import { alertAmount } from "@/lib/budgets/usage";
-import { getBudget, listBudgets } from "@/lib/db/budgets";
-import { listCategories } from "@/lib/db/categories";
+import { readBudgetUsages } from "@/lib/budgets/read";
+import { alertAmount, budgetMonthOf } from "@/lib/budgets/usage";
+import { getBudget } from "@/lib/db/budgets";
 import { getProfile } from "@/lib/db/profiles";
 import { historyHref } from "@/lib/history/params";
 import { isSupportedCurrency } from "@/lib/money/currencies";
+import { todayInAppZone } from "@/lib/recurring/today";
 import { budgetIdSchema } from "@/lib/validation/budget";
 import { EMPTY_FILTERS } from "@/lib/validation/history";
 
@@ -18,9 +18,9 @@ import { BudgetDetailsView } from "./budget-details-view";
 import { leftOutText } from "./budget-text";
 
 // A budget's own page, header included (unit 6.1): its category is the title, so the whole page is read at
-// request time behind Suspense, with the breadcrumb up to Budgets in the skeleton. The Edit dialog's categories
-// (the budget's own plus the expense categories without a budget) are read in parallel with the budget; then
-// this month's usage for its category alone. A malformed, missing or other user's ID is a 404.
+// request time behind Suspense, with the breadcrumb up to Budgets in the skeleton. The budget first, then
+// this month's usage for its category alone. A budget that has ended (unit 6.5) shows its last month instead, and can't
+// be changed, so an old alert's link still opens something. A malformed, missing or other user's ID is a 404.
 
 const PARENT = { title: "Budgets", href: "/budgets" };
 
@@ -31,21 +31,17 @@ async function BudgetDetailsContent({ id }: { id: string }) {
     notFound();
   }
   const now = new Date();
-  const [budget, budgets, categories, { preferredCurrency }] = await Promise.all([
-    getBudget(user.userId, parsedId.data),
-    listBudgets(user.userId),
-    listCategories(user.userId),
+  const today = todayInAppZone(now);
+  const [found, { preferredCurrency }] = await Promise.all([
+    getBudget(user.userId, parsedId.data, today.slice(0, 7)),
     getProfile(user.userId),
   ]);
-  if (!budget) {
+  if (!found) {
     notFound();
   }
-  const month = thisBudgetMonth(now);
+  const { budget, ended } = found;
+  const month = budgetMonthOf(ended ?? today.slice(0, 7), today);
   const usages = await readBudgetUsages(user.userId, [budget], month, preferredCurrency, now);
-  const taken = new Set(budgets.filter((other) => other.id !== budget.id).map((other) => other.category.id));
-  const options = categories
-    .filter((category) => category.type === "expense" && !taken.has(category.id))
-    .map(({ id: categoryId, name }) => ({ id: categoryId, name }));
   return (
     <>
       <PageHeader title={budget.category.name} parent={PARENT} />
@@ -56,6 +52,7 @@ async function BudgetDetailsContent({ id }: { id: string }) {
           isSupportedCurrency(budget.currency) ? alertAmount(budget.limit, budget.alertPercent, budget.currency) : null
         }
         monthLabel={month.label}
+        ended={ended !== null}
         note={leftOutText(usages.leftOut)}
         transactionsHref={historyHref({
           ...EMPTY_FILTERS,
@@ -64,7 +61,6 @@ async function BudgetDetailsContent({ id }: { id: string }) {
           from: month.from,
           to: month.to,
         })}
-        categories={options}
         currency={preferredCurrency}
       />
     </>

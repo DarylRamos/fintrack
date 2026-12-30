@@ -206,6 +206,15 @@ export function percentOf(amount: string, percent: number): string {
   return exactString(exactAmount(amount).times(percent).dividedBy(100));
 }
 
+// Unit 6.4 (the dashboard's budgets message): an amount split evenly over `days` whole days, rounded down to the
+// currency's places, so spending it every day never passes the amount.
+export function perDayDown(amount: string, days: number, currency: CurrencyCode): string {
+  if (!Number.isInteger(days) || days < 1) {
+    throw new RangeError("perDayDown needs a whole number of days, at least one.");
+  }
+  return exactAmount(amount).dividedBy(days).toFixed(currencyDecimals(currency), Exact.ROUND_DOWN);
+}
+
 // Unit 6.1 (budgets): an amount converted between two currencies at one rate pair, exact and unrounded, so the
 // caller can check it before rounding it once with roundExact (a budget limit's smallest-unit floor).
 export function convertExact(amount: string, fromRate: string, toRate: string): string {

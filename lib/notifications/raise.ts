@@ -28,7 +28,7 @@ async function budgetAlerts(
   if (!preferences.budgetAlerts || categories.size === 0) {
     return [];
   }
-  const budgets = (await listBudgets(userId)).filter((budget) => categories.has(budget.category.id));
+  const budgets = (await listBudgets(userId, month.month)).filter((budget) => categories.has(budget.category.id));
   if (budgets.length === 0) {
     return [];
   }

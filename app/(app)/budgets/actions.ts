@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { type ActionError, type ActionResult, failure, type FieldErrors, logActionError } from "@/lib/actions/result";
 import { getSignedInUser } from "@/lib/auth/session";
+import { thisMonth } from "@/lib/budgets/usage";
 import * as budgets from "@/lib/db/budgets";
 import {
   BUDGET_CATEGORY_MESSAGE,
@@ -18,6 +19,7 @@ import {
 // finished 2FA first (invariant 6), then Zod, then the data layer with the session's user ID (never one from
 // input). Adding and editing happen in dialogs, so they return the budget's ID and the page refreshes itself;
 // deleting redirects to the Budgets page with a short-lived `done` value (`redirect` runs outside every `try`).
+// Each applies from this month on, in the app's time zone, never from input (unit 6.5).
 // Never logs amounts, names or IDs. See context/feature-specs/phase-6/6.1-budgets-and-usage-indicators.md.
 
 export type BudgetErrorCode =
@@ -66,7 +68,7 @@ export async function createBudget(input: unknown): Promise<SaveBudgetResult> {
 
   let created: Awaited<ReturnType<typeof budgets.createBudget>>;
   try {
-    created = await budgets.createBudget(user.userId, parsed.data);
+    created = await budgets.createBudget(user.userId, parsed.data, thisMonth(new Date()));
   } catch (error) {
     logActionError("budgets", "createBudget", error);
     return budgetFailure("SAVE_FAILED");
@@ -93,7 +95,7 @@ export async function updateBudget(id: unknown, input: unknown): Promise<SaveBud
 
   let updated: Awaited<ReturnType<typeof budgets.updateBudget>>;
   try {
-    updated = await budgets.updateBudget(user.userId, parsedId.data, parsed.data);
+    updated = await budgets.updateBudget(user.userId, parsedId.data, parsed.data, thisMonth(new Date()));
   } catch (error) {
     logActionError("budgets", "updateBudget", error);
     return budgetFailure("SAVE_FAILED");
@@ -120,7 +122,7 @@ export async function deleteBudget(id: unknown): Promise<ActionError<BudgetError
 
   let deleted: boolean;
   try {
-    deleted = await budgets.deleteBudget(user.userId, parsedId.data);
+    deleted = await budgets.deleteBudget(user.userId, parsedId.data, thisMonth(new Date()));
   } catch (error) {
     logActionError("budgets", "deleteBudget", error);
     return budgetFailure("DELETE_FAILED");

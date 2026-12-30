@@ -29,8 +29,8 @@ import type { BudgetView } from "@/lib/db/budgets";
 const user = { userId: "1b4e28ba-2fa1-41d2-883f-0016d3cca427", email: "owner@example.com", aal: "aal2" as const };
 const id = "7d444840-9dc0-41c8-8f38-8a7b1e2f4a10";
 const categoryId = "3f9a2c1e-6b4d-4e8f-a1c2-9d8e7f6a5b4c";
-const valid = { categoryId, amount: "400", currency: "SGD", alertPercent: "80" };
-const view: BudgetView = { id, category: { id: categoryId, name: "Groceries" }, limit: "400.00", currency: "SGD", alertPercent: 80 };
+const valid = { categoryId, amount: "400", currency: "SGD", alertPercent: "80", repeats: false };
+const view: BudgetView = { id, category: { id: categoryId, name: "Groceries" }, limit: "400.00", currency: "SGD", alertPercent: 80, repeats: false };
 
 function logged(): string {
   return JSON.stringify(vi.mocked(console.error).mock.calls);
@@ -49,6 +49,8 @@ async function redirectOf(promise: Promise<unknown>): Promise<string> {
 }
 
 beforeEach(() => {
+  // Already January in Singapore: each write applies from the app's month on (unit 6.5).
+  vi.useFakeTimers({ now: new Date("2026-12-31T16:30:00Z") });
   vi.mocked(getSignedInUser).mockReset().mockResolvedValue(user);
   vi.mocked(data.createBudget).mockReset().mockResolvedValue(view);
   vi.mocked(data.updateBudget).mockReset().mockResolvedValue(view);
@@ -57,6 +59,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -79,7 +82,11 @@ describe("createBudget", () => {
 
   test("saves the parsed values for the session's user and returns the ID", async () => {
     expect(await createBudget({ ...valid, userId: "someone-else" })).toEqual({ data: { id } });
-    expect(data.createBudget).toHaveBeenCalledWith(user.userId, { categoryId, amount: "400.00", currency: "SGD", alertPercent: 80 });
+    expect(data.createBudget).toHaveBeenCalledWith(
+      user.userId,
+      { categoryId, amount: "400.00", currency: "SGD", alertPercent: 80, repeats: false },
+      "2027-01",
+    );
   });
 
   test.each([
@@ -120,14 +127,14 @@ describe("updateBudget", () => {
 
   test("saves for the session's user", async () => {
     expect(await updateBudget(id, valid)).toEqual({ data: { id } });
-    expect(data.updateBudget).toHaveBeenCalledWith(user.userId, id, expect.objectContaining({ amount: "400.00" }));
+    expect(data.updateBudget).toHaveBeenCalledWith(user.userId, id, expect.objectContaining({ amount: "400.00" }), "2027-01");
   });
 });
 
 describe("deleteBudget", () => {
   test("redirects with a done value", async () => {
     expect(await redirectOf(deleteBudget(id))).toBe("/budgets?done=deleted");
-    expect(data.deleteBudget).toHaveBeenCalledWith(user.userId, id);
+    expect(data.deleteBudget).toHaveBeenCalledWith(user.userId, id, "2027-01");
   });
 
   test("a missing budget is not found", async () => {

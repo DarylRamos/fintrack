@@ -262,10 +262,16 @@ Resend.
   render (React's `cache()`, as `lib/auth/session.ts` does); nothing outlives the request. `sumByCategory`
   (`lib/db/history.ts`) uses `sumHistory`'s own conditions grouped by category too, with the category's name
   from a `LEFT JOIN` on the user's categories, so a chart's total is always its card's figure. Unit 5.3 adds
-  `dashboard-trend.tsx` (the Trends' Server Component in its own `Suspense`, after the Breakdown: one `sumHistory`
+  `dashboard-trend.tsx` (the trend card's Server Component in its own `Suspense`, in the Breakdown since 2026-12-30: one `sumHistory`
   over the trend's window, no new SQL), `trend-card.tsx` (the card, the "Show as table" table, the states),
-  `trend-text.ts` and `trend-chart.tsx` (client: the only file importing Recharts' line parts; text and drawing
-  numbers only). `use-width.ts` is the two charts' shared size hook (they draw only while their box has a size).
+  `trend-text.ts` and `trend-chart.tsx` (client: the only file importing Recharts' area parts; text and drawing
+  numbers only). `use-width.ts` is the two charts' shared size hook (they draw only while their box has a size). Unit
+  6.4 adds the Budgets card, in the Breakdown beside Expenses since 2026-12-30, for any period since unit 6.5: `dashboard-budgets.tsx` (the Server Component in
+  its own `Suspense`: `listBudgetPlans`, then `readBudgetMonth` or `readBudgetPeriod` in `lib/budgets/read.ts`; no new
+  SQL), `budgets-card.tsx` (a month, no client code), `budgets-message-text.ts` (its sentences), and from unit 6.5
+  `budgets-year-card.tsx` with `budgets-year-text.ts` (a year or All time), `budgets-outside.tsx` (the spending outside the
+  budgets) and `budgets-chart.tsx` (client: the only file importing Recharts' bar parts). `chart-keys.ts` is the trend's
+  and this chart's shared keyboard.
 - `lib/db/fx-rates.ts` (unit 3.2) — The only code that touches `fx_rates`: `getRateCoverage(base)` and
   `saveRates(publications, source)` (`createMany` with `skipDuplicates`). No `userId`: the table has no
   owner. Unit 3.3 added two read-only lookups, each one `$queryRaw` over `unnest` and a `LATERAL … ORDER BY
@@ -342,18 +348,29 @@ Resend.
   `buildBudgetUsages`, the month's expense sums by category (`sumByCategory`, passed in) converted with
   `convertGroups` into the preferred currency, each entry at its date's rate, so a budget's spent is the
   dashboard Expenses table's row for that category. A budget whose spending has no rate at all is "not
-  available"; entries left out are counted for the note.
-- `lib/db/budgets.ts` (unit 6.1) — The only code that touches `budgets`: `listBudgets`, `getBudget`,
-  `countBudgets`, `createBudget`, `updateBudget`, `deleteBudget`, and `convertBudgetLimits` (run inside
-  `saveProfile`'s database transaction). Every query filters by `userId`. A save takes a share lock on the
-  user's profile row (`lockPreferredCurrency` in `lib/db/profiles.ts`, which first adds the default row if
-  there is none) and refuses a limit in any currency but the preferred one (`currency`), so a save can't cross
+  available"; entries left out are counted for the note. `insights.ts` (unit 6.4): `buildBudgetMessage`, what the
+  dashboard's budgets message says, as data: the headline's case (over; uncounted; nothing spent; close; within), up to
+  three over budgets with their insights (the date the running total passed the limit, the biggest day, the comparison
+  with last month) and up to three close ones with what is left a day (`perDayDown` in `lib/money/convert.ts`, rounded
+  down). It uses the usages' own category sums, which are by date; last month's are read only when a budget is over. Unit 6.5: `limits-by-month.ts`: which limit row a
+  month has (`limitIn`: the latest that began by then, unless it has ended), a month's budgets (`budgetsIn`), and what an
+  edit or a delete writes (`planEdit`, `planDelete`). `total.ts`: the budgets added up (`budgetTotal`, from their own
+  rounded figures) and the spending no budget covers (`outsideSpending`). `year.ts`: `buildBudgetPeriod`, each month's
+  result against its own limits, converted in one `convertGroups` call; `periodVerdict`, the headline's counts;
+  `periodChart`, a bar per month or year with drawing numbers through `chartValue`.
+- `lib/db/budgets.ts` (unit 6.1) — The only code that touches `budgets` and, since unit 6.5, `budget_limits`:
+  `listBudgetPlans` (every limit a budget has had), `listBudgets` (a month's), `getBudget`, `countBudgets`, `createBudget`, `updateBudget`, `deleteBudget`, and `convertBudgetLimits` (run inside
+  `saveProfile`'s database transaction). Every query filters by `userId`. A write takes a month and never
+  changes an earlier one. It locks the user's profile row (`FOR UPDATE` since unit 6.5, so one user's budget writes run one
+  after another; `lockPreferredCurrency` in `lib/db/profiles.ts`, which first adds the default row if
+  there is none), and a save refuses a limit in any currency but the preferred one (`currency`), so a save can't cross
   a currency change in another tab. A category that isn't the user's expense category (`category`) and a
-  second budget for one category (`taken`) are refused by the constraints' names, never thrown. Usage is never
+  second budget for one category in a month (`taken`) are refused, never thrown. Adding again to a category whose budget has
+  ended continues the same budget. Usage is never
   stored.
 - `components/budgets` (unit 6.1) — The Budgets page (`budget-list.tsx`, a Server Component behind Suspense,
   and `budget-list-view.tsx`), a row (`budget-row.tsx`), a budget's page (`budget-details.tsx`,
-  `budget-details-view.tsx`), the form (`budget-form.tsx`), the delete dialog (`delete-budget.tsx`), the bar
+  `budget-details-view.tsx`), the total (`total-budget.tsx`, also on the dashboard, unit 6.5), the form (`budget-form.tsx`), the delete dialog (`delete-budget.tsx`), the bar
   (`usage-bar.tsx`), the month's read (`lib/budgets/read.ts`, server-only; shared with the alerts since unit 6.3: `sumByCategory` for the month's expenses,
   then `buildBudgetUsages`) and the wording (`budget-text.ts`). Server Actions in `app/(app)/budgets/actions.ts`.
   Client files get text and drawing numbers only; they never import `lib/budgets/usage.ts`.
@@ -441,7 +458,7 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
 - **Database (PostgreSQL)**: `profiles` (exists since unit 1.5), `transactions` (since unit 2.2),
   `categories`, `tags` and `transaction_tags` (since unit 2.3), `accounts` (since unit 2.4), `transfers` (since unit 2.5),
   `attachments` (since unit 2.7, metadata only), `fx_rates` (since unit 3.2, shared reference data),
-  `recurring_rules` (since unit 4.1a), `budgets` (since unit 6.1), `notifications` (since unit 6.2), `goals`,
+  `recurring_rules` (since unit 4.1a), `budgets` (since unit 6.1), `budget_limits` (since unit 6.5), `notifications` (since unit 6.2), `goals`,
   `goal_milestones`,
   `categorization_rules`, `investments`, `investment_transactions`, `debts`,
   `debt_payments`.
@@ -615,10 +632,18 @@ Owner's UI change of 2026-12-01 (`components/app-shell/navigation-history.tsx`; 
     is what makes a repeated or concurrent run harmless (invariant 8); the row lock only keeps
     `posted_count` right when two runs meet. A date that is already there counts as already added, and
     the rule still moves on.
-- **`budgets` (unit 6.1):** each user's monthly spending limits, one per expense category. Columns:
-  `category_id`, `category_type` (`transaction_type`, always `expense`), `limit_amount` (`numeric(19, 4)`),
-  `currency` (`char(3)`, always the user's preferred currency), `alert_percent` (`smallint`, 1 to 100, 80 by
-  default), `created_at`, `updated_at`.
+- **`budget_limits` (unit 6.5):** a budget's limit from one month on. Columns: `budget_id`, `from_month` and `until_month`
+  (`date`, the first of a month; a null `until_month` carries on), `limit_amount` (`numeric(19, 4)`), `currency` (`char(3)`,
+  always the user's preferred currency), `alert_percent` (`smallint`), `created_at`, `updated_at`. For a month, the row with
+  the latest `from_month` not after it decides.
+  - **Keys:** (`budget_id`, `user_id`) → `budgets`, `ON DELETE CASCADE`. Unique (`budget_id`, `from_month`). Index on
+    `user_id`.
+  - **Checks:** `budget_limits_from_month_first_day`, `budget_limits_until_month_valid`,
+    `budget_limits_limit_amount_range`, `budget_limits_currency_format`, `budget_limits_alert_percent_range`. RLS on, no
+    policies.
+- **`budgets` (unit 6.1):** each user's budgets, one per expense category. Columns: `category_id`, `category_type`
+  (`transaction_type`, always `expense`), `created_at`, `updated_at`. `limit_amount`, `currency` and `alert_percent` are
+  unused and nullable since unit 6.5, kept only for the version deployed before it; a later migration drops them.
   - **Keys:** (`category_id`, `user_id`, `category_type`) → `categories` (`id`, `user_id`, `type`),
     `RESTRICT` both ways, so a budget can only use its own user's expense category. Unique (`user_id`,
     `category_id`): one budget per category (Question B). Unique (`id`, `user_id`) for later units' links.

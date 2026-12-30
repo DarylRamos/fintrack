@@ -70,10 +70,16 @@ test.describe("signed in", () => {
       await expect(page.locator("#budget-alert-percent")).toHaveValue("80");
       await expect(dialog.getByText(`In your preferred currency, ${currency}.`)).toBeVisible();
       await expect(page.locator("#budget-currency")).toHaveCount(0);
+      // The toggle (unit 6.5) starts off, and its helper follows it.
+      const repeat = dialog.getByRole("switch", { name: "Repeat every month" });
+      await expect(repeat).not.toBeChecked();
+      await expect(dialog.getByText(/^This budget is for [A-Z][a-z]+ \d{4} only\.$/)).toBeVisible();
+      await repeat.click();
+      await expect(dialog.getByText("This limit carries into later months until you change it.")).toBeVisible();
       await noHorizontalScroll(page);
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await addBudget(page, GIFTS, "100");
-      await expect(budgetLink(page, GIFTS)).toHaveAccessibleName(new RegExp(`^${GIFTS}, .+ of .+, 0%$`));
+      await expect(budgetLink(page, GIFTS)).toHaveAccessibleName(new RegExp(`^${GIFTS}, .+ of .+, 0%, this month only$`));
 
       // 2. A second budget can't take the same category.
       await page.getByRole("button", { name: "Add budget" }).click();
@@ -85,8 +91,12 @@ test.describe("signed in", () => {
       // 3. Spending 85 of 100: past the 80% alert level, "Nearing limit".
       await addExpense(page, cash, currency, "85", gift, GIFTS);
       await openBudgets(page);
-      await expect(budgetLink(page, GIFTS)).toHaveAccessibleName(new RegExp(`, 85%, nearing limit$`));
+      await expect(budgetLink(page, GIFTS)).toHaveAccessibleName(/, 85%, nearing limit, this month only$/);
       await expect(budgetLink(page, GIFTS).getByText("Nearing limit")).toBeVisible();
+      // The month's budgets together (unit 6.5).
+      const total = page.getByRole("region", { name: "Total budget" });
+      await expect(total.getByRole("meter", { name: "Total spent" })).toBeVisible();
+      await expect(total.getByText("Counts only categories with a budget.")).toBeVisible();
 
       // 4. Its page: the meter, the details; lowering the limit to 80 puts it over.
       await budgetLink(page, GIFTS).click();
@@ -97,11 +107,15 @@ test.describe("signed in", () => {
       await expect(page.getByText(/^80%, at /)).toBeVisible();
       await page.getByRole("button", { name: "Edit", exact: true }).click();
       const edit = page.getByRole("dialog");
-      await expect(page.locator("#edit-budget-category")).toHaveValue(/.+/);
+      // The category is fixed; the toggle can be switched on later.
+      await expect(edit.getByText(GIFTS, { exact: true })).toBeVisible();
+      await expect(edit.getByRole("combobox")).toHaveCount(0);
+      await edit.getByRole("switch", { name: "Repeat every month" }).click();
       await page.locator("#edit-budget-amount").fill("80");
       await edit.getByRole("button", { name: "Save changes" }).click();
       await expect(visibleStatus(page)).toHaveText("Changes saved.", { timeout: SAVE_TIMEOUT });
       await expect(page.getByText("Over budget")).toBeVisible();
+      await expect(page.getByText("Every month", { exact: true })).toBeVisible();
       await expect(page.getByText(/ over · 106%$/)).toBeVisible();
       await expect(meter).toHaveAttribute("aria-valuenow", "100");
 

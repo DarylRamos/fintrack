@@ -299,8 +299,11 @@
 - A budget's spending (unit 6.1) comes only from `sumByCategory` and `convertGroups`
   (`lib/budgets/build.ts`), never a query or conversion of its own, so a budget always matches the dashboard's
   Expenses table. Usage is never stored. A limit is always in the preferred currency: only `saveProfile`
-  changes it, through `convertBudgetLimits`, in the profile's own database transaction. A budget's bar width
-  comes only from `chartValue`.
+  changes it, through `convertBudgetLimits`, in the profile's own database transaction. Which limit a month has, and what a
+  budget write does, comes only from `lib/budgets/limits-by-month.ts`; a write applies from this month on
+  (`thisMonth(now)`, never from input) and never changes an earlier month (unit 6.5). A budget's bar width
+  comes only from `chartValue`. The dashboard's budgets message (unit 6.4) takes its figures from the same usages and
+  sums, and never congratulates while some spending has no rate.
 - A rule's entries after its first are added only through `postRuleEntry` (`lib/db/recurring-rules.ts`),
   one date per database transaction, by the daily job or an action saving a rule due today (unit 4.2).
 - Secrets stay in server-only environment variables, are never committed, and never use the
@@ -424,7 +427,10 @@
   `app/(app)/budgets/actions.ts`.
 - `lib/budgets/` — A budget's month, state, percentage and fill (`usage.ts`), limit conversion
   (`limits.ts`) and usage from the month's sums (`build.ts`), unit 6.1; pure. The month's server read is
-  `read.ts` (server-only). The alert level's bounds live
+  `read.ts` (server-only). `insights.ts` (unit 6.4) is the dashboard message's rules, as data; its sentences are in
+  `components/dashboard/budgets-message-text.ts`. Unit 6.5: `limits-by-month.ts` (a month's limits and the writes),
+  `total.ts` (the total, and the spending outside the budgets) and `year.ts` (a year's or All time's results and chart
+  values), all pure. The alert level's bounds live
   in `lib/validation/budget.ts` so the client form doesn't import `usage.ts`.
 - `components/notifications/` — The Notifications page, its rows and wording, the header's bell, its desktop panel
   and its check on returning to the tab (`unread-check.ts`), unit 6.2. The panel is a popover, not a dialog, so it
