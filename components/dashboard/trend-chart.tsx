@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
+import { useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 
 import {
   ChartContainer,
@@ -10,15 +10,17 @@ import {
   ChartTooltip,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { nextIndex } from "./chart-keys";
 import { useWidth } from "./use-width";
 
 // The dashboard's trend chart (unit 5.3), built on shadcn's Chart component (ChartContainer, ChartConfig,
-// ChartTooltip, ChartLegend with ChartLegendContent). The only file that imports Recharts' line parts. It gets
+// ChartTooltip, ChartLegend with ChartLegendContent). The only file that imports Recharts' area parts. It gets
 // plain values from the server: each bucket's labels and figures already as text, and `income`/`expenses`, the
 // drawing numbers made by lib/dashboard/trend.ts through chartValue (a share of the axis's top tick, 0 to 1;
 // null draws a gap). Nothing shown comes from them: the tooltip reads the text, and the y-axis labels are the
-// tick amounts, formatted on the server. Income is a solid line, Expenses a dashed one, so colour never carries
-// the meaning alone. See context/feature-specs/phase-5/5.3-spending-and-income-trends.md, The chart.
+// tick amounts, formatted on the server. Two smooth, overlapping gradient areas over faint vertical lines (owner's sample
+// of 2026-12-30); Income's edge is solid and Expenses' dashed, so colour never carries the meaning alone. The curve
+// (monotone) passes through every month's figure and never rises or dips past it. See context/feature-specs/phase-5/5.3-spending-and-income-trends.md, The chart.
 
 export interface TrendChartPoint {
   key: string;
@@ -67,8 +69,8 @@ function DashedSwatch() {
 // Both colours come from the tokens in app/globals.css, which follow the theme.
 function chartConfig(labels: TrendChartProps["labels"]) {
   return {
-    income: { label: labels.income, color: "var(--chart-primary)", icon: SolidSwatch },
-    expenses: { label: labels.expenses, color: "var(--chart-secondary)", icon: DashedSwatch },
+    income: { label: labels.income, color: "var(--chart-income)", icon: SolidSwatch },
+    expenses: { label: labels.expenses, color: "var(--chart-expenses)", icon: DashedSwatch },
   } satisfies ChartConfig;
 }
 
@@ -76,23 +78,7 @@ function chartConfig(labels: TrendChartProps["labels"]) {
 // last), Escape hides. Recharts 3.8's own keyboard layer has only Left, Right and Enter and starts from the
 // first point, so it is off and the tooltip is driven here through its `active` and `defaultIndex`, as 5.2's
 // donut does.
-function nextIndex(key: string, current: number | null, count: number): number | null | undefined {
-  const last = count - 1;
-  switch (key) {
-    case "ArrowRight":
-      return current === null ? last : Math.min(current + 1, last);
-    case "ArrowLeft":
-      return current === null ? last : Math.max(current - 1, 0);
-    case "Home":
-      return 0;
-    case "End":
-      return last;
-    case "Escape":
-      return null;
-    default:
-      return undefined;
-  }
-}
+// The keys themselves are in chart-keys.ts, shared with the budgets chart (unit 6.5).
 
 // The tooltip: the bucket, then Income, Expenses and Savings with their swatches, all from the text the server
 // formatted. shadcn's ChartTooltipContent prints the drawn value and has no row for Savings (not a line), so
@@ -134,35 +120,22 @@ function TrendTooltip({
   );
 }
 
-// Each dot: 3px, 5px on the chosen month. None where the line has a gap.
-function makeDot(color: string) {
-  function Dot(props: { cx?: number; cy?: number; index?: number; payload?: TrendChartPoint; value?: unknown }) {
-    const { cx, cy, index, payload, value } = props;
-    if (cx === undefined || cy === undefined || value === null || value === undefined) {
+// A dot only where it is needed: on the chosen month, and on a month between two gaps, which has no area to show it.
+function makeDot(color: string, series: "income" | "expenses", points: readonly TrendChartPoint[]) {
+  function Dot(props: { cx?: number; cy?: number; index?: number; value?: unknown }) {
+    const { cx, cy, index } = props;
+    const point = index === undefined ? undefined : points[index];
+    const alone =
+      index !== undefined && (points[index - 1]?.[series] ?? null) === null && (points[index + 1]?.[series] ?? null) === null;
+    if (cx === undefined || cy === undefined || point === undefined || point[series] === null || !(point.highlighted || alone)) {
       return <g key={`dot-${color}-${index}`} />;
     }
-    return (
-      <circle
-        key={`dot-${color}-${index}`}
-        cx={cx}
-        cy={cy}
-        r={payload?.highlighted ? 5 : 3}
-        fill={color}
-        stroke="var(--bg-surface)"
-        strokeWidth={1}
-      />
-    );
+    return <circle key={`dot-${color}-${index}`} cx={cx} cy={cy} r={4} fill={color} stroke="var(--bg-surface)" strokeWidth={2} />;
   }
   return Dot;
 }
 
-const incomeDot = makeDot("var(--color-income)");
-const expensesDot = makeDot("var(--color-expenses)");
-
-// The y-axis is about this wide; the band behind the chosen month is a share of the room per bucket. The x-axis
-// keeps the first and last months (their labels and the band) clear of the chart's edges.
 const Y_AXIS_WIDTH = 56;
-const X_PADDING = 20;
 
 export function TrendChart({ points, ticks, summary, labels }: TrendChartProps) {
   const [shown, setShown] = useState<number | null>(null);
@@ -172,8 +145,7 @@ export function TrendChart({ points, ticks, summary, labels }: TrendChartProps) 
   const tickLabels = new Map(ticks.map((tick) => [tick.value, tick.label]));
   const axisLabels = new Map(points.map((point) => [point.key, point.axisLabel]));
   const highlight = points.find((point) => point.highlighted)?.key ?? null;
-  const step = width === null || width === 0 ? 0 : (width - Y_AXIS_WIDTH - 12 - 2 * X_PADDING) / Math.max(points.length - 1, 1);
-  const band = Math.round(Math.min(Math.max(step * 0.6, 12), 40));
+  const id = useId().replaceAll(":", "");
 
   // Only the figure's own keys and focus.
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -209,16 +181,33 @@ export function TrendChart({ points, ticks, summary, labels }: TrendChartProps) 
     >
       {width === 0 ? null : (
         <ChartContainer config={config} className="aspect-auto size-full">
-          <LineChart accessibilityLayer={false} data={[...points]} margin={{ top: 4, right: 12, bottom: 0, left: 0 }}>
-            {/* In the lines' own order, Income first (Recharts sorts by name unless told not to). */}
+          <AreaChart accessibilityLayer={false} data={[...points]} margin={{ top: 4, right: 20, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id={`${id}-income`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--color-income)" stopOpacity={0.45} />
+                <stop offset="100%" stopColor="var(--color-income)" stopOpacity={0.2} />
+              </linearGradient>
+              <linearGradient id={`${id}-expenses`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--color-expenses)" stopOpacity={0.35} />
+                <stop offset="100%" stopColor="var(--color-expenses)" stopOpacity={0.75} />
+              </linearGradient>
+            </defs>
+            {/* In the areas' own order, Income first (Recharts sorts by name unless told not to). */}
             <ChartLegend
               verticalAlign="top"
               itemSorter={null}
               content={<ChartLegendContent verticalAlign="top" className="justify-start pl-1" />}
             />
-            <CartesianGrid vertical={false} stroke="var(--border-default)" />
+            {/* A line at every month, even one whose label has no room. */}
+            <CartesianGrid
+              horizontal={false}
+              stroke="var(--border-default)"
+              verticalCoordinatesGenerator={({ offset }) =>
+                points.map((_, index) => (offset.left ?? 0) + ((offset.width ?? 0) * index) / Math.max(points.length - 1, 1))
+              }
+            />
             {highlight === null ? null : (
-              <ReferenceLine x={highlight} stroke="var(--bg-muted)" strokeWidth={band} ifOverflow="extendDomain" />
+              <ReferenceLine x={highlight} stroke="var(--text-muted)" strokeDasharray="2 3" />
             )}
             <XAxis
               dataKey="key"
@@ -227,7 +216,6 @@ export function TrendChart({ points, ticks, summary, labels }: TrendChartProps) 
               tickMargin={8}
               interval="preserveStartEnd"
               minTickGap={20}
-              padding={{ left: X_PADDING, right: X_PADDING }}
               tickFormatter={(key: string) => axisLabels.get(key) ?? key}
             />
             <YAxis
@@ -246,26 +234,32 @@ export function TrendChart({ points, ticks, summary, labels }: TrendChartProps) 
               cursor={{ stroke: "var(--border-default)" }}
               content={<TrendTooltip labels={labels} />}
             />
-            <Line
+            <Area
               dataKey="income"
               name="income"
-              type="linear"
+              type="monotone"
               stroke="var(--color-income)"
               strokeWidth={2}
-              dot={incomeDot}
+              fill={`url(#${id}-income)`}
+              fillOpacity={1}
+              dot={makeDot("var(--color-income)", "income", points)}
               activeDot={{ r: 5 }}
+              isAnimationActive={false}
             />
-            <Line
+            <Area
               dataKey="expenses"
               name="expenses"
-              type="linear"
+              type="monotone"
               stroke="var(--color-expenses)"
               strokeWidth={2}
               strokeDasharray={DASH}
-              dot={expensesDot}
+              fill={`url(#${id}-expenses)`}
+              fillOpacity={1}
+              dot={makeDot("var(--color-expenses)", "expenses", points)}
               activeDot={{ r: 5 }}
+              isAnimationActive={false}
             />
-          </LineChart>
+          </AreaChart>
         </ChartContainer>
       )}
     </figure>

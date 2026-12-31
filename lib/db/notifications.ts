@@ -4,7 +4,7 @@ import { currencyDecimals, isSupportedCurrency } from "@/lib/money/currencies";
 import type { BudgetAlertKind } from "@/lib/notifications/rules";
 import type { NotificationFilter } from "@/lib/validation/notification";
 
-import { db } from "./client";
+import { db, type TxClient } from "./client";
 import type { Prisma } from "./generated/prisma/client";
 
 // The only code that touches the `notifications` table (unit 6.2). Every query filters on `userId`, which always
@@ -254,4 +254,17 @@ export async function createNotification(userId: string, alert: NewNotification)
     }
     throw error;
   }
+}
+
+// Unit 6.5: a budget deleted this month but kept for its earlier ones loses the alerts from `monthStart` on, inside
+// lib/db/budgets.ts's transaction. Really deleted, so adding the budget again can raise them again.
+export async function deleteBudgetAlertsFrom(
+  tx: TxClient,
+  userId: string,
+  budgetId: string,
+  monthStart: string,
+): Promise<void> {
+  await tx.notification.deleteMany({
+    where: { userId, budgetId, budgetMonth: { gte: new Date(`${monthStart}T00:00:00.000Z`) } },
+  });
 }

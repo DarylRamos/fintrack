@@ -341,7 +341,9 @@ model RecurringRule {
   @@map("recurring_rules")
 }
 
-// A monthly spending limit for one of the user's expense categories (unit 6.1). The limit is always in the
+// A monthly budget for one of the user's expense categories (unit 6.1). Since unit 6.5 its limits are rows of
+// `budget_limits`, one per change, so a past month keeps the limit it had; this row is what they, and the alerts, hang
+// on to. A limit is always in the
 // preferred currency (Question C, Alternative): the budget form sends it, the data layer checks it against the
 // profile under a lock, and changing the preferred currency converts every limit (convertBudgetLimits, called
 // by lib/db/profiles.ts's saveProfile in the same database transaction). Usage is computed, never stored.
@@ -354,22 +356,50 @@ model Budget {
   userId       String          @map("user_id") @db.Uuid
   categoryId   String          @map("category_id") @db.Uuid
   categoryType TransactionType @map("category_type")
-  limitAmount  Decimal         @map("limit_amount") @db.Decimal(19, 4)
-  currency     String          @db.Char(3)
-  // A whole percent, 1 to 100 (Question D): the bar turns to warning from this share of the limit.
-  alertPercent Int             @map("alert_percent") @db.SmallInt
+  // Unused since unit 6.5 (budget_limits holds them), and null for newer budgets. Kept because the version deployed
+  // before it still reads them while the migration is applied; a later migration drops them.
+  limitAmount  Decimal?        @map("limit_amount") @db.Decimal(19, 4)
+  currency     String?         @db.Char(3)
+  alertPercent Int?            @map("alert_percent") @db.SmallInt
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   category      Category       @relation(fields: [categoryId, userId, categoryType], references: [id, userId, type], onDelete: Restrict, onUpdate: Restrict)
   // Unit 6.2: the alerts about it, deleted with it.
   notifications Notification[]
+  limits        BudgetLimit[]
 
   // One budget per category (Question B); its leading column also serves reads by user.
   @@unique([userId, categoryId])
   // The target of the notifications' composite foreign key.
   @@unique([id, userId])
   @@map("budgets")
+}
+
+// A budget's limit from one month on (unit 6.5). `fromMonth` and `untilMonth` are the first days of months; a null
+// `untilMonth` carries into later months. For a month, the row with the latest `fromMonth` that isn't after it decides
+// (lib/budgets/limits-by-month.ts). Hand-added in the migration: RLS; the checks budget_limits_from_month_first_day,
+// budget_limits_until_month_valid, budget_limits_limit_amount_range, budget_limits_currency_format and
+// budget_limits_alert_percent_range; and one row for each budget there was. See
+// context/feature-specs/phase-6/6.5-monthly-budgets-and-year-chart.md.
+model BudgetLimit {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  budgetId     String    @map("budget_id") @db.Uuid
+  fromMonth    DateTime  @map("from_month") @db.Date
+  untilMonth   DateTime? @map("until_month") @db.Date
+  limitAmount  Decimal   @map("limit_amount") @db.Decimal(19, 4)
+  currency     String    @db.Char(3)
+  // A whole percent, 1 to 100 (unit 6.1, Question D): the bar turns to warning from this share of the limit.
+  alertPercent Int       @map("alert_percent") @db.SmallInt
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  budget Budget @relation(fields: [budgetId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([budgetId, fromMonth])
+  @@index([userId])
+  @@map("budget_limits")
 }
 
 // What a notification is about (unit 6.2). Unit 6.3 raises them.
@@ -414,10 +444,10 @@ model Notification {
   budget      Budget?      @relation(fields: [budgetId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
   transaction Transaction? @relation(fields: [transactionId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Restrict)
 
-  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
   // Unit 6.3: each alert is raised once: per budget, kind and month, and per transaction and kind. A null never equals
   // another, so each key only binds its own kinds. Their first two columns also serve the cascades.
   @@unique([userId, budgetId, kind, budgetMonth])
   @@unique([userId, transactionId, kind])
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
   @@map("notifications")
 }

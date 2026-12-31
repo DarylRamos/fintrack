@@ -13,6 +13,9 @@ export const CATEGORY_TITLES: Readonly<Record<BreakdownType, string>> = {
   income: "Income",
 };
 export const ASSETS_TITLE = "Assets by account";
+export const GOALS_TITLE = "Goals";
+// Until Phase 7.
+export const GOALS_SOON = "Coming soon.";
 
 export const AS_OF_TODAY = "As of today";
 export const NO_ASSETS = "No accounts with money in them yet.";

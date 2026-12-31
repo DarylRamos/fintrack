@@ -64,8 +64,8 @@ async function newUser(large?: string) {
   const categories = await listCategories(userId);
   const category = (name: string) => categories.find((item) => item.type === "expense" && item.name === name)!.id;
   const groceries = category("Groceries");
-  const limit = { categoryId: groceries, amount: "400.00", currency: "SGD" as const, alertPercent: 80 };
-  const budget = ok(await createBudget(userId, limit));
+  const limit = { categoryId: groceries, amount: "400.00", currency: "SGD" as const, alertPercent: 80, repeats: true };
+  const budget = ok(await createBudget(userId, limit, "2026-12"));
   return { userId, groceries, other: category("Transport"), limit, budgetId: budget.id };
 }
 
@@ -183,7 +183,7 @@ describe("budget alerts", () => {
   test("a budget saved already past its level waits for the next expense (Question D)", async () => {
     const { userId, groceries: categoryId, budgetId, limit } = await newUser();
     expect(await spend(userId, "100.00", { categoryId })).toBe(0);
-    ok(await updateBudget(userId, budgetId, { ...limit, amount: "50.00" }));
+    ok(await updateBudget(userId, budgetId, { ...limit, amount: "50.00" }, "2026-12"));
     expect(await kinds(userId)).toEqual([]);
     expect(await spend(userId, "1.00", { categoryId })).toBe(1);
   });
@@ -227,7 +227,7 @@ describe("large-transaction alerts", () => {
     const entry = await add(userId, "50.00");
     await deleteTransaction(userId, entry.id);
     expect(await raiseAlerts(userId, [entry], NOW)).toBe(0);
-    await deleteBudget(userId, budgetId);
+    await deleteBudget(userId, budgetId, "2026-12");
     const about = { kind: "budget_over", budgetId, subject: "Groceries", amount: "1", currency: "SGD", limit: "1", monthStart: "2026-12-01" } as const;
     expect(await createNotification(userId, about)).toBe(false);
   });
@@ -260,7 +260,7 @@ describe("the preferences", () => {
     const unchanged = async () => {
       expect((await getProfile(userId)).preferredCurrency).toBe("SGD");
       expect((await getNotificationPreferences(userId)).significantAmount).toBe("1000.00");
-      const { rows } = await client.query("select limit_amount::text, currency from budgets where user_id = $1", [userId]);
+      const { rows } = await client.query("select limit_amount::text, currency from budget_limits where user_id = $1", [userId]);
       expect(rows).toEqual([{ limit_amount: "400.0000", currency: "SGD" }]);
     };
     expect(await change(null)).toEqual({ error: "no-rate", needs: "both" });
@@ -273,7 +273,7 @@ describe("the preferences", () => {
     expect(await change({ fromRate: "1.5", toRate: "1" })).toMatchObject({ preferredCurrency: "EUR" });
     expect(await getNotificationPreferences(userId)).toMatchObject({ currency: "EUR", significantAmount: "666.67" });
 
-    await deleteBudget(userId, budgetId);
+    await deleteBudget(userId, budgetId, "2026-12");
     expect(await saveProfile(userId, { displayName: null, preferredCurrency: "SGD" })).toEqual({ error: "no-rate", needs: "amount" });
   });
 

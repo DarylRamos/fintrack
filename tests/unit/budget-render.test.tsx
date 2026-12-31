@@ -11,12 +11,15 @@ import {
   deleteDescription,
   meterText,
   monthLine,
+  overCountText,
   remainingText,
+  repeatHelp,
 } from "@/components/budgets/budget-text";
 import { UsageBar, UsageLine } from "@/components/budgets/usage-bar";
 import { currencyDescription } from "@/components/profile/profile-form";
 import type { BudgetUsageItem } from "@/lib/budgets/build";
-import { budgetMonth, budgetUsage } from "@/lib/budgets/usage";
+import { budgetTotal } from "@/lib/budgets/total";
+import { budgetMonth, budgetMonthOf, budgetUsage } from "@/lib/budgets/usage";
 import type { BudgetView } from "@/lib/db/budgets";
 
 // Unit 6.1: the Budgets page, a row in each state, the usage bar, a budget's page and the budget form, rendered
@@ -46,6 +49,7 @@ function budget(overrides: Partial<BudgetView> = {}): BudgetView {
     limit: "400.00",
     currency: "SGD",
     alertPercent: 80,
+    repeats: true,
     ...overrides,
   };
 }
@@ -77,13 +81,20 @@ describe("wording", () => {
     );
     expect(alertLevelText(80, "320.00", "SGD")).toBe(`80%, at SGD${NBSP}320.00`);
     expect(deleteDescription("Groceries")).toBe(
-      "Groceries no longer has a monthly limit. Your transactions don't change. This can't be undone.",
+      "Groceries has no limit from this month on. Earlier months keep their results, and your transactions don't change. This can't be undone.",
+    );
+    expect(repeatHelp(true, "December 2026")).toBe("This limit carries into later months until you change it.");
+    expect(repeatHelp(false, "December 2026")).toBe("This budget is for December 2026 only.");
+    expect([overCountText(1), overCountText(2)]).toEqual(["1 category is over budget.", "2 categories are over budget."]);
+    expect(budgetRowLabel("Travel", { kind: "unavailable" }, "400.00", "SGD")).toContain(
+      "not available",
     );
   });
 
   test("the month line", () => {
     expect(monthLine(budgetMonth("2026-12-24"))).toBe("December 2026 · 7 days left");
     expect(monthLine(budgetMonth("2026-12-30"))).toBe("December 2026 · 1 day left");
+    expect(monthLine(budgetMonthOf("2026-11", "2026-12-24"))).toBe("November 2026");
     expect(monthLine(budgetMonth("2026-12-31"))).toBe("Last day of December 2026");
   });
 
@@ -140,35 +151,86 @@ describe("the Budgets page", () => {
     expect(html).not.toContain("rounded-full bg-fill");
   });
 
-  test("the list: the month, Add budget, the rows and the left-out note", () => {
-    const html = renderToStaticMarkup(
+  function list(props: Partial<Parameters<typeof BudgetListView>[0]> = {}): string {
+    const items = props.items ?? [item("328.00")];
+    return renderToStaticMarkup(
       <BudgetListView
-        items={[item("328.00")]}
-        monthText="December 2026 · 7 days left"
-        note="Leaves out 2 entries with no exchange rate."
+        items={items}
+        total={budgetTotal(items, "SGD")}
+        month={budgetMonth("2026-12-24")}
+        picker={null}
+        anyBudgets={items.length > 0}
+        note={null}
         freeCategories={free}
         currency="SGD"
+        {...props}
       />,
     );
+  }
+  const picker = {
+    monthOptions: [
+      { value: "11", label: "November" },
+      { value: "12", label: "December" },
+    ],
+    yearOptions: [{ value: "2026", label: "2026" }],
+    value: "2026-11",
+    first: "2026-11",
+    last: "2026-12",
+  };
+
+  test("the list: the month, Add budget, the total, the rows and the left-out note", () => {
+    const html = list({ note: "Leaves out 2 entries with no exchange rate." });
     expect(html).toContain("December 2026 · 7 days left");
     expect(html).toContain("Add budget");
     expect(html).toContain("Groceries");
     expect(html).toContain("Leaves out 2 entries with no exchange rate.");
     expect(html).not.toContain("No budgets yet");
+    // No past month yet: no dropdowns.
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain("This month only");
   });
 
-  test("empty state", () => {
-    const html = renderToStaticMarkup(
-      <BudgetListView items={[]} monthText="December 2026 · 7 days left" note={null} freeCategories={free} currency="SGD" />,
-    );
-    expect(html).toContain("No budgets yet. Set a monthly limit for a spending category.");
-    expect(html).toContain("Add budget");
+  test("the total adds the rows up and names what it hides", () => {
+    const html = list({ items: [item("425.00"), item("100.00", { id: "b2", category: { id: "c9", name: "Travel" } })] });
+    expect(html).toContain("Total budget");
+    expect(html).toContain(`>SGD${NBSP}525.00</span> of SGD${NBSP}800.00`);
+    expect(html).toContain("1 category is over budget.");
+    expect(html).toContain("Counts only categories with a budget.");
+    expect(html).toContain('aria-label="Total spent"');
+  });
+
+  test("a budget that doesn't repeat says so, in its name too", () => {
+    const html = list({ items: [item("10.00", { repeats: false })] });
+    expect(html).toContain(">This month only<");
+    expect(html).toMatch(/aria-label="Groceries, [^"]*, this month only"/);
+  });
+
+  test("a finished month: the dropdowns, no Add, and rows that open its transactions", () => {
+    const html = list({ month: budgetMonthOf("2026-11", "2026-12-24"), picker, items: [item("10.00", { repeats: false })] });
+    expect(html).toContain('id="budgets-month"');
+    expect(html).toContain('id="budgets-month-year"');
+    expect(html).toContain('action="/budgets"');
+    expect(html).not.toContain("Add budget</button>");
+    expect(html).toMatch(/href="\/transactions\?[^"]*from=2026-11-01/);
+    expect(html).toMatch(/aria-label="Groceries, [^"]*, view transactions"/);
+    expect(html).not.toContain("This month only");
+  });
+
+  test("empty states: never any, none this month, none in a finished month", () => {
+    const never = list({ items: [] });
+    expect(never).toContain("No budgets yet. Set a monthly limit for a spending category.");
+    expect(never).toContain("Add budget");
+    const now = list({ items: [], anyBudgets: true, picker: { ...picker, value: "2026-12" } });
+    expect(now).toContain("No budgets for December 2026.");
+    expect(now).toContain("Add budget");
+    expect(now).toContain('id="budgets-month"');
+    const past = list({ items: [], anyBudgets: true, picker, month: budgetMonthOf("2026-11", "2026-12-24") });
+    expect(past).toContain("No budgets for November 2026.");
+    expect(past).not.toContain("Add budget</button>");
   });
 
   test("every category budgeted: Add budget is off and says why", () => {
-    const html = renderToStaticMarkup(
-      <BudgetListView items={[item("10.00")]} monthText="December 2026" note={null} freeCategories={[]} currency="SGD" />,
-    );
+    const html = list({ freeCategories: [] });
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Add budget/);
     expect(html).toContain("Every spending category has a budget.");
   });
@@ -183,13 +245,14 @@ describe("a budget's page", () => {
         usage={entry.usage}
         alertAt="320.00"
         monthLabel="December 2026"
+        ended={false}
         note={null}
         transactionsHref="/transactions?type=expense&amp;category=c1"
-        categories={[{ id: "c1", name: "Groceries" }]}
         currency="SGD"
       />,
     );
     expect(html).toContain("This month · December 2026");
+    expect(html).toContain("Every month");
     expect(html).toContain(`SGD${NBSP}425.00`);
     expect(html).toContain('role="meter"');
     expect(html).toContain("Over budget");
@@ -207,9 +270,9 @@ describe("a budget's page", () => {
         usage={{ kind: "unavailable" }}
         alertAt="320.00"
         monthLabel="December 2026"
+        ended={false}
         note="Leaves out 1 entry with no exchange rate."
         transactionsHref="/transactions"
-        categories={[]}
         currency="SGD"
       />,
     );
@@ -217,6 +280,26 @@ describe("a budget's page", () => {
     expect(html).not.toContain('role="meter"');
     expect(html).toContain("Leaves out 1 entry with no exchange rate.");
   });
+});
+
+test("an ended budget: its last month, and nothing to change (unit 6.5)", () => {
+  const entry = item("425.00", { repeats: false });
+  const html = renderToStaticMarkup(
+    <BudgetDetailsView
+      budget={entry.budget}
+      usage={entry.usage}
+      alertAt="320.00"
+      monthLabel="November 2026"
+      ended
+      note={null}
+      transactionsHref="/transactions"
+      currency="SGD"
+    />,
+  );
+  expect(html).toContain("Ended in November 2026");
+  expect(html).toContain('aria-label="Spent in November 2026"');
+  expect(html).toContain("View transactions");
+  expect(html).not.toMatch(/Edit|Delete|This month/);
 });
 
 describe("the budget form", () => {
@@ -229,7 +312,8 @@ describe("the budget form", () => {
           { id: "c2", name: "Other" },
         ]}
         currency="SGD"
-        initial={{ categoryId: "", amount: "", currency: "SGD", alertPercent: "80" }}
+        monthLabel="December 2026"
+        initial={{ categoryId: "", amount: "", currency: "SGD", alertPercent: "80", repeats: false }}
         onSaved={() => {}}
         onCancel={() => {}}
       />,
@@ -242,21 +326,29 @@ describe("the budget form", () => {
     expect(html).not.toContain('id="budget-currency"');
     expect(html).toContain('id="budget-alert-percent"');
     expect(html).toContain("Add budget");
+    expect(html).toContain("Repeat every month");
+    expect(html).toMatch(/<button[^>]*role="switch"[^>]*aria-checked="false"/);
+    expect(html).toContain("This budget is for December 2026 only.");
   });
 
-  test("the Edit form has its own IDs and no empty choice", () => {
+  test("the Edit form has its own IDs, and the category is only text", () => {
     const html = renderToStaticMarkup(
       <BudgetForm
         mode="edit"
         id="b1"
-        categories={[{ id: "c1", name: "Groceries" }]}
+        categoryName="Groceries"
+        monthLabel="December 2026"
         currency="SGD"
-        initial={{ categoryId: "c1", amount: "400.00", currency: "SGD", alertPercent: "80" }}
+        initial={{ categoryId: "c1", amount: "400.00", currency: "SGD", alertPercent: "80", repeats: true }}
         onSaved={() => {}}
         onCancel={() => {}}
       />,
     );
-    expect(html).toContain('id="edit-budget-category"');
+    expect(html).toContain('id="edit-budget-amount"');
+    expect(html).not.toContain("<select");
+    expect(html).toContain(">Groceries<");
+    expect(html).toMatch(/aria-checked="true"/);
+    expect(html).toContain("This limit carries into later months until you change it.");
     expect(html).not.toContain("Choose a category");
     expect(html).toContain("Save changes");
   });

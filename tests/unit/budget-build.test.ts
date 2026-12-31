@@ -14,7 +14,7 @@ const NOW = new Date("2026-12-24T04:00:00Z");
 const lookup = () => fakeLookup({ SGD: { "2026-12-01": "1.5" }, PHP: { "2026-12-01": "60" } });
 
 function budget(id: string, name: string, limit = "400.00", currency = "SGD"): BudgetView {
-  return { id: `b-${id}`, category: { id, name }, limit, currency, alertPercent: 80 };
+  return { id: `b-${id}`, category: { id, name }, limit, currency, alertPercent: 80, repeats: true };
 }
 
 function sum(categoryId: string | null, amount: string, overrides: Partial<CategorySum> = {}): CategorySum {

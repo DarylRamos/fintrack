@@ -87,3 +87,16 @@ Update the relevant context file whenever implementation changes:
 5. Unit tests pass, once the test setup exists in Phase 0
 6. New user-data features have a cross-user access test
 7. The unit's main flow passes in Playwright, where it has a user-facing flow
+
+## Merging to Production
+
+`main` deploys to production. At every step that merges `development` into `main`, post the pull
+request text in the chat, ready for the owner to copy:
+
+- **Title:** one short line naming the unit or change, such as
+  "Phase 6: budget and large-transaction alerts (unit 6.3)"
+- **Description:** two to four sentences or bullets on what changed, plus anything the owner must
+  do for the release, such as a production migration or a new environment variable
+
+Base it on everything in `development` that is not yet in `main`, not only the latest commit.
+Do this every time, without being asked.

@@ -10,6 +10,7 @@ import {
   niceCeiling,
   niceTicks,
   percentText,
+  perDayDown,
   roundExact,
   shareOf,
   subtractAmounts,
@@ -217,4 +218,14 @@ describe("nice ticks (unit 5.3)", () => {
     expect(niceTicks("0.00001", "SGD")).toEqual(["0.00", "0.01"]);
     expect(() => niceTicks("-1", "SGD")).toThrow(RangeError);
   });
+});
+
+// Unit 6.4 (the dashboard's budgets message).
+test("perDayDown: an even daily share, always rounded down", () => {
+  expect(perDayDown("72.00", 3, "SGD")).toBe("24.00");
+  expect(perDayDown("20.00", 3, "SGD")).toBe("6.66");
+  expect(perDayDown("1000", 7, "JPY")).toBe("142");
+  expect(perDayDown("0.10", 31, "SGD")).toBe("0.00");
+  expect(() => perDayDown("1.00", 0, "SGD")).toThrow(RangeError);
+  expect(() => perDayDown("1.00", 1.5, "SGD")).toThrow(RangeError);
 });

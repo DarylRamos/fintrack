@@ -10,7 +10,6 @@ import { NOT_AVAILABLE } from "./dashboard-text";
 // The dashboard trend's wording (unit 5.3), kept apart from the components so it is unit-tested directly. No
 // hooks or data access. See context/feature-specs/phase-5/5.3-spending-and-income-trends.md.
 
-export const TRENDS_HEADING = "Trends";
 export const NO_ENTRIES = "No income or expenses recorded yet.";
 export const SHOW_TABLE = "Show as table";
 export const SERIES_LABELS = { income: "Income", expenses: "Expenses", savings: "Savings" } as const;

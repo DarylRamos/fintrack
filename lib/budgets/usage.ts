@@ -9,6 +9,7 @@ import {
   subtractAmounts,
 } from "@/lib/money/convert";
 import type { CurrencyCode } from "@/lib/money/currencies";
+import { todayInAppZone } from "@/lib/recurring/today";
 
 export { ALERT_PERCENT_MAX, ALERT_PERCENT_MIN, DEFAULT_ALERT_PERCENT } from "@/lib/validation/budget";
 
@@ -93,6 +94,13 @@ export interface BudgetMonth {
   label: string;
   // Days after today until the month ends; 0 on its last day.
   daysLeft: number;
+  // A month before this one (unit 6.5): told in the past.
+  finished: boolean;
+}
+
+// This month, "2026-12", in the app's time zone.
+export function thisMonth(now: Date): string {
+  return todayInAppZone(now).slice(0, 7);
 }
 
 export function budgetMonth(today: string): BudgetMonth {
@@ -104,7 +112,13 @@ export function budgetMonth(today: string): BudgetMonth {
     to,
     label: monthLabel(month),
     daysLeft: Number(to.slice(8, 10)) - Number(today.slice(8, 10)),
+    finished: false,
   };
+}
+
+// A given month ("2026-11") seen from `today`: this month, or a finished one.
+export function budgetMonthOf(month: string, today: string): BudgetMonth {
+  return month >= today.slice(0, 7) ? budgetMonth(today) : { ...budgetMonth(lastDayOfMonth(month)), finished: true };
 }
 
 // The list's order: the highest share first (over budget at the top), "Not available" last, then by category

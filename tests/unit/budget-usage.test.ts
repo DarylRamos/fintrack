@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { alertAmount, budgetMonth, budgetState, budgetUsage, compareBudgetUsage, type BudgetUsage } from "@/lib/budgets/usage";
+import { alertAmount, budgetMonth, budgetMonthOf, budgetState, budgetUsage, compareBudgetUsage, type BudgetUsage } from "@/lib/budgets/usage";
 
 // A budget's usage figures, state and month (unit 6.1). See
 // context/feature-specs/phase-6/6.1-budgets-and-usage-indicators.md, Usage.
@@ -115,6 +115,20 @@ describe("budgetMonth", () => {
 
   test("its label", () => {
     expect(budgetMonth("2026-12-24")).toMatchObject({ month: "2026-12", label: "December 2026" });
+  });
+});
+
+describe("budgetMonthOf (unit 6.5)", () => {
+  test("this month is as today sees it; an earlier one is whole and finished", () => {
+    expect(budgetMonthOf("2026-12", "2026-12-24")).toEqual(budgetMonth("2026-12-24"));
+    expect(budgetMonthOf("2026-02", "2026-12-24")).toEqual({
+      month: "2026-02",
+      from: "2026-02-01",
+      to: "2026-02-28",
+      label: "February 2026",
+      daysLeft: 0,
+      finished: true,
+    });
   });
 });
 

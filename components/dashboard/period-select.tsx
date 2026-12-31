@@ -118,23 +118,34 @@ export interface MonthYearSelectProps {
   // The months that can be picked ("YYYY-MM"): a new year keeps the month, moved into this range.
   first: string;
   last: string;
+  // The page it belongs to: the dashboard, or the Budgets page (unit 6.5).
+  path?: string;
+  idPrefix?: string;
 }
 
 // The Month tab's two dropdowns. This month keeps the short address, plain /dashboard.
-export function MonthYearSelect({ monthOptions, yearOptions, value, first, last }: MonthYearSelectProps) {
+export function MonthYearSelect({
+  monthOptions,
+  yearOptions,
+  value,
+  first,
+  last,
+  path = DASHBOARD_PATH,
+  idPrefix = "dashboard",
+}: MonthYearSelectProps) {
   const { pending, go } = usePeriodNavigation();
   const year = value.slice(0, 4);
   const month = value.slice(5, 7);
 
   function show(next: string) {
     const clamped = next < first ? first : next > last ? last : next;
-    go(clamped === last ? DASHBOARD_PATH : `${DASHBOARD_PATH}?month=${clamped}`);
+    go(clamped === last ? path : `${path}?month=${clamped}`);
   }
 
   return (
-    <form method="get" action={DASHBOARD_PATH} className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto">
+    <form method="get" action={path} className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto">
       <Select
-        id="dashboard-month"
+        id={`${idPrefix}-month`}
         name="m"
         label="Month"
         options={monthOptions}
@@ -144,7 +155,7 @@ export function MonthYearSelect({ monthOptions, yearOptions, value, first, last 
         className="sm:w-32"
       />
       <Select
-        id="dashboard-month-year"
+        id={`${idPrefix}-month-year`}
         name="y"
         label="Year"
         options={yearOptions}

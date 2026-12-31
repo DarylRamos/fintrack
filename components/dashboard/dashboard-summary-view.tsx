@@ -128,7 +128,7 @@ function MoneyCard({
       )}
     >
       <CardLabel label={label} icon={icon} linked />
-      <dd className={figure.kind === "amount" ? "text-2xl font-semibold text-ink tabular-nums" : mutedValueClass}>
+      <dd className={figure.kind === "amount" ? "text-2xl font-semibold whitespace-nowrap lg:text-xl xl:text-2xl text-ink tabular-nums" : mutedValueClass}>
         <Link
           href={href}
           aria-label={cardLinkName(label, period, today, text)}

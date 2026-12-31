@@ -53,7 +53,38 @@ Update this file after every meaningful implementation change.
   `20261226190555_notification_preferences` applied to development only. Lint, typecheck and build clean; 1,672 unit
   and 227 database tests; Playwright: 215 passed, 36 skipped. **Owner's hand checks passed 2026-12-29**;
   then, at their request, the Notifications card moved from Profile to Settings (Playwright again: 215 passed, 35 skipped). Committed on `development` 2026-12-29.
-  It reaches production with 6.2 (two migrations, applied before the merge into `main`).
+  Pushed (`366c3aa`); CI passed.
+- **Units 6.2 and 6.3 are complete and in production (2026-12-29):** merged into `main` together (pull request #23,
+  `a84887e`), after the backup, both migrations and the check query; the owner's production checks passed. Still to
+  look at: the log of the first scheduled `recurring` run after the release (`ok`). Next: unit 6.4's spec (the budget
+  summary on the dashboard).
+- **Unit 6.4, the budget summary on the dashboard: spec written 2026-12-29**
+  (`context/feature-specs/phase-6/6.4-budget-summary-on-the-dashboard.md`): rewritten the same day at the
+  owner's request as a message: a congratulation when within budget, or where it went over with insights (day it went
+  over, biggest day, against last month). Display only, no migration. **Questions A to E answered
+  2026-12-29, all as recommended; built on `development` the same day**, no migration. Lint, typecheck and build clean;
+  1,708 unit tests; Playwright: 216 passed, 36 skipped, none failed. Not committed. **Then, at the owner's request (2026-12-29):** the
+  section moved below Trends. The owner also asked for budgets by month (the dashboard's month shows that month's
+  budgets; a year shows a summary and a chart of months over and within budget). Budgets store one limit with no month,
+  so this is a new unit with a migration, **6.5**.
+- **Unit 6.5, monthly budgets, the total budget and the year chart: spec written 2026-12-29**
+  (`context/feature-specs/phase-6/6.5-monthly-budgets-and-year-chart.md`). Questions A to F answered: a "Repeat every
+  month" toggle in the Add dialog (A); B to E as recommended; F: released together with 6.4. The owner also asked for the
+  total of a month's budgets on the Budgets page and the dashboard. G to K answered the same day: the toggle
+  starts off; new budgets start this month; the total counts budgeted categories only, with a dashboard note for spending
+  outside the budgets; month and year dropdowns on the Budgets page; a budget's category is fixed. Approved and
+  **built on `development` 2026-12-29**, migration `20261229040000_budget_limits` applied to development only. Lint,
+  typecheck and build clean; 1,758 unit tests; 238 database tests (throwaway Postgres 17); Playwright: 213 passed, 36 skipped by design, 1 failed, 2 not run because of it. The failure was the preferred-currency
+  save showing no result within 5 seconds; cause not confirmed. That spec then passed 4 of 4 reruns, and the 2 specs
+  not run passed too, with no code change.
+  **Hand checks passed 2026-12-30. Revision 1 the same day, at the owner's request:** Budgets is now a short card in the
+  Breakdown, right of Expenses, with a Goals place ("Coming soon.") right of Income and Assets at full width below; built, no
+  migration, 1,759 unit tests; Playwright: 216 passed, 36 skipped by design, none failed. **Revision 2, the same day:** Assets beside Income and expenses
+  by month on top (no "Trends" heading), and smaller side margins on every page; Playwright: 216 passed, 36 skipped, none failed. **Revision 3:** the monthly chart as
+  overlapping areas on the left, horizontal category bars, wider Goals and Budgets. **Revision 4:** a scrollbar that
+  shows only while scrolling and takes no room, so every page has the same margins; sample entries in the owner's development
+  account ("Sample data"); Playwright: 217 passed, 37 skipped by design, none failed. The owner
+  approved the layout, committed and pushed 2026-12-31. Next: CI, then the release (backup, migration, merge).
 - **Phase 5 started 2026-12-16:** unit 5.1, dashboard summary metrics
   (`context/feature-specs/phase-5/5.1-dashboard-summary-metrics.md`), was approved with the owner's answers
   (A: a period picker, This month, Last month and This year; C: an Investments card reading "No investments
@@ -818,20 +849,24 @@ Phase 1 follow-up for Phase 2 (from unit 1.2b):
 - [x] Budget create, edit and delete, with usage indicators (unit 6.1,
       `context/feature-specs/phase-6/6.1-budgets-and-usage-indicators.md`: spec answered and built on
       `development` 2026-12-24, hand checks passed 2026-12-25; committed `235a669`; complete and in production 2026-12-26, pull request #22, `a9e2066`)
-- [ ] Notifications table and in-app notification center (unit 6.2,
+- [x] Notifications table and in-app notification center (unit 6.2,
       `context/feature-specs/phase-6/6.2-notifications-and-notification-center.md`: built on `development`
-      2026-12-26, hand checks passed and committed 2026-12-27; reaches production with 6.3)
-- [ ] Budget alerts and significant-transaction alerts, with the notification preferences (moved from
+      2026-12-26, hand checks passed and committed 2026-12-27; complete and in production 2026-12-29, pull request #23)
+- [x] Budget alerts and significant-transaction alerts, with the notification preferences (moved from
       Phase 1 by unit 1.5: which alerts are on, and the significant-transaction amount) (unit 6.3,
       `context/feature-specs/phase-6/6.3-budget-and-significant-transaction-alerts.md`: built on `development`
-      2026-12-27, hand checks passed and committed 2026-12-29; reaches production with 6.2)
-- [ ] Budget summary on the dashboard
+      2026-12-27, hand checks passed and committed 2026-12-29; complete and in production 2026-12-29, pull request #23)
+- [ ] Monthly budgets, the total budget and the year chart (unit 6.5,
+      `context/feature-specs/phase-6/6.5-monthly-budgets-and-year-chart.md`: built on `development` 2026-12-29, hand checks passed; waiting for the release)
+- [ ] Budget summary on the dashboard (unit 6.4,
+      `context/feature-specs/phase-6/6.4-budget-summary-on-the-dashboard.md`: built on `development`
+      2026-12-29, waiting for the owner's hand checks)
 
 **Phase 7: Goals**
 
 - [ ] Goals with targets, deadlines and progress bars
 - [ ] Milestones
-- [ ] Goal summary on the dashboard
+- [ ] Goal summary on the dashboard (its place is ready: the Breakdown's Goals card, right of Income)
 
 **Phase 8: Reports**
 
